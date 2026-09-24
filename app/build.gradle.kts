@@ -1,6 +1,15 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    id("org.jetbrains.kotlin.plugin.serialization") version "2.4.20"
+}
+
+val credentials = Properties()
+val credentialsFile = rootProject.file("credentials.env")
+if (credentialsFile.exists()) {
+    credentialsFile.inputStream().use { credentials.load(it) }
 }
 
 android {
@@ -19,6 +28,13 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "SUBSONIC_URL",
+            "\"${credentials.getProperty("SUBSONIC_URL", "")}\"")
+        buildConfigField("String", "SUBSONIC_USER",
+            "\"${credentials.getProperty("SUBSONIC_USER", "")}\"")
+        buildConfigField("String", "SUBSONIC_PASSWORD",
+            "\"${credentials.getProperty("SUBSONIC_PASSWORD", "")}\"")
     }
 
     buildTypes {
@@ -36,10 +52,19 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
+
+
 }
 
 dependencies {
+    implementation(libs.retrofit)
+    implementation(libs.converter.kotlinx.serialization)
+    implementation(libs.okhttp)
+    implementation(libs.logging.interceptor)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.ksoup)
     implementation(libs.reorderable)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)

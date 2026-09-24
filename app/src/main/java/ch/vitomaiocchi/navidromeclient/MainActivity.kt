@@ -1,11 +1,17 @@
 package ch.vitomaiocchi.navidromeclient
 
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private const val TAG = "ApiSmokeTest"
 
 class MainActivity : ComponentActivity() {
     private val nav: AppNavigationViewModel by viewModels()
@@ -14,7 +20,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            NavidromeClientTheme { HomeScreen(nav) }
+            NavidromeClientTheme {
+                LaunchedEffect(Unit) {
+                    val out = withContext(Dispatchers.IO) { runApiSmokeTest() }
+                    out.lineSequence().forEach { Log.d(TAG, it) }
+                }
+                HomeScreen(nav)
+            }
         }
     }
 }
