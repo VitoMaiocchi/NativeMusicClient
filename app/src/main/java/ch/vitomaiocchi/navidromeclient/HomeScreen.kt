@@ -1,11 +1,13 @@
-package com.example.navidromeclient
+package ch.vitomaiocchi.navidromeclient
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
 import androidx.compose.foundation.gestures.Orientation
@@ -14,6 +16,7 @@ import androidx.compose.foundation.gestures.animateTo
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,8 +58,7 @@ enum class PlayerState { Collapsed, Expanded, Queue }
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
-    requestedState: PlayerState,                    // app -> sheet
-    onPlayerStateSettled: (PlayerState) -> Unit,    // sheet -> app
+    nav: AppNavigationViewModel,
     playerActive: Boolean = true,
     miniPlayerHeight: Dp = 60.dp,
     navigationHeight: Dp = 80.dp,
@@ -97,9 +100,18 @@ fun HomeScreen(
             return if (o.isNaN()) 0f else (-o / growth).coerceIn(0f, 2f)
         }
 
-        LaunchedEffect(requestedState) { state.animateTo(requestedState) }
+        LaunchedEffect(nav.playerState) { state.animateTo(nav.playerState) }
         LaunchedEffect(state) {
-            snapshotFlow { state.settledValue }.collect(onPlayerStateSettled)
+            snapshotFlow { state.settledValue }.collect { nav.changePlayerState(it) }
+        }
+
+        // Back closes the sheet step by step, then pops pages.
+        BackHandler(enabled = nav.playerState != PlayerState.Collapsed || nav.pageStack.size > 1) {
+            when (nav.playerState) {
+                PlayerState.Queue -> nav.changePlayerState(PlayerState.Expanded)
+                PlayerState.Expanded -> nav.changePlayerState(PlayerState.Collapsed)
+                PlayerState.Collapsed -> nav.popPage()
+            }
         }
 
         // Background (current page)
@@ -108,7 +120,7 @@ fun HomeScreen(
                 .fillMaxWidth()
                 .height(maxHeight - navigationHeight - if (playerActive) miniPlayerHeight else 0.dp)
                 .graphicsLayer { alpha = if (factor() >= 1f) 0f else 1f }
-        ) { BackgroundPlaceholder() }
+        ) { AppPageWidget(nav.pageStack.last(), nav) }
 
         // Player + navbar
         Column(Modifier.align(Alignment.BottomCenter)) {
@@ -117,13 +129,17 @@ fun HomeScreen(
                     Modifier
                         .fillMaxWidth()
                         .animatedHeight { lerp(miniPx, screenPx, factor().coerceIn(0f, 1f)) }
+                        .clickable {
+                            if (nav.playerState != PlayerState.Expanded) nav.changePlayerState(PlayerState.Expanded)
+                        }
                         .anchoredDraggable(state, Orientation.Vertical)
                 )
             }
             NavBarPlaceholder(
-                Modifier
+                onSelect = nav::setRoot,
+                modifier = Modifier
                     .fillMaxWidth()
-                    .animatedHeight { navPx * (1f - factor()).coerceIn(0f, 1f) }
+                    .animatedHeight { navPx * (1f - factor()).coerceIn(0f, 1f) },
             )
         }
 
@@ -148,16 +164,25 @@ fun HomeScreen(
 // ---------- Placeholders (replace each with the real thing) ----------
 
 @Composable
-fun BackgroundPlaceholder(modifier: Modifier = Modifier) =
-    Placeholder("Background", Color(0xFF90CAF9), modifier)
-
-@Composable
 fun PlayerPlaceholder(modifier: Modifier = Modifier) =
     Placeholder("Player", Color(0xFFA5D6A7), modifier)
 
 @Composable
-fun NavBarPlaceholder(modifier: Modifier = Modifier) =
-    Placeholder("NavBar", Color(0xFFFFCC80), modifier)
+fun NavBarPlaceholder(onSelect: (AppPage) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxSize().background(Color(0xFFFFCC80)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf(
+            "Playlists" to AppPage.Playlists,
+            "Albums" to AppPage.Albums,
+            "Tracks" to AppPage.Tracks,
+            "Search" to AppPage.Search,
+        ).forEach { (name, page) ->
+            TextButton(onClick = { onSelect(page) }, Modifier.weight(1f)) { Text(name) }
+        }
+    }
+}
 
 @Composable
 fun QueuePlaceholder(
