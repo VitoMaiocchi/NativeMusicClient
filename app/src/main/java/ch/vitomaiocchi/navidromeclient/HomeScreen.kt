@@ -76,10 +76,15 @@ fun HomeScreen(
         val state = remember {
             AnchoredDraggableState(
                 initialValue = PlayerState.Collapsed,
-                positionalThreshold = { distance -> distance * 0.5f },
-                velocityThreshold = { with(density) { 125.dp.toPx() } },
-                snapAnimationSpec = tween(160, easing = FastOutSlowInEasing),
-                decayAnimationSpec = exponentialDecay(),
+                // Commit as soon as you've dragged past ~35% toward the next anchor.
+                positionalThreshold = { distance -> distance * 0.35f },
+                // A light flick is enough to change page.
+                velocityThreshold = { with(density) { 60.dp.toPx() } },
+                // Quick, deterministic snap — no lingering motion after release.
+                snapAnimationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+                // Heavily damped decay: kills the momentum fling almost immediately,
+                // so the snap tween takes over instead of a long physics glide.
+                decayAnimationSpec = exponentialDecay(frictionMultiplier = 8f),
             )
         }
 
@@ -203,6 +208,7 @@ fun QueuePlaceholder(
     }
 
     Box(modifier.background(Color(0xFFCE93D8))) {
+        // LazyColumn only composes visible rows, so the queue is already lazy.
         LazyColumn(Modifier.fillMaxSize(), state = listState) {
             items(queue, key = { it }) { label ->
                 ReorderableItem(reorderState, key = label) { isDragging ->
