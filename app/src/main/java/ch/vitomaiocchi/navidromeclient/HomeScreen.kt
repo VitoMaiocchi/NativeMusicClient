@@ -1,5 +1,9 @@
-package ch.vitomaiocchi.navidromeclient
+package com.example.navidromeclient
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.AnchoredDraggableState
@@ -15,11 +19,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,9 +46,8 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import kotlin.math.roundToInt
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.exponentialDecay
-import androidx.compose.animation.core.tween
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 enum class PlayerState { Collapsed, Expanded, Queue }
 
@@ -48,7 +57,6 @@ fun HomeScreen(
     requestedState: PlayerState,                    // app -> sheet
     onPlayerStateSettled: (PlayerState) -> Unit,    // sheet -> app
     playerActive: Boolean = true,
-    isReordering: () -> Boolean = { false },
     miniPlayerHeight: Dp = 60.dp,
     navigationHeight: Dp = 80.dp,
 ) {
@@ -58,6 +66,9 @@ fun HomeScreen(
         val miniPx = with(density) { miniPlayerHeight.toPx() }
         val navPx = with(density) { navigationHeight.toPx() }
         val growth = screenPx - miniPx - navPx
+
+        // True while a queue item is being dragged; the sheet ignores scroll/fling meanwhile.
+        var reordering by remember { mutableStateOf(false) }
 
         val state = remember {
             AnchoredDraggableState(
@@ -97,41 +108,99 @@ fun HomeScreen(
                 .fillMaxWidth()
                 .height(maxHeight - navigationHeight - if (playerActive) miniPlayerHeight else 0.dp)
                 .graphicsLayer { alpha = if (factor() >= 1f) 0f else 1f }
-        ) { Placeholder("Background", Color(0xFF90CAF9)) }
+        ) { BackgroundPlaceholder() }
 
         // Player + navbar
         Column(Modifier.align(Alignment.BottomCenter)) {
             if (playerActive) {
-                Box(
+                PlayerPlaceholder(
                     Modifier
                         .fillMaxWidth()
                         .animatedHeight { lerp(miniPx, screenPx, factor().coerceIn(0f, 1f)) }
                         .anchoredDraggable(state, Orientation.Vertical)
-                ) { Placeholder("Player", Color(0xFFA5D6A7)) }
+                )
             }
-            Box(
+            NavBarPlaceholder(
                 Modifier
                     .fillMaxWidth()
                     .animatedHeight { navPx * (1f - factor()).coerceIn(0f, 1f) }
-            ) { Placeholder("NavBar", Color(0xFFFFCC80)) }
+            )
         }
 
         // Queue slides in over the expanded player
         val connection = remember(state, growth) {
-            SheetConnection(state, queueOffset = -2 * growth, isReordering = isReordering)
+            SheetConnection(state, queueOffset = -2 * growth, isReordering = { reordering })
         }
         QueuePlaceholder(
-            Modifier
+            modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxSize()
                 .graphicsLayer {
                     val q = (factor() - 1f).coerceIn(0f, 1f)
                     translationY = (1f - q) * screenPx
                 }
-                .nestedScroll(connection)
+                .nestedScroll(connection),
+            onReorderingChange = { reordering = it },
         )
     }
 }
+
+// ---------- Placeholders (replace each with the real thing) ----------
+
+@Composable
+fun BackgroundPlaceholder(modifier: Modifier = Modifier) =
+    Placeholder("Background", Color(0xFF90CAF9), modifier)
+
+@Composable
+fun PlayerPlaceholder(modifier: Modifier = Modifier) =
+    Placeholder("Player", Color(0xFFA5D6A7), modifier)
+
+@Composable
+fun NavBarPlaceholder(modifier: Modifier = Modifier) =
+    Placeholder("NavBar", Color(0xFFFFCC80), modifier)
+
+@Composable
+fun QueuePlaceholder(
+    modifier: Modifier = Modifier,
+    onReorderingChange: (Boolean) -> Unit = {},
+) {
+    var queue by remember { mutableStateOf(List(40) { "Queue item $it" }) }
+    val listState = rememberLazyListState()
+    val reorderState = rememberReorderableLazyListState(listState) { from, to ->
+        queue = queue.toMutableList().apply { add(to.index, removeAt(from.index)) }
+    }
+
+    Box(modifier.background(Color(0xFFCE93D8))) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState) {
+            items(queue, key = { it }) { label ->
+                ReorderableItem(reorderState, key = label) { isDragging ->
+                    val elevation by animateDpAsState(if (isDragging) 8.dp else 0.dp)
+                    Surface(shadowElevation = elevation, color = Color(0xFFCE93D8)) {
+                        Text(
+                            label,
+                            Modifier
+                                .fillMaxWidth()
+                                .longPressDraggableHandle(
+                                    onDragStarted = { onReorderingChange(true) },
+                                    onDragStopped = { onReorderingChange(false) },
+                                )
+                                .padding(16.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Placeholder(name: String, color: Color, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxSize().background(color), contentAlignment = Alignment.Center) {
+        Text(name)
+    }
+}
+
+// ---------- Sheet plumbing ----------
 
 /** Sheet takes upward drags until fully open, and takes leftover downward drags when the list is at the top. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -175,21 +244,4 @@ private fun Modifier.animatedHeight(px: () -> Float) = layout { measurable, cons
     val h = px().roundToInt().coerceAtLeast(0)
     val p = measurable.measure(constraints.copy(minHeight = h, maxHeight = h))
     layout(p.width, h) { p.place(0, 0) }
-}
-
-@Composable
-private fun Placeholder(name: String, color: Color, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize().background(color), contentAlignment = Alignment.Center) {
-        Text(name)
-    }
-}
-
-@Composable
-private fun QueuePlaceholder(modifier: Modifier = Modifier) {
-    Box(modifier.background(Color(0xFFCE93D8))) {
-        LazyColumn(Modifier.fillMaxSize()) {
-            item { Text("Queue", Modifier.padding(16.dp)) }
-            items(40) { Text("Queue item $it", Modifier.fillMaxWidth().padding(16.dp)) }
-        }
-    }
 }
