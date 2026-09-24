@@ -87,8 +87,10 @@ fun AppPageWidget(page: AppPage, nav: AppNavigationViewModel) {
 
         AppPage.Tracks -> PageTemplate("Top Tracks", nav) { trackRows() }
 
-        AppPage.Search -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-            Text("Page not implemented: Search")
+        AppPage.Search -> Surface(Modifier.fillMaxSize(), color = PageBackground) {
+            Box(Modifier.fillMaxSize(), Alignment.Center) {
+                Text("Page not implemented: Search", color = PageForeground)
+            }
         }
 
         AppPage.StarredTracks -> PageTemplate("Liked Songs", nav, cover = true) { trackRows() }
@@ -101,7 +103,13 @@ fun AppPageWidget(page: AppPage, nav: AppNavigationViewModel) {
             items(6) { i ->
                 Column(Modifier.padding(bottom = 12.dp)) {
                     Tile("Cover") { nav.pushPage(AppPage.Album("album$i")) }
-                    Text("Album $i", Modifier.padding(horizontal = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "Album $i",
+                        Modifier.padding(horizontal = 4.dp),
+                        color = PageForeground,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -110,7 +118,11 @@ fun AppPageWidget(page: AppPage, nav: AppNavigationViewModel) {
 
 // ---------- Building blocks ----------
 
-private val PlaceholderColor = Color(0xFFB0BEC5)
+/** Soft pastel page background. */
+private val PageBackground = Color(0xFFF3EEDF) // warm cream
+private val PageSurface = Color(0xFFE8DFC8)    // slightly deeper cream for covers/tiles
+private val PageForeground = Color(0xFF3A3A3A) // dark text, readable on pastels
+private val PageForegroundMuted = Color(0xFF6B6558)
 
 private fun LazyGridScope.rows(count: Int, content: @Composable (Int) -> Unit) =
     items(count, span = { GridItemSpan(maxLineSpan) }) { content(it) }
@@ -126,11 +138,13 @@ private fun ListRow(title: String, subtitle: String? = null, onClick: (() -> Uni
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(PlaceholderColor))
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(PageSurface))
         Spacer(Modifier.width(12.dp))
         Column {
-            Text(title)
-            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall)
+            Text(title, color = PageForeground)
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = PageForegroundMuted)
+            }
         }
     }
 }
@@ -143,10 +157,10 @@ private fun Tile(label: String, onClick: () -> Unit) {
             .fillMaxWidth()
             .aspectRatio(1f)
             .clip(RoundedCornerShape(8.dp))
-            .background(PlaceholderColor)
+            .background(PageSurface)
             .clickable(onClick = onClick),
         Alignment.Center,
-    ) { Text(label) }
+    ) { Text(label, color = PageForeground) }
 }
 
 /** Scrolling page with a header (optional cover + title) and a pinned top bar that fades in on scroll. */
@@ -161,7 +175,7 @@ private fun PageTemplate(
     val gridState = rememberLazyGridState()
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val barHeight = topInset + 56.dp
-    val background = MaterialTheme.colorScheme.background
+    val background = PageBackground
 
     // Rough stand-in for the Flutter "title passed under the bar" measurement.
     val fade by remember {
@@ -188,13 +202,14 @@ private fun PageTemplate(
                                     .padding(horizontal = 56.dp)
                                     .aspectRatio(1f)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(PlaceholderColor),
+                                    .background(PageSurface),
                                 Alignment.Center,
-                            ) { Text("Cover") }
+                            ) { Text("Cover", color = PageForeground) }
                         }
                         Text(
                             title,
                             Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                            color = PageForeground,
                             style = if (cover) MaterialTheme.typography.titleLarge
                             else MaterialTheme.typography.headlineLarge,
                             textAlign = if (cover) TextAlign.Center else TextAlign.Start,
@@ -213,9 +228,15 @@ private fun PageTemplate(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (nav.pageStack.size > 1) {
-                    IconButton(onClick = nav::popPage) { Text("←") }
+                    IconButton(onClick = nav::popPage) { Text("←", color = PageForeground) }
                 } else Spacer(Modifier.width(16.dp))
-                Text(title, Modifier.alpha(fade), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    title,
+                    Modifier.alpha(fade),
+                    color = PageForeground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

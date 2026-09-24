@@ -129,8 +129,9 @@ fun HomeScreen(
                     Modifier
                         .fillMaxWidth()
                         .animatedHeight { lerp(miniPx, screenPx, factor().coerceIn(0f, 1f)) }
-                        .clickable {
-                            if (nav.playerState != PlayerState.Expanded) nav.changePlayerState(PlayerState.Expanded)
+                        // Only the collapsed mini player responds to a tap by expanding.
+                        .clickable(enabled = nav.playerState == PlayerState.Collapsed) {
+                            nav.changePlayerState(PlayerState.Expanded)
                         }
                         .anchoredDraggable(state, Orientation.Vertical)
                 )
@@ -167,10 +168,14 @@ fun HomeScreen(
 fun PlayerPlaceholder(modifier: Modifier = Modifier) =
     Placeholder("Player", Color(0xFFA5D6A7), modifier)
 
+/** Background is a warm pastel orange; use a deep warm brown so labels read clearly. */
+private val NavBarBackground = Color(0xFFFFCC80)
+private val NavBarLabel = Color(0xFF5D4037)
+
 @Composable
 fun NavBarPlaceholder(onSelect: (AppPage) -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier.fillMaxSize().background(Color(0xFFFFCC80)),
+        modifier.fillMaxSize().background(NavBarBackground),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         listOf(
@@ -179,7 +184,9 @@ fun NavBarPlaceholder(onSelect: (AppPage) -> Unit, modifier: Modifier = Modifier
             "Tracks" to AppPage.Tracks,
             "Search" to AppPage.Search,
         ).forEach { (name, page) ->
-            TextButton(onClick = { onSelect(page) }, Modifier.weight(1f)) { Text(name) }
+            TextButton(onClick = { onSelect(page) }, Modifier.weight(1f)) {
+                Text(name, color = NavBarLabel)
+            }
         }
     }
 }
