@@ -5,7 +5,6 @@ import ch.vitomaiocchi.navidromeclient.data.remote.navidrome.SongSort
 import ch.vitomaiocchi.navidromeclient.data.remote.navidrome.SortOrder
 import ch.vitomaiocchi.navidromeclient.data.remote.subsonic.AlbumListType
 import ch.vitomaiocchi.navidromeclient.data.remote.subsonic.Subsonic
-import ch.vitomaiocchi.navidromeclient.BuildConfig
 
 private const val BASE_URL = BuildConfig.SUBSONIC_URL
 private const val USER     = BuildConfig.SUBSONIC_USER

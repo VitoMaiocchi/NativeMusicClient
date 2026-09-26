@@ -13,11 +13,15 @@ kotlin = "2.2.10"
 composeBom = "2026.02.01"
 loggingInterceptor = "5.4.0"
 okhttp = "5.4.0"
+pagingRuntimeKtx = "<version>"
+pagingRuntimeKtxVersion = "3.3.6"
 reorderable = "3.1.0"
 retrofit = "3.0.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-paging-runtime-ktx = { module = "androidx.paging:paging-runtime-ktx", version.ref = "pagingRuntimeKtx" }
+androidx-paging-runtime-ktx-v336 = { module = "androidx.paging:paging-runtime-ktx", version.ref = "pagingRuntimeKtxVersion" }
 converter-kotlinx-serialization = { module = "com.squareup.retrofit2:converter-kotlinx-serialization", version.ref = "converterKotlinxSerialization" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
