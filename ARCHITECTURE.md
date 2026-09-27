@@ -58,3 +58,13 @@ together there; nothing constructs its own dependencies.
 
 Expected TODO: move construction from `MainActivity` to `Application`, so
 `Player` (and playback) survives activity recreation on rotation.
+
+## IDE note
+
+Android Studio's *Android* view lists one top-level node per Gradle module, so
+each module's packages render under their own node instead of one shared tree.
+Which modules it shows is read from `.idea/gradle.xml`, which is committed
+here. A module missing from that `<set>` is invisible in Android view even
+though it builds and syncs fine — add it there too, or its sources look like
+they disappeared. This only affects the IDE; the Gradle build takes its module
+list from `settings.gradle.kts` and is unaffected.
