@@ -40,6 +40,12 @@ interface MediaLibrary {
     suspend fun refresh(id: String)
 
     //raw urls
+    //TODO: these must produce urls without leaked credentials.
+    // The Subsonic client currently builds urls with the password in the query
+    // string as plaintext (`p=`, see Subsonic.kt), so anything returned here
+    // hands the user's credentials to every log line, image/audio cache index
+    // and crash report that happens to record the url. Return something safe to
+    // persist and log instead - a salted token, or no credential at all.
     fun getImageUrl(coverArtId: String, size: Int): String
     fun getAudioStreamUrl(trackId: String): String
 }
