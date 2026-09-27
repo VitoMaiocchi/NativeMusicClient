@@ -1,5 +1,4 @@
-package ch.vitomaiocchi.navidromeclient
-
+package ch.vitomaiocchi.navidromeclient.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box

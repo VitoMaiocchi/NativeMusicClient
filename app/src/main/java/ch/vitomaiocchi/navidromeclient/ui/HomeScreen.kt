@@ -1,5 +1,4 @@
-package ch.vitomaiocchi.navidromeclient
-
+package ch.vitomaiocchi.navidromeclient.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState

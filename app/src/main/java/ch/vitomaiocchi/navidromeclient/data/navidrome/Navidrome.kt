@@ -1,5 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.data.remote.navidrome
-
+package ch.vitomaiocchi.navidromeclient.data.navidrome
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

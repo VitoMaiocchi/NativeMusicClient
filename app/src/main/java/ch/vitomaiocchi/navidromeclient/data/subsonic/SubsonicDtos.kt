@@ -1,5 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.data.remote.subsonic
-
+package ch.vitomaiocchi.navidromeclient.data.subsonic
 import com.fleeksoft.ksoup.nodes.Element
 
 // --- Song ---

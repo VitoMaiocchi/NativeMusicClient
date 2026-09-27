@@ -1,5 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.domain.model
-
+package ch.vitomaiocchi.navidromeclient.domain
 data class Artist(
     val id: String,
     val name: String,

@@ -7,6 +7,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
+import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
+import ch.vitomaiocchi.navidromeclient.ui.HomeScreen
 import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

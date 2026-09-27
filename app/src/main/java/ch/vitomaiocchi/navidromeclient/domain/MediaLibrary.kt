@@ -1,11 +1,6 @@
-package ch.vitomaiocchi.navidromeclient.data
-
+package ch.vitomaiocchi.navidromeclient.domain
 import kotlinx.coroutines.flow.Flow
 import androidx.paging.PagingData
-import ch.vitomaiocchi.navidromeclient.domain.model.Album
-import ch.vitomaiocchi.navidromeclient.domain.model.Artist
-import ch.vitomaiocchi.navidromeclient.domain.model.Playlist
-import ch.vitomaiocchi.navidromeclient.domain.model.Track
 
 enum class SortType {
     RECENTLY_ADDED,

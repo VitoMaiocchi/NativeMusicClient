@@ -1,5 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.data.remote.subsonic
-
+package ch.vitomaiocchi.navidromeclient.data.subsonic
 import com.fleeksoft.ksoup.Ksoup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
