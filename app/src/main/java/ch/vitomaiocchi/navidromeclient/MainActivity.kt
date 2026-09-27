@@ -24,7 +24,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             NavidromeClientTheme {
                 LaunchedEffect(Unit) {
-                    val out = withContext(Dispatchers.IO) { runApiSmokeTest() }
+                    val out = withContext(Dispatchers.IO) { runApiSmokeTest(applicationContext) }
                     out.lineSequence().forEach { Log.d(TAG, it) }
                 }
                 HomeScreen(nav)

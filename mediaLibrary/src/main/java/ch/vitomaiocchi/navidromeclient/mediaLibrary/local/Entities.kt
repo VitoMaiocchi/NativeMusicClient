@@ -1,0 +1,88 @@
+package ch.vitomaiocchi.navidromeclient.mediaLibrary.local
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+// Only the fields the domain types actually expose are cached: the cache is an
+// offline mirror of the interface, not of the wire protocol.
+
+@Entity(tableName = "tracks")
+internal data class TrackEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val artist: String,
+    val artistId: String,
+    val albumId: String,
+    val coverArt: String,
+    val userRating: Int,
+    val durationMs: Long,
+)
+
+@Entity(tableName = "albums")
+internal data class AlbumEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val artist: String,
+    val artistId: String,
+    val coverArt: String,
+    val userRating: Int,
+)
+
+@Entity(tableName = "artists")
+internal data class ArtistEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val coverArt: String,
+)
+
+@Entity(tableName = "playlists")
+internal data class PlaylistEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val coverArt: String,
+    val songCount: Int,
+    val durationMs: Long,
+)
+
+// --- Ordering tables. A list is a scope key + an ordered run of membership rows. ---
+
+@Entity(tableName = "track_list_entries", primaryKeys = ["scopeKey", "position"])
+internal data class TrackListEntryEntity(
+    val scopeKey: String,
+    val position: Int,
+    val trackId: String,
+)
+
+@Entity(tableName = "track_list_meta")
+internal data class TrackListMetaEntity(
+    @PrimaryKey val scopeKey: String,
+    val total: Int,
+)
+
+@Entity(tableName = "album_list_entries", primaryKeys = ["scopeKey", "position"])
+internal data class AlbumListEntryEntity(
+    val scopeKey: String,
+    val position: Int,
+    val albumId: String,
+)
+
+@Entity(tableName = "artist_list_entries", primaryKeys = ["scopeKey", "position"])
+internal data class ArtistListEntryEntity(
+    val scopeKey: String,
+    val position: Int,
+    val artistId: String,
+)
+
+@Entity(tableName = "artist_album_entries", primaryKeys = ["artistId", "position"])
+internal data class ArtistAlbumEntryEntity(
+    val artistId: String,
+    val position: Int,
+    val albumId: String,
+)
+
+/** How much of a paged scope has already been fetched. */
+@Entity(tableName = "remote_keys")
+internal data class RemoteKeyEntity(
+    @PrimaryKey val scopeKey: String,
+    val nextOffset: Int,
+    val endReached: Boolean,
+)

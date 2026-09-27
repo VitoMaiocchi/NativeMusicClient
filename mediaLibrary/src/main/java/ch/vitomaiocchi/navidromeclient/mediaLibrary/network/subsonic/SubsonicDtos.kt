@@ -121,8 +121,8 @@ fun Element.toSong(): SubsonicSongDto = SubsonicSongDto(
     averageRating = attr("averageRating").toDoubleOrNull(),
     isDir = attr("isDir") == "true",
     type = attr("type").ifEmpty { null },
-    artists = select("artists").map { it.toArtistRef() },
-    albumArtists = select("albumArtists").map { it.toArtistRef() },
+    artists = select("artists artist").map { it.toArtistRef() },
+    albumArtists = select("albumArtists artist").map { it.toArtistRef() },
 )
 
 fun Element.toAlbum(): SubsonicAlbumDto = SubsonicAlbumDto(
@@ -144,7 +144,7 @@ fun Element.toAlbum(): SubsonicAlbumDto = SubsonicAlbumDto(
     averageRating = attr("averageRating").toDoubleOrNull(),
     isDir = attr("isDir") == "true",
     songs = select("song").map { it.toSong() },
-    artists = select("artists").map { it.toArtistRef() },
+    artists = select("artists artist").map { it.toArtistRef() },
 )
 
 fun Element.toPlaylist(): SubsonicPlaylistDto = SubsonicPlaylistDto(
@@ -171,4 +171,18 @@ fun Element.toArtist(): SubsonicArtistDto = SubsonicArtistDto(
     averageRating = attr("averageRating").toDoubleOrNull(),
     roles = select("roles").map { it.text() },
     albums = select("album").map { it.toAlbum() },
+)
+
+// --- Compound responses (getStarred2 / search3) ---
+
+data class SubsonicStarredDto(
+    val artists: List<SubsonicArtistDto> = emptyList(),
+    val albums: List<SubsonicAlbumDto> = emptyList(),
+    val songs: List<SubsonicSongDto> = emptyList(),
+)
+
+data class SubsonicSearchDto(
+    val artists: List<SubsonicArtistDto> = emptyList(),
+    val albums: List<SubsonicAlbumDto> = emptyList(),
+    val songs: List<SubsonicSongDto> = emptyList(),
 )

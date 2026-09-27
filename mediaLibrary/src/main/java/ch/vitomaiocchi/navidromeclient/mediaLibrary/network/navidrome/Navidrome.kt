@@ -3,7 +3,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -12,21 +14,38 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
 
-/**
- * Values accepted by Navidrome's `_sort` query parameter for GET /api/song.
- * The wire value is the camelCase [wire] string.
- */
+/** Values accepted by Navidrome's `_sort` query parameter for GET /api/song. */
 enum class SongSort(val wire: String) {
     PLAY_DATE("playDate"),
     RECENTLY_ADDED("recently_added"),
     RATING("rating"),
     PLAY_COUNT("playCount"),
+    STARRED("starred"),
     TITLE("title"),
     ARTIST("artist"),
     ALBUM("album"),
     DURATION("duration"),
     YEAR("year"),
     RANDOM("random"),
+}
+
+/** Values accepted by GET /api/album `_sort`. */
+enum class AlbumSort(val wire: String) {
+    RECENTLY_ADDED("recently_added"),
+    PLAY_DATE("playDate"),
+    AVERAGE_RATING("averageRating"),
+    PLAY_COUNT("playCount"),
+    STARRED("starred"),
+    NAME("name"),
+}
+
+/** Values accepted by GET /api/artist `_sort`. */
+enum class ArtistSort(val wire: String) {
+    RECENTLY_ADDED("recently_added"),
+    PLAY_DATE("playDate"),
+    PLAY_COUNT("playCount"),
+    STARRED("starred"),
+    NAME("name"),
 }
 
 enum class SortOrder(val wire: String) {
@@ -44,7 +63,7 @@ private val json = Json {
 
 /**
  * Navidrome native API client (JSON, unstable).
- * [baseUrl] without trailing slash, e.g. "https://nd.vito.best".
+ * [baseUrl] without a trailing slash, e.g. "https://music.example.com".
  */
 class Navidrome(
     baseUrl: String,
@@ -62,20 +81,43 @@ class Navidrome(
         size: Int,
         sort: SongSort = SongSort.RATING,
         order: SortOrder = SortOrder.DESC,
-    ): Pair<List<NavidromeSongDto>, Int> = withContext(Dispatchers.IO) {
-        val params = buildList {
-            add("_sort=${sort.wire}")
-            add("_order=${order.wire}")
-            add("_start=$offset")
-            add("_end=${offset + size}")
-        }.joinToString("&")
+    ): Pair<List<NavidromeSongDto>, Int> =
+        getList("/api/song", offset, size, sort.wire, order, ListSerializer(NavidromeSongDto.serializer()))
 
-        val resp = request("$baseUrl/api/song?$params")
-        val items = json.decodeFromString<List<NavidromeSongDto>>(resp.body!!.string())
-        val total = resp.header("x-total-count")?.toIntOrNull() ?: 0
-        items to total
+    suspend fun getAlbums(
+        offset: Int,
+        size: Int,
+        sort: AlbumSort,
+        order: SortOrder,
+    ): Pair<List<NavidromeAlbumDto>, Int> =
+        getList("/api/album", offset, size, sort.wire, order, ListSerializer(NavidromeAlbumDto.serializer()))
+
+    suspend fun getArtists(
+        offset: Int,
+        size: Int,
+        sort: ArtistSort,
+        order: SortOrder,
+    ): Pair<List<NavidromeArtistDto>, Int> =
+        getList("/api/artist", offset, size, sort.wire, order, ListSerializer(NavidromeArtistDto.serializer()))
+
+    private suspend fun <T> getList(
+        path: String,
+        offset: Int,
+        size: Int,
+        sort: String,
+        order: SortOrder,
+        serializer: KSerializer<List<T>>,
+    ): Pair<List<T>, Int> = withContext(Dispatchers.IO) {
+        val url = "$baseUrl$path?_sort=$sort&_order=${order.wire}&_start=$offset&_end=${offset + size}"
+        val resp = request(url)
+        try {
+            val items = json.decodeFromString(serializer, resp.body.string())
+            val total = resp.header("x-total-count")?.toIntOrNull() ?: items.size
+            items to total
+        } finally {
+            resp.close()
+        }
     }
-
 
     private suspend fun request(url: String, retry: Boolean = true): Response {
         val req = Request.Builder()
@@ -89,7 +131,10 @@ class Navidrome(
             token = null
             return request(url, retry = false)
         }
-        if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} for $url")
+        if (!resp.isSuccessful) {
+            resp.close()
+            throw IOException("HTTP ${resp.code} for $url")
+        }
 
         resp.header("x-nd-authorization")?.let { token = it.removePrefix("Bearer ") }
         return resp
@@ -104,8 +149,11 @@ class Navidrome(
             .toRequestBody("application/json".toMediaType())
         val req = Request.Builder().url("$baseUrl/auth/login").post(body).build()
         val resp = http.newCall(req).execute()
-        if (!resp.isSuccessful) throw IOException("login HTTP ${resp.code}")
-        return json.decodeFromString<LoginResponse>(resp.body.string())
+        if (!resp.isSuccessful) {
+            resp.close()
+            throw IOException("login HTTP ${resp.code}")
+        }
+        return json.decodeFromString(LoginResponse.serializer(), resp.body.string())
             .token.also { token = it }
     }
 }

@@ -1,103 +1,76 @@
 package ch.vitomaiocchi.navidromeclient
 
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome.Navidrome
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome.SongSort
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome.SortOrder
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.subsonic.AlbumListType
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.subsonic.Subsonic
+import android.content.Context
+import ch.vitomaiocchi.navidromeclient.interfaces.types.SortOrder
+import ch.vitomaiocchi.navidromeclient.interfaces.types.SortType
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackList
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.BackendCredentials
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.MediaRepository
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 
 private const val BASE_URL = BuildConfig.SUBSONIC_URL
-private const val USER     = BuildConfig.SUBSONIC_USER
-private const val PASS     = BuildConfig.SUBSONIC_PASSWORD
+private const val USER = BuildConfig.SUBSONIC_USER
+private const val PASS = BuildConfig.SUBSONIC_PASSWORD
 
-suspend fun runApiSmokeTest(): String {
+private const val TIMEOUT_MS = 20_000L
+
+/**
+ * End-to-end smoke test for the :mediaLibrary implementation. The repository is
+ * constructed here, in :app, the only module allowed to see every other module.
+ */
+suspend fun runApiSmokeTest(context: Context): String {
     val out = StringBuilder()
     fun log(s: String) { out.append(s).append('\n') }
 
-    val nd = Navidrome(BASE_URL, USER, PASS)
-    val sub = Subsonic(BASE_URL, USER, PASS)
-
-    // ---------- Navidrome ----------
-    log("=== NAVIDROME ===\n")
-
-    runCatching {
-        val (items, total) = nd.getSongs(0, 5, SongSort.RATING, SortOrder.DESC)
-        log("getSongs(rating DESC): ${items.size} items, total=$total")
-        items.forEach { log("  - ${it.title} / ${it.artist} (rating=${it.rating})") }
-    }.onFailure { log("getSongs FAILED: $it") }
+    val library = MediaRepository(
+        context = context,
+        credentials = BackendCredentials(BASE_URL, USER, PASS),
+    )
 
     runCatching {
-        val (items, total) = nd.getSongs(0, 5, SongSort.PLAY_DATE, SortOrder.DESC)
-        log("\ngetSongs(playDate DESC): ${items.size} items, total=$total")
-        items.forEach { log("  - ${it.title} (played=${it.playDate})") }
-    }.onFailure { log("getSongs(playDate) FAILED: $it") }
+        val playlists = withTimeout(TIMEOUT_MS) { library.getPlaylists().first { it.isNotEmpty() } }
+        log("getPlaylists: ${playlists.size}")
+        playlists.take(3).forEach { log("  - ${it.name} (${it.songCount})") }
+    }.onFailure { log("getPlaylists FAILED: $it") }
 
+    var sample: Track? = null
     runCatching {
-        val (items, _) = nd.getSongs(0, 5, SongSort.RECENTLY_ADDED, SortOrder.DESC)
-        log("\ngetSongs(recently_added): ${items.size} items")
-        items.forEach { log("  - ${it.title} (created=${it.createdAt})") }
-    }.onFailure { log("getSongs(recently_added) FAILED: $it") }
-
-    runCatching {
-        val (items, _) = nd.getSongs(0, 5, SongSort.PLAY_COUNT, SortOrder.DESC)
-        log("\ngetSongs(playCount DESC): ${items.size} items")
-        items.forEach { log("  - ${it.title} (plays=${it.playCount})") }
-    }.onFailure { log("getSongs(playCount) FAILED: $it") }
-
-    // ---------- Subsonic ----------
-    log("\n=== SUBSONIC ===\n")
-
-    runCatching {
-        val s = sub.getStarred()
-        log("getStarred: ${s.size} songs")
-        s.take(5).forEach { log("  - ${it.title} / ${it.artist}") }
-    }.onFailure { log("getStarred FAILED: $it") }
-
-    runCatching {
-        val p = sub.getPlaylists()
-        log("\ngetPlaylists: ${p.size} playlists")
-        p.take(5).forEach { log("  - ${it.name} (${it.songCount} songs)") }
-
-        p.firstOrNull()?.let { first ->
-            val full = sub.getPlaylist(first.id)
-            log("\ngetPlaylist(${first.name}): ${full?.entries?.size ?: 0} entries")
-            full?.entries?.take(3)?.forEach { log("  - ${it.title}") }
+        val items = withTimeout(TIMEOUT_MS) {
+            library.getTracks(TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.DESCENDING))
+                .first { it.isNotEmpty() }
         }
-    }.onFailure { log("playlists FAILED: $it") }
+        log("\ngetTracks(Library, recently added): ${items.size} rows")
+        items.take(3).forEach { item ->
+            val track = withTimeout(TIMEOUT_MS) { item.fetch().first { it != null } }
+            if (sample == null) sample = track
+            log("  - ${track?.title} / ${track?.artist}")
+        }
+    }.onFailure { log("getTracks(library) FAILED: $it") }
 
     runCatching {
-        val albums = sub.getAlbumList(AlbumListType.HIGHEST, 0, 5)
-        log("\ngetAlbumList(highest): ${albums.size} albums")
-        albums.forEach { log("  - ${it.name} / ${it.artist} (songs=${it.songCount})") }
-
-        albums.firstOrNull()?.let { first ->
-            val full = sub.getAlbum(first.id)
-            log("\ngetAlbum(${first.name}): ${full?.songs?.size ?: 0} songs")
-            full?.songs?.take(3)?.forEach { log("  - ${it.title}") }
-        }
-    }.onFailure { log("albumList FAILED: $it") }
+        val id = sample?.id ?: error("no sample track from the library list")
+        val track = withTimeout(TIMEOUT_MS) { library.track(id).first { it != null } }
+        log("\ntrack($id): ${track?.title} (${track?.duration})")
+        log("  cover: ${library.getImageUrl(track?.coverArt ?: "", 300)}")
+        log("  stream: ${library.getAudioStreamUrl(id)}")
+    }.onFailure { log("track/urls FAILED: $it") }
 
     runCatching {
-        val albums = sub.getAlbumList(AlbumListType.ALPHABETICAL_BY_NAME, 0, 5)
-        val artistId = albums.firstOrNull()?.artistId
-        if (artistId != null) {
-            val a = sub.getArtist(artistId)
-            log("\ngetArtist(${a?.name}): ${a?.albums?.size ?: 0} albums")
-            a?.albums?.take(3)?.forEach { log("  - ${it.name} (${it.year})") }
-        } else {
-            log("\ngetArtist skipped: no artistId")
+        val albumId = sample?.albumId ?: error("no sample album id")
+        val items = withTimeout(TIMEOUT_MS) {
+            library.getTracks(TrackList.Album(albumId)).first { it.isNotEmpty() }
         }
-    }.onFailure { log("artist FAILED: $it") }
+        log("\ngetTracks(Album $albumId): ${items.size} rows")
+    }.onFailure { log("getTracks(album) FAILED: $it") }
 
-    // ---------- URL builders ----------
     runCatching {
-        log("\n=== URLS ===\n")
-        val songs = sub.getStarred()
-        songs.firstOrNull()?.let { s ->
-            log("cover: ${sub.getCoverArtUrl(s.coverArt ?: "", 300)}")
-            log("stream: ${sub.getStreamUrl(s.id)}")
-        }
-    }.onFailure { log("url test FAILED: $it") }
+        val artistId = sample?.artistId ?: error("no sample artist id")
+        val albums = withTimeout(TIMEOUT_MS) { library.artistAlbums(artistId).first { it.isNotEmpty() } }
+        log("\nartistAlbums($artistId): ${albums.size}")
+        albums.take(3).forEach { log("  - ${it.name} (${it.userRating})") }
+    }.onFailure { log("artistAlbums FAILED: $it") }
 
     log("\n=== DONE ===")
     return out.toString()
