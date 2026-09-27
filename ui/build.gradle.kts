@@ -40,4 +40,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.paging.compose)
     implementation(libs.reorderable)
+
+    testImplementation(libs.junit)
 }

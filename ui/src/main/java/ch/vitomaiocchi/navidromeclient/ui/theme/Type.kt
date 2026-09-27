@@ -1,34 +1,48 @@
 package ch.vitomaiocchi.navidromeclient.ui.theme
 
-import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-// Set of Material typography styles to start with
-val Typography = Typography(
-    bodyLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
+/**
+ * The text styles the ui names. Same caveat as [AppColors]: the Flutter side
+ * keeps them in a `theme.dart` that was not handed over, so these are Material's
+ * sizes at the weights the layouts imply.
+ */
+object AppTextStyles {
+    val listTitle = TextStyle(
         fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.5.sp
-    )
-    /* Other default text styles to override
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.Default,
         fontWeight = FontWeight.Normal,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.5.sp
+        color = AppColors.textPrimary,
     )
-    */
-)
+
+    val listSubtitle = TextStyle(
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Normal,
+        color = AppColors.textSecondary,
+    )
+
+    val pageTitle = TextStyle(
+        fontSize = 18.sp,
+        fontWeight = FontWeight.Medium,
+        color = AppColors.textPrimary,
+    )
+
+    val pageTitleBig = TextStyle(
+        fontSize = 32.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = AppColors.textPrimary,
+    )
+
+    val fullTitle = TextStyle(
+        fontSize = 20.sp,
+        fontWeight = FontWeight.Medium,
+        color = AppColors.textPrimary,
+    )
+
+    val fullSubtitle = TextStyle(
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Normal,
+        color = AppColors.textSecondary,
+    )
+}

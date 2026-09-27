@@ -70,6 +70,7 @@ object DummyData {
         is TrackList.Album -> tracks.filter { it.albumId == trackList.albumId }
         is TrackList.Playlist -> playlistTracks(trackList.playlistId)
         is TrackList.Library -> tracks
+        TrackList.Starred -> tracks.filter { it.userRating >= 4 }
     }
 }
 
