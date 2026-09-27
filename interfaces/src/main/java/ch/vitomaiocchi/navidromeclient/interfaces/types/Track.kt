@@ -6,4 +6,5 @@ data class Track(
     val coverArt: String,
     val artistId: String,
     val albumId: String,
+    val userRating: Int,
 )

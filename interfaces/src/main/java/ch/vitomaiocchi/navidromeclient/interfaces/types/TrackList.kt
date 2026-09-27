@@ -11,4 +11,10 @@ sealed class TrackList {
 
     /** Every track in the library, ordered by [sortType] and [sortOrder]. */
     data class Library(val sortType: SortType, val sortOrder: SortOrder) : TrackList()
+
+    /**
+     * No list. What the queue holds before anything has been played, since a
+     * TrackList is the list playback was started from and there is no such list yet.
+     */
+    data object Empty : TrackList()
 }

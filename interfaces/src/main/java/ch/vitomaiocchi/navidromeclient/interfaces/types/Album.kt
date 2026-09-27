@@ -5,5 +5,5 @@ data class Album(
     val artist: String,
     val coverArt: String,
     val artistId: String,
-    val userRating: String,
+    val userRating: Int,
 )

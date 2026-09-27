@@ -16,6 +16,11 @@ The MediaLibrary is responsible for providing metadata about the Music Library.
 It is responsible for fetching and storing this data from the server.
 it does not cache Images or audio only metadata.
 It provides a full persistent offline cache of this data.
+
+The types in :types are complete: no nulls, no placeholders. The server returns
+them that way in practice, and where it does not, an item that cannot be described
+completely is dropped or filled in here, so the ui never receives a half-known
+Track or Album and never has to render around a missing field.
  */
 
 interface MediaLibrary {

@@ -30,10 +30,6 @@ interface Player {
     /** Resumes the queue. Does nothing when there is nothing to resume. */
     fun play()
     fun pause()
-
-    /** Ends playback. The queue is kept, so [play] can resume it afterwards. */
-    fun stop()
-
     fun next()
     fun previous()
 
