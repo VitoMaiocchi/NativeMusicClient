@@ -1,5 +1,12 @@
 package ch.vitomaiocchi.navidromeclient.interfaces
 
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.CoverArt
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import kotlinx.coroutines.flow.Flow
+
 /*
 Image Source is responsible for fetching the Image for the base types
 (Track, Album, Artist, Playlist)
@@ -11,38 +18,37 @@ Image Source provides Images offline and online in a format that
 is usable for display in UI.
  */
 interface ImageSource {
-    //TODO: implement. Design agreed, no code yet.
-    /*
-    The ui must not see a url, an ImageLoader or any Coil type - it asks for an
-    image and gets something it can draw. Intended shape:
-
-        sealed interface CoverArt {
-            data object Loading : CoverArt          // request in flight
-            data object Missing : CoverArt          // server has no art for this id
-            data class Ready(val bitmap: Bitmap) : CoverArt
-        }
-
-        fun coverArt(track: Track, size: Int): Flow<CoverArt>     // + album/artist/playlist
-
-    The three states are the point: the ui has to tell "still loading" from "no
-    art exists" from "load failed", and a nullable Bitmap collapses all three
-    into null. Errors travel as flow exceptions, so Error is not a state here.
-
-    Bitmap, not ImageBitmap: :interfaces carries no Compose dependency, so each
-    consumer pays only the one-line asImageBitmap() conversion at its own edge.
-
-    :imageSource implements this on top of Coil, which owns the memory cache,
-    the disk cache, downsampling to size and request cancellation. None of that
-    is hand-rolled. Coil needs no auth plumbing for these urls - the Subsonic
-    urls already carry u/p/v/c/f in the query string.
-
-    :imageSource also owns the ImageLoader config and any bulk prefetch for the
-    "full offline cache of all images" above. That is not free: a disk cache is
-    only permanent if it is pointed at filesDir rather than cacheDir, and a
-    complete cover cache is unbounded real user storage.
-
-    Still undecided: whether size is a caller-supplied Int or a small enum
-    (THUMB/FULL), four per-type overloads vs a single coverArt(coverArtId, size),
-    and filesDir (permanent) vs cacheDir (best-effort).
+    /**
+     * [size] is the longest edge, in pixels, that the caller intends to draw.
+     * The bitmap comes back already downsampled to it: decoding at full size and
+     * scaling in the ui is what runs a cover grid out of memory.
+     *
+     * The Flow emits [CoverArt.Loading] while the request is in flight, then one
+     * terminal [CoverArt.Missing] or [CoverArt.Ready]. Re-collecting a cached
+     * image does not re-request it. Cancelling collection cancels the request.
+     *
+     * A failed request throws from the flow and is not retried here.
      */
+    fun coverArt(track: Track, size: Int): Flow<CoverArt>
+    fun coverArt(album: Album, size: Int): Flow<CoverArt>
+    fun coverArt(artist: Artist, size: Int): Flow<CoverArt>
+    fun coverArt(playlist: Playlist, size: Int): Flow<CoverArt>
+
+    /*
+    Implementation notes for :imageSource:
+
+    - Backed by Coil, which owns the memory cache, the disk cache, downsampling
+      and request cancellation. None of that is hand-rolled, and no Coil type
+      appears in this module - the ui never sees a url or an ImageLoader.
+    - It reads urls via MediaLibrary.getImageUrl and never talks to the network
+      itself. That dependency is the reason :imageSource sits after
+      :mediaLibrary in the wiring order.
+    - It owns the process-wide ImageLoader configuration and any bulk prefetch
+      behind the "persistent, permanent and full offline cache of all images"
+      above. That is not free: a disk cache is only permanent when it points at
+      filesDir rather than cacheDir, and caching every cover in a large library
+      is unbounded real user storage.
+    - The cover urls carry credentials in their query string, so the ImageLoader
+      must not log them (see the note on MediaLibrary.getImageUrl).
+    */
 }
