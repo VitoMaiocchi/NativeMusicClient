@@ -3,6 +3,7 @@ import kotlinx.coroutines.flow.Flow
 import androidx.paging.PagingData
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaRef
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.SearchResult
 import ch.vitomaiocchi.navidromeclient.interfaces.types.SortOrder
@@ -42,7 +43,15 @@ interface MediaLibrary {
     suspend fun setStarred(id: String, starred: Boolean)
     suspend fun scrobble(trackId: String, timestamp: Long)
 
-    suspend fun refresh(id: String)
+    /**
+     * Re-reads [ref] from the server and updates the cached copy, so whatever
+     * reads it afterwards sees the new values. Suspends until the re-read is done.
+     *
+     * Takes a [MediaRef] rather than a bare id so it is clear which kind of item
+     * is being refreshed - the id alone could name a track, an album, an artist or
+     * a playlist, and those are four different requests.
+     */
+    suspend fun refresh(ref: MediaRef)
 
     //raw urls
     // Requirement on the implementation: these urls must not leak credentials.
