@@ -215,7 +215,7 @@ Auth stays as today: bearer login (`/auth/login`), token cached, refreshed on 40
 | library track list `STARRED_DATE` | Subsonic `getStarred2` (songs) | Navidrome `/api/song?_sort=starred` |
 | `getAlbums` `STARRED_DATE` | Subsonic `getStarred2` (albums) | Navidrome `/api/album?_sort=starred` |
 | `getAlbums` other sorts | Navidrome `/api/album` | Subsonic `getAlbumList2` (order dropped) |
-| `getArtists` `STARRED_DATE` | Navidrome `/api/artist?_sort=starred` | Subsonic `getStarred2` artists (no paging) |
+| `getArtists` `STARRED_DATE` | Subsonic `getStarred2` (artists) | Navidrome `/api/artist?_sort=starred` |
 | `getArtists` other sorts | Navidrome `/api/artist` | Subsonic `getArtists` |
 | album / playlist / artist track lists | Subsonic | Navidrome |
 | playlists list | Subsonic | Navidrome |
@@ -250,15 +250,21 @@ Findings that shaped this table:
 - Artists have **no rating** in Navidrome, so `TOP_RATED` has no artist token.
   `MediaLibrary.getArtists(TOP_RATED, …)` falls back to **name order** (the same
   thing the default order already is) rather than erroring. Documented, not a bug.
-- `starred` works for albums and artists, not just songs, and orders by starred
-  date. So `STARRED_DATE` needs no client-side reversal: just send
-  `_sort=starred` with `_order`.
+- `starred` **orders** albums and artists by starred date but does **not
+  filter**: `/api/album|artist?_sort=starred` returns the whole collection with
+  unstarred rows (`starred: null`) included. `STARRED_DATE` therefore means *the
+  starred set* and is served by `getStarred2` for songs, albums **and** artists;
+  the native `starred` tokens remain only the documented paged fallback.
+- `getStarred2` returns its lists **newest-starred first** and has no order
+  parameter, so `SortOrder.ASCENDING` is honored by reversing the list
+  client-side (`starredPage`). The starred set is small and fits in memory.
 - `_sort=title`/`name` are available but unneeded here (no name sort in
   `SortType`); the default order of `/api/album` and `/api/artist` is name order.
 
-`getStarred2` is still used for `getTracks(TrackList.Library(STARRED_DATE, …))`
-and `getAlbums(STARRED_DATE)` to avoid an extra login, but the native `starred`
-tokens above are the documented fallback and the source of paging.
+`getStarred2` is used for `getTracks(TrackList.Library(STARRED_DATE, …))`,
+`getAlbums(STARRED_DATE)` **and** `getArtists(STARRED_DATE)`. It avoids a login
+and returns exactly the starred set; the native `starred` tokens above are the
+documented fallback and the source of paging.
 
 ---
 
@@ -542,9 +548,11 @@ uses integers). Every mapping detail above was checked against the live server.
    Subsonic cannot express `sortOrder` + offset + total. Everything else is
    Subsonic. `/api/album` and `/api/artist` are the same REST surface as the
    already-working `/api/song`.
-4. **`STARRED_DATE` uses Subsonic `getStarred2`** for tracks and albums, with
-   Navidrome `_sort=starred` as the paged fallback. Both order descending by
-   starred date; `ASCENDING` is a `_order=ASC` request (no client-side reversal).
+4. **`STARRED_DATE` uses Subsonic `getStarred2`** for tracks, albums **and**
+   artists: it returns exactly the starred set, whereas Navidrome
+   `_sort=starred` only *orders* (it does not filter). `getStarred2` returns
+   newest-starred first, so `ASCENDING` is reversed client-side; the native
+   `starred` tokens remain the paged fallback.
 5. **Stable per-install salt** so salted URLs remain cacheable by Coil/Media3.
 6. **Manual DI**, repository constructed by `:app`.
 7. **No completeness dropping** — fill defaults instead.
@@ -584,7 +592,8 @@ part of this change.
 | `getSong` / `getAlbum` / `getArtist` | ok; each returns a real `coverArt` id and children |
 | `getPlaylists` | ok |
 | `search3` | ok for length >= 2; a 1-char query returns empty |
-| `getStarred2` | ok; returns `song`, `album`, `artist` lists with `starred` dates |
+| `getStarred2` | ok; returns `song`, `album`, `artist` lists, newest-starred first |
+| `_sort=starred` on `/api/album|artist` | **orders but does not filter** — unstarred rows are returned too, so `STARRED_DATE` uses `getStarred2` |
 | `star`/`unstar` on song, album, artist | ok; reflected in `getStarred2` (`starred` = ISO date) |
 | `setRating` | ok; `getSong.userRating` updates; songs reflect in `_sort=rating` |
 | `scrobble` (`submission=true`) | ok; song gets a play (`playCount`/`playDate`) |

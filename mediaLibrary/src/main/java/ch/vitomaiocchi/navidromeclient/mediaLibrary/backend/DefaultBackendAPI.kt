@@ -39,8 +39,7 @@ internal class DefaultBackendAPI(
         size: Int,
     ): Page<Track> {
         if (sortType == SortType.STARRED_DATE) {
-            val all = subsonic.getStarred2().songs.map { it.toTrack() }
-            return Page(all.drop(offset).take(size), all.size)
+            return starredPage(subsonic.getStarred2().songs.map { it.toTrack() }, sortOrder, offset, size)
         }
         val (dtos, total) = navidrome.getSongs(offset, size, sortType.toSongSort(), sortOrder.toNavidromeOrder())
         return Page(dtos.map { it.toTrack() }, total)
@@ -53,8 +52,7 @@ internal class DefaultBackendAPI(
         size: Int,
     ): Page<Album> {
         if (sortType == SortType.STARRED_DATE) {
-            val all = subsonic.getStarred2().albums.map { it.toAlbum() }
-            return Page(all.drop(offset).take(size), all.size)
+            return starredPage(subsonic.getStarred2().albums.map { it.toAlbum() }, sortOrder, offset, size)
         }
         val (dtos, total) = navidrome.getAlbums(offset, size, sortType.toAlbumSort(), sortOrder.toNavidromeOrder())
         return Page(dtos.map { it.toAlbum() }, total)
@@ -66,6 +64,9 @@ internal class DefaultBackendAPI(
         offset: Int,
         size: Int,
     ): Page<Artist> {
+        if (sortType == SortType.STARRED_DATE) {
+            return starredPage(subsonic.getStarred2().artists.map { it.toArtist() }, sortOrder, offset, size)
+        }
         val (dtos, total) = navidrome.getArtists(offset, size, sortType.toArtistSort(), sortOrder.toNavidromeOrder())
         return Page(dtos.map { it.toArtist() }, total)
     }
@@ -113,6 +114,15 @@ internal class DefaultBackendAPI(
 
     override suspend fun scrobble(id: String, timestampMillis: Long) =
         subsonic.scrobble(id, timestampMillis)
+}
+
+/**
+ * `getStarred2` returns the starred set newest-first and takes no order
+ * parameter, so `ASCENDING` is served by reversing the list client-side.
+ */
+private fun <T> starredPage(all: List<T>, order: SortOrder, offset: Int, size: Int): Page<T> {
+    val ordered = if (order == SortOrder.ASCENDING) all.asReversed() else all
+    return Page(ordered.drop(offset).take(size), ordered.size)
 }
 
 private fun SortType.toSongSort(): SongSort = when (this) {

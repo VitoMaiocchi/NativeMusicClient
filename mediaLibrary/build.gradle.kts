@@ -39,4 +39,15 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     implementation(libs.androidx.room.paging)
     ksp(libs.androidx.room.compiler)
+
+    testImplementation(libs.junit)
+}
+
+// The integration tests talk to a real server. Credentials are read from Gradle
+// properties so nothing secret is ever written into the repository:
+//   ./gradlew :mediaLibrary:testDebugUnitTest -Pnd.host=... -Pnd.user=... -Pnd.pass=...
+tasks.withType<Test>().configureEach {
+    listOf("nd.host", "nd.user", "nd.pass").forEach { key ->
+        (project.findProperty(key) as? String)?.let { systemProperty(key, it) }
+    }
 }
