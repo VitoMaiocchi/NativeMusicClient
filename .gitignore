@@ -1,17 +1,28 @@
-*.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
+# Gradle
+# Anchored to nothing, so every module's outputs are covered - which is what
+# makes a new module safe by default rather than needing its own .gitignore.
+.gradle/
 build/
 .kotlin/
-/captures
-.externalNativeBuild
-.cxx
+
+# Android build output
+*.apk
+*.aab
+*.hprof
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Machine-local config and secrets
 local.properties
 credentials.env
+
+# IDE / OS
+*.iml
+.DS_Store
+.idea/caches/
+.idea/libraries/
+.idea/modules.xml
+.idea/workspace.xml
+.idea/navEditor.xml
+.idea/assetWizardSettings.xml
