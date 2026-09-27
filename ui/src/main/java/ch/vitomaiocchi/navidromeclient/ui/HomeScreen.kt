@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,9 +102,21 @@ fun HomeScreen(
         }
 
         // 0..2 over the two steps the sheet takes. Only read from layout and draw.
+        // With nothing playing there is no sheet, however far up it was left.
         fun factor(): Float {
+            if (!playerActive) return 0f
             val offset = state.offset
             return if (offset.isNaN()) 0f else (-offset / growth).coerceIn(0f, 2f)
+        }
+
+        // Which halves of the player are worth composing at all: the mini row is
+        // gone once the sheet has started up, and the full one comes with it.
+        val showMini by remember(growth, playerActive) { derivedStateOf { factor() < ExpandFade } }
+        val showFull by remember(growth, playerActive) { derivedStateOf { factor() > 0f } }
+
+        // The queue running out takes the player with it, so the sheet goes too.
+        LaunchedEffect(playerActive) {
+            if (!playerActive) nav.changePlayerState(PlayerSheet.Collapsed)
         }
 
         LaunchedEffect(nav.playerState) { state.animateTo(nav.playerState) }
@@ -139,6 +152,8 @@ fun HomeScreen(
                     miniHeight = miniPlayerHeight,
                     fullHeight = screenHeight,
                     factor = { factor() },
+                    showMini = showMini,
+                    showFull = showFull,
                     modifier = Modifier
                         .fillMaxWidth()
                         .animatedHeight { lerp(miniPx, screenPx, factor().coerceIn(0f, 1f)) }

@@ -70,6 +70,8 @@ internal fun PlayerWidget(
     miniHeight: Dp,
     fullHeight: Dp,
     factor: () -> Float,
+    showMini: Boolean,
+    showFull: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val track by player.currentTrack.collectAsState(initial = null)
@@ -84,11 +86,15 @@ internal fun PlayerWidget(
 
     val expand = { (factor() / ExpandFade).coerceIn(0f, 1f) }
 
-    Box(modifier.fillMaxWidth().clipToBounds()) {
+    Box(modifier.fillMaxWidth().background(AppColors.background).clipToBounds()) {
         // Laid out at its full size and revealed by the height of the box around
-        // it, so nothing inside reflows while the sheet is being dragged.
+        // it, so nothing inside reflows while the sheet is being dragged. The
+        // background is what the page would otherwise show through: it stays put
+        // while the row and the sheet cross over each other.
         Box(Modifier.fillMaxWidth().requiredHeight(fullHeight)) {
-            ExpandedPlayer(
+            // Whichever half is not being drawn is not there at all: at full size
+            // an invisible row would still take taps off the top of the sheet.
+            if (showFull) ExpandedPlayer(
                 track = track,
                 imageSource = imageSource,
                 playing = playing,
@@ -116,7 +122,7 @@ internal fun PlayerWidget(
                     }
                 },
             )
-            MiniPlayer(
+            if (showMini) MiniPlayer(
                 track = track,
                 imageSource = imageSource,
                 playing = playing,
@@ -131,7 +137,7 @@ internal fun PlayerWidget(
 }
 
 /** How far the sheet has to come up before the mini row is gone. */
-private const val ExpandFade = 0.1f
+internal const val ExpandFade = 0.1f
 
 private val MiniCoverInset = 8.dp
 private val MiniCoverSize = AppSizes.trackAlbumArt
@@ -248,7 +254,7 @@ private fun ExpandedPlayer(
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val backdrop = maxWidth * 1.25f
-            Box(Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 // The cover itself, blown up past the edges and softened, behind it.
                 AlbumArtBlurred(
                     track?.cover ?: CoverModel.None,

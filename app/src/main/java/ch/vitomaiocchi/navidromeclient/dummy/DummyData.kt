@@ -44,8 +44,9 @@ object DummyData {
         )
     }
 
+    // Not "Liked Songs": the ui shows that one itself, from the Starred tracklist.
     private val playlistNames =
-        listOf("Liked Songs", "Recently Added", "Most Played", "Top Rated", "Starred", "Discover")
+        listOf("Recently Added", "Most Played", "Top Rated", "Starred", "Discover", "Offline")
 
     val playlists: List<Playlist> = playlistNames.mapIndexed { i, name ->
         val id = "playlist${i + 1}"

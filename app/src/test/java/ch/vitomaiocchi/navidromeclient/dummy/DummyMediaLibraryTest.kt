@@ -72,7 +72,7 @@ class DummyMediaLibraryTest {
         assertEquals("Album 7", library.album("album7").first()?.name)
         assertEquals("Track 7", library.track("track7").first()?.title)
         assertEquals("Artist 7", library.artist("artist7").first()?.name)
-        assertEquals("Liked Songs", library.playlist("playlist1").first()?.name)
+        assertEquals("Recently Added", library.playlist("playlist1").first()?.name)
 
         assertNull(library.album("nope").first())
         assertNull(library.track("nope").first())
@@ -98,9 +98,9 @@ class DummyMediaLibraryTest {
         assertEquals(1, artists.size)
         assertEquals("Artist 3", (artists.single() as SearchResult.ArtistResult).artist.name)
 
-        val playlists = results("Liked").asSnapshot()
+        val playlists = results("Recently").asSnapshot()
         assertEquals(1, playlists.size)
-        assertEquals("Liked Songs", (playlists.single() as SearchResult.PlaylistResult).playlist.name)
+        assertEquals("Recently Added", (playlists.single() as SearchResult.PlaylistResult).playlist.name)
 
         val tracks = results("Track 42").asSnapshot()
         assertEquals(1, tracks.size)

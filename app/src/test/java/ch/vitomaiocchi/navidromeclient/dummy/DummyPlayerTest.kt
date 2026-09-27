@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -142,6 +143,54 @@ class DummyPlayerTest {
         // And back up again: it is queued once more.
         player.queueMove(3, 0)
         assertEquals(listOf("track51", "track52"), player.queuedIds())
+    }
+
+    @Test
+    fun `a queued row plays next and takes no autoplay row with it`() = runTest {
+        val player = player()
+        player.play(library, 0)
+        runCurrent()
+        player.queueAdd(DummyData.tracks[50])
+
+        advanceTimeBy(player.duration.first() + 1.seconds)
+        runCurrent()
+
+        // The queued row is the one that plays, and the queued section is empty
+        // again: the row behind it is autoplay, not something the user asked for.
+        assertEquals("track51", player.currentId())
+        assertTrue(player.queuedIds().isEmpty())
+        assertEquals("track2", player.autoplayIds().first())
+    }
+
+    @Test
+    fun `skipping keeps the rest of the queued section queued`() = runTest {
+        val player = player()
+        player.play(library, 0)
+        runCurrent()
+        player.queueAdd(DummyData.tracks[50])
+        player.queueAdd(DummyData.tracks[51])
+        assertEquals(listOf("track51", "track52"), player.queuedIds())
+
+        advanceTimeBy(player.duration.first() + 1.seconds)
+        runCurrent()
+
+        assertEquals("track51", player.currentId())
+        assertEquals(listOf("track52"), player.queuedIds())
+    }
+
+    @Test
+    fun `a queue row keeps its identity from one read to the next`() = runTest {
+        val player = player()
+        player.play(library, 0)
+        runCurrent()
+        player.queueAdd(DummyData.tracks[50])
+
+        // The ui tells rows apart by identity. Handing out a fresh item per read
+        // would look to it like the whole queue changing at once.
+        assertSame(
+            player.queue.first().activeQueue.single(),
+            player.queue.first().activeQueue.single(),
+        )
     }
 
     @Test

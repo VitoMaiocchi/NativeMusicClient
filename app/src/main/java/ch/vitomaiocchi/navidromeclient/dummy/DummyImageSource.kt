@@ -13,6 +13,8 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Draws its own cover art: a pastel square with the first letters of the name,
@@ -26,13 +28,27 @@ class DummyImageSource : ImageSource {
     override fun coverArt(artist: Artist, size: Int): Flow<CoverArt> = art(artist.coverArt, artist.name, size)
     override fun coverArt(playlist: Playlist, size: Int): Flow<CoverArt> = art(playlist.coverArt, playlist.name, size)
 
+    /** Covers already drawn, by id and size. The ui takes several sizes of each. */
+    private val drawn = mutableMapOf<Pair<String, Int>, Bitmap>()
+
+    private val lock = Mutex()
+
     private fun art(coverArtId: String, label: String, size: Int): Flow<CoverArt> = flow {
+        if (coverArtId.isBlank()) {
+            emit(CoverArt.Missing)
+            return@flow
+        }
+        // A cover is drawn once and kept: a fresh bitmap per call would re-upload
+        // to the gpu every time the ui came back for the same row.
+        val key = coverArtId to size
+        val ready = lock.withLock { drawn[key] }
+        if (ready != null) {
+            emit(CoverArt.Ready(ready))
+            return@flow
+        }
         emit(CoverArt.Loading)
         delay(60)
-        emit(
-            if (coverArtId.isBlank()) CoverArt.Missing
-            else CoverArt.Ready(bitmap(coverArtId, label, size))
-        )
+        emit(CoverArt.Ready(lock.withLock { drawn.getOrPut(key) { bitmap(coverArtId, label, size) } }))
     }
 
     private fun bitmap(coverArtId: String, label: String, size: Int): Bitmap {

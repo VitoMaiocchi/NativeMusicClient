@@ -30,7 +30,11 @@ The three fakes:
   and not just the happy path.
 - **`DummyPlayer`** - no stream, so it advances a clock through the track list and
   `next()`s on its own, and hands each track to `PlaceholderAudio` for a looping
-  sine tone pitched by the track id (`Tone`, in `Tone.kt`). Sound is the one place
+  sine tone pitched by the track id (`Tone`, in `Tone.kt`). The rows just behind
+  the current one are the ones the user queued and the rest are autoplay, as the
+  `Queue` type says; playing a queued row leaves the other queued rows queued
+  instead of pulling autoplay rows in behind the user's back. A queue entry is
+  the same object each time it is read, so the ui can tell rows apart by identity. Sound is the one place
   a fake cannot be pure data; `PlaceholderAudio` swallows every failure, because
   a device with no audio output must not take the ui down with it.
 

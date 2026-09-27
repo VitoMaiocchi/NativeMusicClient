@@ -29,6 +29,9 @@ class DummyPlayer(
 
     private val rows = MutableStateFlow<List<Track>>(emptyList())
 
+    /** One per queue entry, handed out again for the same entry: see [DummyTrackListItem]. */
+    private val listItems = mutableMapOf<String, DummyTrackListItem>()
+
     private val audio = PlaceholderAudio()
 
     /** Rows just after the current one that the user queued. The rest is autoplay. */
@@ -47,14 +50,29 @@ class DummyPlayer(
 
     override val queue: Flow<Queue> = rows.map { r ->
         Queue(
-            current = r.firstOrNull()?.let { DummyTrackListItem(it) },
-            activeQueue = r.drop(1).take(activeSize).map { DummyTrackListItem(it) },
-            passiveQueue = r.drop(1 + activeSize).map { DummyTrackListItem(it) },
+            current = r.firstOrNull()?.let(::listItem),
+            activeQueue = r.drop(1).take(activeSize).map(::listItem),
+            passiveQueue = r.drop(1 + activeSize).map(::listItem),
             trackList = trackList,
         )
     }
 
+    /**
+     * The item for a queue entry: the same instance every time that entry is
+     * asked about, so the ui can tell entries apart by identity and not just by
+     * which track they happen to name.
+     */
+    private fun listItem(track: Track): DummyTrackListItem =
+        listItems.getOrPut(keyOf(track)) { DummyTrackListItem(track) }
+
+    /** Rows can repeat a track, so each occurrence is its own entry. */
+    private fun keyOf(track: Track): String {
+        val occurrence = rows.value.indexOf(track) + 1
+        return "${track.id}#$occurrence"
+    }
+
     override fun play(trackList: TrackList, index: Int) {
+        listItems.clear()
         scope.launch {
             val tracks = library.getTracks(trackList).first().mapNotNull { it.fetch().first() }
             if (tracks.isEmpty()) return@launch
@@ -89,6 +107,10 @@ class DummyPlayer(
             stop()
             return
         }
+        // The popped row was the current one, so it was not one of the queued
+        // rows: for the queued section to keep its size the first autoplay row
+        // takes its place, rather than growing the section behind the user's back.
+        if (activeSize > 0) activeSize--
         rows.value = r.drop(1)
         _position.value = Duration.ZERO
         if (_state.value == PlayerState.PLAYING) audio.play(rows.value.first())
@@ -153,6 +175,7 @@ class DummyPlayer(
 
     private fun stop() {
         audio.stop()
+        listItems.clear()
         rows.value = emptyList()
         activeSize = 0
         trackList = TrackList.Empty

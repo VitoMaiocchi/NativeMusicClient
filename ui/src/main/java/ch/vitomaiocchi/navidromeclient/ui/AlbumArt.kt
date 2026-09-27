@@ -241,20 +241,22 @@ private fun paletteOfPixels(bitmap: android.graphics.Bitmap): Palette {
 
 // ---------- Pieces ----------
 
-/** Liked Songs: no art behind it, the ui paints the cover itself. */
+/**
+ * Liked Songs: no art behind it, the ui paints the cover itself. The star is
+ * sized off the shorter side of the cover and then placed by the layout, so it
+ * is in the middle of the square whatever shape the caller gave it.
+ */
 @Composable
 private fun StarArt() {
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(Brush.linearGradient(listOf(StarGradientStart, StarGradientEnd))),
         contentAlignment = Alignment.Center,
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val side = minOf(maxWidth, maxHeight)
-            if (side > 0.dp && side != Dp.Infinity) {
-                Icon(AppIcons.Star, contentDescription = null, Modifier.size(side * 0.6f), tint = Color.White)
-            }
+        val side = minOf(maxWidth, maxHeight)
+        if (side > 0.dp && side != Dp.Infinity) {
+            Icon(AppIcons.Star, contentDescription = null, Modifier.size(side * 0.6f), tint = Color.White)
         }
     }
 }
