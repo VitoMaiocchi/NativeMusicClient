@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Virtual time, so a three minute track takes no time at all. */
@@ -133,26 +134,30 @@ class DummyPlayerTest {
         player.queueAdd(DummyData.tracks[51])
         assertEquals(listOf("track51", "track52"), player.queuedIds())
 
-        // Row 1 is the first queued row; dropping it at row 4 leaves the queued section.
-        player.queueMove(1, 4)
+        // Index 0 is the first queued row; dropping it at index 3 leaves the queued section.
+        player.queueMove(0, 3)
         assertEquals(listOf("track52"), player.queuedIds())
         assertEquals(listOf("track2", "track3", "track51"), player.autoplayIds().take(3))
 
         // And back up again: it is queued once more.
-        player.queueMove(4, 1)
+        player.queueMove(3, 0)
         assertEquals(listOf("track51", "track52"), player.queuedIds())
     }
 
     @Test
-    fun `remove drops the row and leaves the current one alone`() = runTest {
+    fun `remove drops a queue row and never the current one`() = runTest {
         val player = player()
         player.play(library, 0)
         runCurrent()
+        player.queueAdd(DummyData.tracks[50])
 
+        // Index 0 is the first queued row, not the current track.
         player.queueRemove(0)
+        assertTrue(player.queuedIds().isEmpty())
         assertEquals("track1", player.currentId())
 
-        player.queueRemove(3)
+        // The queue is now track2, track3, track4, ... so index 2 is track4.
+        player.queueRemove(2)
         assertFalse(player.autoplayIds().contains("track4"))
     }
 

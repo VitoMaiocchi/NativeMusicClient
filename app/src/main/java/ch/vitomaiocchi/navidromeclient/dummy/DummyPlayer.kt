@@ -100,30 +100,32 @@ class DummyPlayer(
         rows.value = r
     }
 
+    /**
+     * Indices are the same ones the ui uses: the queue it shows is activeQueue
+     * followed by passiveQueue, with the current track left out. [rows] keeps
+     * the current track at 0, so every index here is one lower.
+     */
     override fun queueMove(from: Int, to: Int) {
-        val r = rows.value
-        if (from <= 0 || from >= r.size) return
-        val target = to.coerceIn(1, r.lastIndex)
-        if (from == target) return
+        val queueSize = rows.value.size - 1
+        if (from !in 0 until queueSize || to !in 0 until queueSize) return
 
-        val moved = r.toMutableList()
-        moved.add(target, moved.removeAt(from))
+        val moved = rows.value.toMutableList()
+        moved.add(to + 1, moved.removeAt(from + 1))
         rows.value = moved
 
         // Pinning: dragging across the queued/autoplay boundary moves the boundary.
-        val activeEnd = 1 + activeSize
         activeSize = when {
-            from < activeEnd && target >= activeEnd -> activeSize - 1
-            from >= activeEnd && target < activeEnd -> activeSize + 1
+            from < activeSize && to >= activeSize -> activeSize - 1
+            from >= activeSize && to < activeSize -> activeSize + 1
             else -> activeSize
         }
     }
 
     override fun queueRemove(index: Int) {
-        val r = rows.value
-        if (index <= 0 || index >= r.size) return
-        rows.value = r.toMutableList().apply { removeAt(index) }
-        if (index <= activeSize) activeSize--
+        val queueSize = rows.value.size - 1
+        if (index !in 0 until queueSize) return
+        rows.value = rows.value.toMutableList().apply { removeAt(index + 1) }
+        if (index < activeSize) activeSize--
     }
 
     private fun startTicker() {

@@ -23,15 +23,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -46,18 +50,32 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
+import ch.vitomaiocchi.navidromeclient.interfaces.Player
+import ch.vitomaiocchi.navidromeclient.interfaces.types.PlayerState
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Queue
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import kotlin.math.roundToInt
+import kotlin.time.Duration
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-enum class PlayerState { Collapsed, Expanded, Queue }
+/** Where the player sheet is parked. Not to be confused with the playback [PlayerState]. */
+enum class PlayerSheet { Collapsed, Expanded, Queue }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     nav: AppNavigationViewModel,
+    library: MediaLibrary,
+    player: Player,
     playerActive: Boolean = true,
     miniPlayerHeight: Dp = 60.dp,
     navigationHeight: Dp = 80.dp,
@@ -74,7 +92,7 @@ fun HomeScreen(
 
         val state = remember {
             AnchoredDraggableState(
-                initialValue = PlayerState.Collapsed,
+                initialValue = PlayerSheet.Collapsed,
                 // Commit as soon as you've dragged past ~35% toward the next anchor.
                 positionalThreshold = { distance -> distance * 0.35f },
                 // A light flick is enough to change page.
@@ -91,9 +109,9 @@ fun HomeScreen(
         SideEffect {
             state.updateAnchors(
                 DraggableAnchors {
-                    PlayerState.Collapsed at 0f
-                    PlayerState.Expanded at -growth
-                    PlayerState.Queue at -2 * growth
+                    PlayerSheet.Collapsed at 0f
+                    PlayerSheet.Expanded at -growth
+                    PlayerSheet.Queue at -2 * growth
                 }
             )
         }
@@ -110,11 +128,11 @@ fun HomeScreen(
         }
 
         // Back closes the sheet step by step, then pops pages.
-        BackHandler(enabled = nav.playerState != PlayerState.Collapsed || nav.pageStack.size > 1) {
+        BackHandler(enabled = nav.playerState != PlayerSheet.Collapsed || nav.pageStack.size > 1) {
             when (nav.playerState) {
-                PlayerState.Queue -> nav.changePlayerState(PlayerState.Expanded)
-                PlayerState.Expanded -> nav.changePlayerState(PlayerState.Collapsed)
-                PlayerState.Collapsed -> nav.popPage()
+                PlayerSheet.Queue -> nav.changePlayerState(PlayerSheet.Expanded)
+                PlayerSheet.Expanded -> nav.changePlayerState(PlayerSheet.Collapsed)
+                PlayerSheet.Collapsed -> nav.popPage()
             }
         }
 
@@ -124,18 +142,19 @@ fun HomeScreen(
                 .fillMaxWidth()
                 .height(maxHeight - navigationHeight - if (playerActive) miniPlayerHeight else 0.dp)
                 .graphicsLayer { alpha = if (factor() >= 1f) 0f else 1f }
-        ) { AppPageWidget(nav.pageStack.last(), nav) }
+        ) { AppPageWidget(nav.pageStack.last(), nav, library, player) }
 
         // Player + navbar
         Column(Modifier.align(Alignment.BottomCenter)) {
             if (playerActive) {
                 PlayerPlaceholder(
+                    player,
                     Modifier
                         .fillMaxWidth()
                         .animatedHeight { lerp(miniPx, screenPx, factor().coerceIn(0f, 1f)) }
                         // Only the collapsed mini player responds to a tap by expanding.
-                        .clickable(enabled = nav.playerState == PlayerState.Collapsed) {
-                            nav.changePlayerState(PlayerState.Expanded)
+                        .clickable(enabled = nav.playerState == PlayerSheet.Collapsed) {
+                            nav.changePlayerState(PlayerSheet.Expanded)
                         }
                         .anchoredDraggable(state, Orientation.Vertical)
                 )
@@ -153,6 +172,7 @@ fun HomeScreen(
             SheetConnection(state, queueOffset = -2 * growth, isReordering = { reordering })
         }
         QueuePlaceholder(
+            player,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxSize()
@@ -166,11 +186,88 @@ fun HomeScreen(
     }
 }
 
-// ---------- Placeholders (replace each with the real thing) ----------
+// ---------- Player and queue ----------
 
 @Composable
-fun PlayerPlaceholder(modifier: Modifier = Modifier) =
-    Placeholder("Player", Color(0xFFA5D6A7), modifier)
+fun PlayerPlaceholder(player: Player, modifier: Modifier = Modifier) {
+    val track by player.currentTrack.collectAsState(initial = null)
+    val playback by player.state.collectAsState(initial = PlayerState.STOPPED)
+    val position by player.position.collectAsState(initial = Duration.ZERO)
+    val duration by player.duration.collectAsState(initial = Duration.ZERO)
+    val playing = playback == PlayerState.PLAYING
+
+    // Same composable collapsed (60dp mini player) and expanded, so the layout
+    // has to follow the height the sheet animates through.
+    BoxWithConstraints(modifier.fillMaxSize().background(PlayerBackground)) {
+        if (maxHeight < 160.dp) {
+            Row(
+                Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    track?.title ?: "Nothing playing",
+                    Modifier.weight(1f, fill = false),
+                    color = PlayerForeground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    track?.artist ?: playback.name,
+                    Modifier.weight(1f).padding(start = 12.dp),
+                    color = PlayerForegroundMuted,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        } else {
+            Column(
+                Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    track?.title ?: "Nothing playing",
+                    color = PlayerForeground,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    track?.artist ?: playback.name,
+                    color = PlayerForegroundMuted,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (duration > Duration.ZERO) {
+                    LinearProgressIndicator(
+                        progress = { (position / duration).toFloat().coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                    Text(
+                        "${position.clock} / ${duration.clock}",
+                        color = PlayerForegroundMuted,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                TextButton(onClick = { if (playing) player.pause() else player.play() }) {
+                    Text(if (playing) "Pause" else "Play", color = PlayerForeground)
+                }
+            }
+        }
+    }
+}
+
+private val PlayerBackground = Color(0xFFA5D6A7)
+private val PlayerForeground = Color(0xFF1B3B22)
+private val PlayerForegroundMuted = Color(0xFF3F6B48)
+private val QueueBackground = Color(0xFFCE93D8)
+private val QueueCurrentBackground = Color(0xFFB583C9)
+private val QueueForeground = Color(0xFF33203A)
+
+/** m:ss */
+private val Duration.clock: String
+    get() = "$inWholeMinutes:${(inWholeSeconds % 60).toString().padStart(2, '0')}"
 
 /** Background is a warm pastel orange; use a deep warm brown so labels read clearly. */
 private val NavBarBackground = Color(0xFFFFCC80)
@@ -195,45 +292,103 @@ fun NavBarPlaceholder(onSelect: (AppPage) -> Unit, modifier: Modifier = Modifier
     }
 }
 
+private data class QueueRow(val key: String, val track: Track, val current: Boolean)
+
+/**
+ * The queue as one flat list: the current track, then the rows the user queued,
+ * then autoplay. The split is only visible through the background colour.
+ */
+@Composable
+private fun rememberQueueRows(queue: Queue?): List<QueueRow> {
+    var rows by remember { mutableStateOf(emptyList<QueueRow>()) }
+    LaunchedEffect(queue) {
+        if (queue == null) {
+            rows = emptyList()
+            return@LaunchedEffect
+        }
+        val current = queue.current
+        val items = listOfNotNull(current) + queue.activeQueue + queue.passiveQueue
+        val fetched = coroutineScope { items.map { async { it.fetch().first() } }.awaitAll() }
+
+        // The same track can sit in the queue twice, so repeats need their own key.
+        val seen = mutableMapOf<String, Int>()
+        rows = fetched.mapIndexedNotNull { index, track ->
+            if (track == null) return@mapIndexedNotNull null
+            val occurrence = (seen[track.id] ?: 0) + 1
+            seen[track.id] = occurrence
+            QueueRow(
+                key = "${track.id}#$occurrence",
+                track = track,
+                current = current != null && index == 0,
+            )
+        }
+    }
+    return rows
+}
+
 @Composable
 fun QueuePlaceholder(
+    player: Player,
     modifier: Modifier = Modifier,
     onReorderingChange: (Boolean) -> Unit = {},
 ) {
-    var queue by remember { mutableStateOf(List(40) { "Queue item $it" }) }
+    val queue by player.queue.collectAsState(initial = null)
+    val rows = rememberQueueRows(queue)
     val listState = rememberLazyListState()
+
+    // The current track leads the list but is not one of the queue's indices.
+    val lead by rememberUpdatedState(if (queue?.current != null) 1 else 0)
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
-        queue = queue.toMutableList().apply { add(to.index, removeAt(from.index)) }
+        player.queueMove(from.index - lead, to.index - lead)
     }
 
-    Box(modifier.background(Color(0xFFCE93D8))) {
+    Box(modifier.background(QueueBackground)) {
+        if (rows.isEmpty()) {
+            Text("Queue is empty", Modifier.align(Alignment.Center), color = QueueForeground)
+        }
         // LazyColumn only composes visible rows, so the queue is already lazy.
         LazyColumn(Modifier.fillMaxSize(), state = listState) {
-            items(queue, key = { it }) { label ->
-                ReorderableItem(reorderState, key = label) { isDragging ->
+            items(rows, key = { it.key }) { row ->
+                ReorderableItem(reorderState, key = row.key) { isDragging ->
                     val elevation by animateDpAsState(if (isDragging) 8.dp else 0.dp)
-                    Surface(shadowElevation = elevation, color = Color(0xFFCE93D8)) {
-                        Text(
-                            label,
-                            Modifier
-                                .fillMaxWidth()
-                                .longPressDraggableHandle(
-                                    onDragStarted = { onReorderingChange(true) },
-                                    onDragStopped = { onReorderingChange(false) },
+                    Surface(
+                        shadowElevation = elevation,
+                        color = if (row.current) QueueCurrentBackground else QueueBackground,
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                row.track.title,
+                                Modifier.weight(1f),
+                                color = QueueForeground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (row.current) {
+                                Text(
+                                    "playing",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = QueueForeground,
                                 )
-                                .padding(16.dp),
-                        )
+                            } else {
+                                Text(
+                                    "\u2261",
+                                    Modifier
+                                        .longPressDraggableHandle(
+                                            onDragStarted = { onReorderingChange(true) },
+                                            onDragStopped = { onReorderingChange(false) },
+                                        )
+                                        .padding(start = 16.dp),
+                                    color = QueueForeground,
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun Placeholder(name: String, color: Color, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize().background(color), contentAlignment = Alignment.Center) {
-        Text(name)
     }
 }
 
@@ -242,7 +397,7 @@ private fun Placeholder(name: String, color: Color, modifier: Modifier = Modifie
 /** Sheet takes upward drags until fully open, and takes leftover downward drags when the list is at the top. */
 @OptIn(ExperimentalFoundationApi::class)
 private class SheetConnection(
-    private val state: AnchoredDraggableState<PlayerState>,
+    private val state: AnchoredDraggableState<PlayerSheet>,
     private val queueOffset: Float,
     private val isReordering: () -> Boolean,
 ) : NestedScrollConnection {

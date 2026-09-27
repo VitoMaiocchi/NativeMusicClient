@@ -1,4 +1,5 @@
 package ch.vitomaiocchi.navidromeclient.ui
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +44,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
+import androidx.paging.compose.collectAsLazyPagingItems
+import kotlinx.coroutines.flow.Flow
+import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
+import ch.vitomaiocchi.navidromeclient.interfaces.Player
+import ch.vitomaiocchi.navidromeclient.interfaces.types.SortOrder
+import ch.vitomaiocchi.navidromeclient.interfaces.types.SortType
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackListItem
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 
 // ---------- Navigation ----------
 
@@ -49,7 +65,6 @@ sealed interface AppPage {
     data object Albums : AppPage
     data object Tracks : AppPage
     data object Search : AppPage
-    data object StarredTracks : AppPage
     data class Album(val albumId: String) : AppPage
     data class Playlist(val playlistId: String) : AppPage
     data class Artist(val artistId: String) : AppPage
@@ -58,32 +73,65 @@ sealed interface AppPage {
 class AppNavigationViewModel : ViewModel() {
     var pageStack by mutableStateOf<List<AppPage>>(listOf(AppPage.Playlists))
         private set
-    var playerState by mutableStateOf(PlayerState.Collapsed)
+    var playerState by mutableStateOf(PlayerSheet.Collapsed)
         private set
 
     fun pushPage(page: AppPage) { pageStack = pageStack + page }
     fun popPage() { if (pageStack.size > 1) pageStack = pageStack.dropLast(1) }
     fun setRoot(page: AppPage) { pageStack = listOf(page) }
-    fun changePlayerState(state: PlayerState) { playerState = state }
+    fun changePlayerState(state: PlayerSheet) { playerState = state }
 }
 
-// ---------- Pages (all placeholder data) ----------
+// ---------- Pages ----------
+
+/** The backend sorts; the ui just has to ask for something. */
+private val LibrarySort = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING)
 
 @Composable
-fun AppPageWidget(page: AppPage, nav: AppNavigationViewModel) {
+fun AppPageWidget(
+    page: AppPage,
+    nav: AppNavigationViewModel,
+    library: MediaLibrary,
+    player: Player,
+) {
     when (page) {
-        AppPage.Playlists -> PageTemplate("Playlists", nav) {
-            rows(6) { i ->
-                if (i == 0) ListRow("Liked Songs") { nav.pushPage(AppPage.StarredTracks) }
-                else ListRow("Playlist $i", "12 songs") { nav.pushPage(AppPage.Playlist("pl$i")) }
+        AppPage.Playlists -> {
+            val playlists by rememberFlow(library) { library.getPlaylists() }
+                .collectAsState(emptyList())
+            PageTemplate("Playlists", nav) {
+                rows(playlists.size) { i ->
+                    val playlist = playlists[i]
+                    ListRow(playlist.name, "${playlist.songCount} songs") {
+                        nav.pushPage(AppPage.Playlist(playlist.id))
+                    }
+                }
             }
         }
 
-        AppPage.Albums -> PageTemplate("Albums", nav, columns = 4) {
-            items(24) { i -> Tile("A$i") { nav.pushPage(AppPage.Album("album$i")) } }
+        AppPage.Albums -> {
+            val albums = rememberFlow(library) {
+                library.getAlbums(SortType.MOST_PLAYED, SortOrder.DESCENDING)
+            }.collectAsLazyPagingItems()
+            PageTemplate("Albums", nav, columns = 4) {
+                items(albums.itemCount) { i ->
+                    albums[i]?.let { album ->
+                        Tile(album.name) { nav.pushPage(AppPage.Album(album.id)) }
+                    }
+                }
+            }
         }
 
-        AppPage.Tracks -> PageTemplate("Top Tracks", nav) { trackRows() }
+        AppPage.Tracks -> {
+            val items by rememberFlow(library) { library.getTracks(LibrarySort) }
+                .collectAsState(emptyList())
+            val tracks = rememberTracks(items)
+            PageTemplate("Top Tracks", nav) {
+                rows(tracks.size) { i ->
+                    val track = tracks[i]
+                    ListRow(track.title, track.artist) { player.play(LibrarySort, i) }
+                }
+            }
+        }
 
         AppPage.Search -> Surface(Modifier.fillMaxSize(), color = PageBackground) {
             Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -91,27 +139,79 @@ fun AppPageWidget(page: AppPage, nav: AppNavigationViewModel) {
             }
         }
 
-        AppPage.StarredTracks -> PageTemplate("Liked Songs", nav, cover = true) { trackRows() }
+        is AppPage.Album -> {
+            val trackList = TrackList.Album(page.albumId)
+            val album by rememberFlow(library, page.albumId) { library.album(page.albumId) }
+                .collectAsState(initial = null)
+            val items by rememberFlow(library, trackList) { library.getTracks(trackList) }
+                .collectAsState(emptyList())
+            val tracks = rememberTracks(items)
+            PageTemplate(album?.name ?: "Album", nav, cover = true) {
+                rows(tracks.size) { i ->
+                    val track = tracks[i]
+                    ListRow(track.title, track.artist) { player.play(trackList, i) }
+                }
+            }
+        }
 
-        is AppPage.Album -> PageTemplate("Album ${page.albumId}", nav, cover = true) { trackRows() }
+        is AppPage.Playlist -> {
+            val trackList = TrackList.Playlist(page.playlistId)
+            val playlist by rememberFlow(library, page.playlistId) { library.playlist(page.playlistId) }
+                .collectAsState(initial = null)
+            val items by rememberFlow(library, trackList) { library.getTracks(trackList) }
+                .collectAsState(emptyList())
+            val tracks = rememberTracks(items)
+            PageTemplate(playlist?.name ?: "Playlist", nav, cover = true) {
+                rows(tracks.size) { i ->
+                    val track = tracks[i]
+                    ListRow(track.title, track.artist) { player.play(trackList, i) }
+                }
+            }
+        }
 
-        is AppPage.Playlist -> PageTemplate("Playlist ${page.playlistId}", nav, cover = true) { trackRows() }
-
-        is AppPage.Artist -> PageTemplate("Artist ${page.artistId}", nav, cover = true, columns = 3) {
-            items(6) { i ->
-                Column(Modifier.padding(bottom = 12.dp)) {
-                    Tile("Cover") { nav.pushPage(AppPage.Album("album$i")) }
-                    Text(
-                        "Album $i",
-                        Modifier.padding(horizontal = 4.dp),
-                        color = PageForeground,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+        is AppPage.Artist -> {
+            val artist by rememberFlow(library, page.artistId) { library.artist(page.artistId) }
+                .collectAsState(initial = null)
+            val albums by rememberFlow(library, page.artistId) { library.artistAlbums(page.artistId) }
+                .collectAsState(emptyList())
+            PageTemplate(artist?.name ?: "Artist", nav, cover = true, columns = 3) {
+                items(albums.size) { i ->
+                    val album = albums[i]
+                    Column(Modifier.padding(bottom = 12.dp)) {
+                        Tile(album.name) { nav.pushPage(AppPage.Album(album.id)) }
+                        Text(
+                            album.name,
+                            Modifier.padding(horizontal = 4.dp),
+                            color = PageForeground,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+/**
+ * The library hands back a fresh flow per call, so hold on to one: keying
+ * [collectAsState] on a new instance every recomposition restarts collection
+ * every recomposition, which the paged lists do not survive.
+ */
+@Composable
+private fun <T> rememberFlow(vararg keys: Any?, producer: () -> Flow<T>): Flow<T> =
+    remember(*keys) { producer() }
+
+/** Fetches what each row stands for. Rows that have gone away are dropped. */
+@Composable
+private fun rememberTracks(items: List<TrackListItem>): List<Track> {
+    var tracks by remember { mutableStateOf(emptyList<Track>()) }
+    LaunchedEffect(items) {
+        tracks = coroutineScope {
+            items.map { item -> async { item.fetch().first() } }.awaitAll().filterNotNull()
+        }
+    }
+    return tracks
 }
 
 // ---------- Building blocks ----------
@@ -125,8 +225,6 @@ private val PageForegroundMuted = Color(0xFF6B6558)
 private fun LazyGridScope.rows(count: Int, content: @Composable (Int) -> Unit) =
     items(count, span = { GridItemSpan(maxLineSpan) }) { content(it) }
 
-private fun LazyGridScope.trackRows() = rows(30) { ListRow("Track $it", "Artist") }
-
 @Composable
 private fun ListRow(title: String, subtitle: String? = null, onClick: (() -> Unit)? = null) {
     Row(
@@ -139,9 +237,15 @@ private fun ListRow(title: String, subtitle: String? = null, onClick: (() -> Uni
         Box(Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(PageSurface))
         Spacer(Modifier.width(12.dp))
         Column {
-            Text(title, color = PageForeground)
+            Text(title, color = PageForeground, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = PageForegroundMuted)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PageForegroundMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -158,7 +262,17 @@ private fun Tile(label: String, onClick: () -> Unit) {
             .background(PageSurface)
             .clickable(onClick = onClick),
         Alignment.Center,
-    ) { Text(label, color = PageForeground) }
+    ) {
+        Text(
+            label,
+            Modifier.padding(horizontal = 8.dp),
+            color = PageForeground,
+            style = MaterialTheme.typography.bodySmall,
+            textAlign = TextAlign.Center,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 /** Scrolling page with a header (optional cover + title) and a pinned top bar that fades in on scroll. */
@@ -211,6 +325,8 @@ private fun PageTemplate(
                             style = if (cover) MaterialTheme.typography.titleLarge
                             else MaterialTheme.typography.headlineLarge,
                             textAlign = if (cover) TextAlign.Center else TextAlign.Start,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
