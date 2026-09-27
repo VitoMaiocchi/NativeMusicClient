@@ -59,14 +59,14 @@ android {
 }
 
 dependencies {
-    implementation(libs.androidx.paging.runtime.ktx.v336)
-    implementation(libs.retrofit)
-    implementation(libs.converter.kotlinx.serialization)
-    implementation(libs.okhttp)
-    implementation(libs.logging.interceptor)
-    implementation(libs.kotlinx.serialization.json)
-    implementation(libs.ksoup)
-    implementation(libs.reorderable)
+    // Root module: the only one allowed to see every module, because it is where
+    // the three implementations get constructed and wired to each other.
+    implementation(project(":interfaces"))
+    implementation(project(":mediaLibrary"))
+    implementation(project(":imageSource"))
+    implementation(project(":player"))
+    implementation(project(":ui"))
+
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
@@ -75,6 +75,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
