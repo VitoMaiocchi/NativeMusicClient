@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,8 +44,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.paging.compose.collectAsLazyPagingItems
 import kotlinx.coroutines.flow.Flow
+import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
+import ch.vitomaiocchi.navidromeclient.interfaces.types.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
@@ -92,6 +92,7 @@ fun AppPageWidget(
     page: AppPage,
     nav: AppNavigationViewModel,
     library: MediaLibrary,
+    imageSource: ImageSource,
     player: Player,
 ) {
     when (page) {
@@ -101,9 +102,11 @@ fun AppPageWidget(
             PageTemplate("Playlists", nav) {
                 rows(playlists.size) { i ->
                     val playlist = playlists[i]
-                    ListRow(playlist.name, "${playlist.songCount} songs") {
-                        nav.pushPage(AppPage.Playlist(playlist.id))
-                    }
+                    ListRow(
+                        playlist.name,
+                        "${playlist.songCount} songs",
+                        rememberCoverArt(imageSource, playlist, ListCoverSize),
+                    ) { nav.pushPage(AppPage.Playlist(playlist.id)) }
                 }
             }
         }
@@ -115,7 +118,10 @@ fun AppPageWidget(
             PageTemplate("Albums", nav, columns = 4) {
                 items(albums.itemCount) { i ->
                     albums[i]?.let { album ->
-                        Tile(album.name) { nav.pushPage(AppPage.Album(album.id)) }
+                        Tile(
+                            album.name,
+                            rememberCoverArt(imageSource, album, TileCoverSize),
+                        ) { nav.pushPage(AppPage.Album(album.id)) }
                     }
                 }
             }
@@ -128,7 +134,11 @@ fun AppPageWidget(
             PageTemplate("Top Tracks", nav) {
                 rows(tracks.size) { i ->
                     val track = tracks[i]
-                    ListRow(track.title, track.artist) { player.play(LibrarySort, i) }
+                    ListRow(
+                        track.title,
+                        track.artist,
+                        rememberCoverArt(imageSource, track, ListCoverSize),
+                    ) { player.play(LibrarySort, i) }
                 }
             }
         }
@@ -146,10 +156,18 @@ fun AppPageWidget(
             val items by rememberFlow(library, trackList) { library.getTracks(trackList) }
                 .collectAsState(emptyList())
             val tracks = rememberTracks(items)
-            PageTemplate(album?.name ?: "Album", nav, cover = true) {
+            PageTemplate(
+                album?.name ?: "Album",
+                nav,
+                cover = album?.let { rememberCoverArt(imageSource, it, HeaderCoverSize) },
+            ) {
                 rows(tracks.size) { i ->
                     val track = tracks[i]
-                    ListRow(track.title, track.artist) { player.play(trackList, i) }
+                    ListRow(
+                        track.title,
+                        track.artist,
+                        rememberCoverArt(imageSource, track, ListCoverSize),
+                    ) { player.play(trackList, i) }
                 }
             }
         }
@@ -161,10 +179,18 @@ fun AppPageWidget(
             val items by rememberFlow(library, trackList) { library.getTracks(trackList) }
                 .collectAsState(emptyList())
             val tracks = rememberTracks(items)
-            PageTemplate(playlist?.name ?: "Playlist", nav, cover = true) {
+            PageTemplate(
+                playlist?.name ?: "Playlist",
+                nav,
+                cover = playlist?.let { rememberCoverArt(imageSource, it, HeaderCoverSize) },
+            ) {
                 rows(tracks.size) { i ->
                     val track = tracks[i]
-                    ListRow(track.title, track.artist) { player.play(trackList, i) }
+                    ListRow(
+                        track.title,
+                        track.artist,
+                        rememberCoverArt(imageSource, track, ListCoverSize),
+                    ) { player.play(trackList, i) }
                 }
             }
         }
@@ -174,18 +200,16 @@ fun AppPageWidget(
                 .collectAsState(initial = null)
             val albums by rememberFlow(library, page.artistId) { library.artistAlbums(page.artistId) }
                 .collectAsState(emptyList())
-            PageTemplate(artist?.name ?: "Artist", nav, cover = true, columns = 3) {
+            PageTemplate(
+                artist?.name ?: "Artist",
+                nav,
+                cover = artist?.let { rememberCoverArt(imageSource, it, HeaderCoverSize) },
+                columns = 3,
+            ) {
                 items(albums.size) { i ->
                     val album = albums[i]
-                    Column(Modifier.padding(bottom = 12.dp)) {
-                        Tile(album.name) { nav.pushPage(AppPage.Album(album.id)) }
-                        Text(
-                            album.name,
-                            Modifier.padding(horizontal = 4.dp),
-                            color = PageForeground,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    Tile(album.name, rememberCoverArt(imageSource, album, TileCoverSize)) {
+                        nav.pushPage(AppPage.Album(album.id))
                     }
                 }
             }
@@ -218,15 +242,23 @@ private fun rememberTracks(items: List<TrackListItem>): List<Track> {
 
 /** Soft pastel page background. */
 private val PageBackground = Color(0xFFF3EEDF) // warm cream
-private val PageSurface = Color(0xFFE8DFC8)    // slightly deeper cream for covers/tiles
 private val PageForeground = Color(0xFF3A3A3A) // dark text, readable on pastels
 private val PageForegroundMuted = Color(0xFF6B6558)
 
 private fun LazyGridScope.rows(count: Int, content: @Composable (Int) -> Unit) =
     items(count, span = { GridItemSpan(maxLineSpan) }) { content(it) }
 
+private val ListCoverSize = 48.dp
+private val TileCoverSize = 160.dp
+private val HeaderCoverSize = 320.dp
+
 @Composable
-private fun ListRow(title: String, subtitle: String? = null, onClick: (() -> Unit)? = null) {
+private fun ListRow(
+    title: String,
+    subtitle: String? = null,
+    cover: Flow<CoverArt>? = null,
+    onClick: (() -> Unit)? = null,
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -234,8 +266,10 @@ private fun ListRow(title: String, subtitle: String? = null, onClick: (() -> Uni
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)).background(PageSurface))
-        Spacer(Modifier.width(12.dp))
+        if (cover != null) {
+            CoverArtView(cover, Modifier.size(ListCoverSize))
+            Spacer(Modifier.width(12.dp))
+        }
         Column {
             Text(title, color = PageForeground, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) {
@@ -252,24 +286,24 @@ private fun ListRow(title: String, subtitle: String? = null, onClick: (() -> Uni
 }
 
 @Composable
-private fun Tile(label: String, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .padding(4.dp)
-            .fillMaxWidth()
-            .aspectRatio(1f)
-            .clip(RoundedCornerShape(8.dp))
-            .background(PageSurface)
-            .clickable(onClick = onClick),
-        Alignment.Center,
+private fun Tile(label: String, cover: Flow<CoverArt>, onClick: () -> Unit) {
+    Column(
+        Modifier.padding(4.dp).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        CoverArtView(
+            cover,
+            Modifier.fillMaxWidth().aspectRatio(1f),
+            corner = 8.dp,
+            contentDescription = label,
+        )
         Text(
             label,
-            Modifier.padding(horizontal = 8.dp),
+            Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
             color = PageForeground,
             style = MaterialTheme.typography.bodySmall,
             textAlign = TextAlign.Center,
-            maxLines = 3,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -280,7 +314,7 @@ private fun Tile(label: String, onClick: () -> Unit) {
 private fun PageTemplate(
     title: String,
     nav: AppNavigationViewModel,
-    cover: Boolean = false,
+    cover: Flow<CoverArt>? = null,
     columns: Int = 1,
     content: LazyGridScope.() -> Unit,
 ) {
@@ -307,24 +341,24 @@ private fun PageTemplate(
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                        if (cover) {
-                            Box(
+                        if (cover != null) {
+                            CoverArtView(
+                                cover,
                                 Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 56.dp)
-                                    .aspectRatio(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(PageSurface),
-                                Alignment.Center,
-                            ) { Text("Cover", color = PageForeground) }
+                                    .aspectRatio(1f),
+                                corner = 12.dp,
+                                contentDescription = title,
+                            )
                         }
                         Text(
                             title,
                             Modifier.fillMaxWidth().padding(vertical = 16.dp),
                             color = PageForeground,
-                            style = if (cover) MaterialTheme.typography.titleLarge
+                            style = if (cover != null) MaterialTheme.typography.titleLarge
                             else MaterialTheme.typography.headlineLarge,
-                            textAlign = if (cover) TextAlign.Center else TextAlign.Start,
+                            textAlign = if (cover != null) TextAlign.Center else TextAlign.Start,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )

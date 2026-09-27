@@ -5,8 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.lifecycle.lifecycleScope
-import ch.vitomaiocchi.navidromeclient.dummy.DummyBackend
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.HomeScreen
 import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
@@ -14,18 +12,20 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
 class MainActivity : ComponentActivity() {
     private val nav: AppNavigationViewModel by viewModels()
 
-    /**
-     * There is no server to talk to yet, so the ui runs on the fake one. Built
-     * here because :app is the only module that can see every implementation.
-     */
-    private val backend by lazy { DummyBackend(lifecycleScope) }
+    /** There is no server to talk to yet, so the ui runs on the fake one. */
+    private val backend get() = (application as NavidromeApplication).backend
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             NavidromeClientTheme {
-                HomeScreen(nav, backend.mediaLibrary, backend.player)
+                HomeScreen(
+                    nav = nav,
+                    library = backend.mediaLibrary,
+                    imageSource = backend.imageSource,
+                    player = backend.player,
+                )
             }
         }
     }

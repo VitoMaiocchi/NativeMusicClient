@@ -7,5 +7,33 @@ It builds `MediaLibrary`, `ImageSource` and `Player`, wires them together, and
 hands the result to `:ui`. Nothing else constructs its own dependencies.
 `MainActivity.kt` is the entry point; `debug.kt` is scratch work.
 
-Expected TODO: move construction from `MainActivity` to an `Application`, so
-`Player` and playback survive activity recreation on rotation.
+## The dummy backend
+
+There is no server yet, so `dummy/` stands in for all three interfaces and the ui
+is built and seen against it. It is fake, but it is fake *behind the interfaces* -
+nothing in `:ui` knows it exists, and replacing it means writing one new
+implementation per interface and changing one line in `NavidromeApplication`.
+
+Construction lives in `NavidromeApplication`, not `MainActivity`, so one backend
+serves the whole process: playback and buffered art survive the activity being
+recreated on rotation. The scope is the application's, because the queue outlives
+any one screen.
+
+The three fakes:
+
+- **`DummyMediaLibrary`** - a fixed library, the same on every run, over a
+  `MutableStateFlow` so writes are visible. Long lists page, short lists do not,
+  which mirrors what a real server would do.
+- **`DummyImageSource`** - draws its own covers instead of downloading them: a
+  pastel square with the initials of the name, coloured from the cover art id.
+  It also waits 60ms before answering, so the ui has to handle `CoverArt.Loading`
+  and not just the happy path.
+- **`DummyPlayer`** - no stream, so it advances a clock through the track list and
+  `next()`s on its own, and hands each track to `PlaceholderAudio` for a looping
+  sine tone pitched by the track id (`Tone`, in `Tone.kt`). Sound is the one place
+  a fake cannot be pure data; `PlaceholderAudio` swallows every failure, because
+  a device with no audio output must not take the ui down with it.
+
+Wire formats, URL building and anything else that only a real server has are
+deliberately absent: none of it is visible through the interfaces, so faking it
+would teach the ui nothing.

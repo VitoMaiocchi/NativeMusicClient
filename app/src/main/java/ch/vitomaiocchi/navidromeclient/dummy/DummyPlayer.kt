@@ -18,8 +18,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * Plays nothing: it advances a clock and moves through [DummyData], so the ui has
- * a queue that changes on its own. Row 0 of [rows] is always the current track.
+ * Does not stream: it advances a clock, moves through [DummyData] and hands the
+ * current track to [PlaceholderAudio], so the ui gets a queue that changes on
+ * its own and something to listen to. Row 0 of [rows] is always the current track.
  */
 class DummyPlayer(
     private val library: MediaLibrary,
@@ -27,6 +28,8 @@ class DummyPlayer(
 ) : Player {
 
     private val rows = MutableStateFlow<List<Track>>(emptyList())
+
+    private val audio = PlaceholderAudio()
 
     /** Rows just after the current one that the user queued. The rest is autoplay. */
     private var activeSize = 0
@@ -60,27 +63,35 @@ class DummyPlayer(
             rows.value = tracks.drop(index.coerceIn(0, tracks.lastIndex))
             _position.value = Duration.ZERO
             _state.value = PlayerState.PLAYING
+            audio.play(rows.value.first())
             startTicker()
         }
     }
 
     override fun play() {
-        if (rows.value.isEmpty()) return
+        val current = rows.value.firstOrNull() ?: return
         _state.value = PlayerState.PLAYING
+        audio.play(current)
         startTicker()
     }
 
     override fun pause() {
         if (rows.value.isEmpty()) return
         _state.value = PlayerState.PAUSED
+        audio.pause()
         ticker?.cancel()
         ticker = null
     }
 
     override fun next() {
         val r = rows.value
-        if (r.size <= 1) stop() else rows.value = r.drop(1)
+        if (r.size <= 1) {
+            stop()
+            return
+        }
+        rows.value = r.drop(1)
         _position.value = Duration.ZERO
+        if (_state.value == PlayerState.PLAYING) audio.play(rows.value.first())
     }
 
     /** There is no history, so this restarts the current track. */
@@ -141,6 +152,7 @@ class DummyPlayer(
     }
 
     private fun stop() {
+        audio.stop()
         rows.value = emptyList()
         activeSize = 0
         trackList = TrackList.Empty

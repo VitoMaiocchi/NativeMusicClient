@@ -16,10 +16,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -53,6 +57,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.PlayerState
@@ -75,6 +80,7 @@ enum class PlayerSheet { Collapsed, Expanded, Queue }
 fun HomeScreen(
     nav: AppNavigationViewModel,
     library: MediaLibrary,
+    imageSource: ImageSource,
     player: Player,
     playerActive: Boolean = true,
     miniPlayerHeight: Dp = 60.dp,
@@ -142,13 +148,14 @@ fun HomeScreen(
                 .fillMaxWidth()
                 .height(maxHeight - navigationHeight - if (playerActive) miniPlayerHeight else 0.dp)
                 .graphicsLayer { alpha = if (factor() >= 1f) 0f else 1f }
-        ) { AppPageWidget(nav.pageStack.last(), nav, library, player) }
+        ) { AppPageWidget(nav.pageStack.last(), nav, library, imageSource, player) }
 
         // Player + navbar
         Column(Modifier.align(Alignment.BottomCenter)) {
             if (playerActive) {
                 PlayerPlaceholder(
                     player,
+                    imageSource,
                     Modifier
                         .fillMaxWidth()
                         .animatedHeight { lerp(miniPx, screenPx, factor().coerceIn(0f, 1f)) }
@@ -173,6 +180,7 @@ fun HomeScreen(
         }
         QueuePlaceholder(
             player,
+            imageSource,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxSize()
@@ -188,8 +196,11 @@ fun HomeScreen(
 
 // ---------- Player and queue ----------
 
+private val PlayerCoverSize = 240.dp
+private val MiniCoverSize = 40.dp
+
 @Composable
-fun PlayerPlaceholder(player: Player, modifier: Modifier = Modifier) {
+fun PlayerPlaceholder(player: Player, imageSource: ImageSource, modifier: Modifier = Modifier) {
     val track by player.currentTrack.collectAsState(initial = null)
     val playback by player.state.collectAsState(initial = PlayerState.STOPPED)
     val position by player.position.collectAsState(initial = Duration.ZERO)
@@ -198,12 +209,16 @@ fun PlayerPlaceholder(player: Player, modifier: Modifier = Modifier) {
 
     // Same composable collapsed (60dp mini player) and expanded, so the layout
     // has to follow the height the sheet animates through.
+    val cover = track?.let { rememberCoverArt(imageSource, it, PlayerCoverSize) }
+
     BoxWithConstraints(modifier.fillMaxSize().background(PlayerBackground)) {
         if (maxHeight < 160.dp) {
             Row(
                 Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                CoverArtView(cover, Modifier.size(MiniCoverSize), corner = 4.dp)
+                Spacer(Modifier.width(12.dp))
                 Text(
                     track?.title ?: "Nothing playing",
                     Modifier.weight(1f, fill = false),
@@ -225,6 +240,11 @@ fun PlayerPlaceholder(player: Player, modifier: Modifier = Modifier) {
                 Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                CoverArtView(
+                    cover,
+                    Modifier.fillMaxWidth(0.55f).aspectRatio(1f).padding(bottom = 16.dp),
+                    corner = 12.dp,
+                )
                 Text(
                     track?.title ?: "Nothing playing",
                     color = PlayerForeground,
@@ -326,9 +346,12 @@ private fun rememberQueueRows(queue: Queue?): List<QueueRow> {
     return rows
 }
 
+private val QueueCoverSize = 40.dp
+
 @Composable
 fun QueuePlaceholder(
     player: Player,
+    imageSource: ImageSource,
     modifier: Modifier = Modifier,
     onReorderingChange: (Boolean) -> Unit = {},
 ) {
@@ -359,6 +382,12 @@ fun QueuePlaceholder(
                             Modifier.fillMaxWidth().padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            CoverArtView(
+                                rememberCoverArt(imageSource, row.track, QueueCoverSize),
+                                Modifier.size(QueueCoverSize),
+                                corner = 4.dp,
+                            )
+                            Spacer(Modifier.width(12.dp))
                             Text(
                                 row.track.title,
                                 Modifier.weight(1f),
