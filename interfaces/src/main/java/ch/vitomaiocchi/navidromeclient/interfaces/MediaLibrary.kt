@@ -3,7 +3,6 @@ import kotlinx.coroutines.flow.Flow
 import androidx.paging.PagingData
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaRef
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.SearchResult
 import ch.vitomaiocchi.navidromeclient.interfaces.types.SortOrder
@@ -44,14 +43,18 @@ interface MediaLibrary {
     suspend fun scrobble(trackId: String, timestamp: Long)
 
     /**
-     * Re-reads [ref] from the server and updates the cached copy, so whatever
-     * reads it afterwards sees the new values. Suspends until the re-read is done.
+     * Re-fetches a page, so whatever reads it next gets the current data from the
+     * server instead of the cached copy. One overload per page above, taking the
+     * same arguments as the getter that reads it.
      *
-     * Takes a [MediaRef] rather than a bare id so it is clear which kind of item
-     * is being refreshed - the id alone could name a track, an album, an artist or
-     * a playlist, and those are four different requests.
+     * Suspends until the re-fetch is done, so a caller can hold a pull-to-refresh
+     * indicator for exactly as long as it takes.
      */
-    suspend fun refresh(ref: MediaRef)
+    suspend fun refresh(trackList: TrackList)
+    suspend fun refreshAlbums(sortType: SortType, sortOrder: SortOrder)
+    suspend fun refreshArtists(sortType: SortType, sortOrder: SortOrder)
+    suspend fun refreshPlaylists()
+    suspend fun refreshArtistAlbums(artistId: String)
 
     //raw urls
     // Requirement on the implementation: these urls must not leak credentials.
