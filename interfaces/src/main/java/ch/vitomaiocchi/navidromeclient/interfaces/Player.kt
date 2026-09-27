@@ -1,6 +1,7 @@
 package ch.vitomaiocchi.navidromeclient.interfaces
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.PlayerState
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Queue
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackList
 import kotlin.time.Duration
@@ -32,6 +33,7 @@ interface Player {
 
     //Queue stuff
     fun queueAdd(track: Track)
+    fun getQueue(): Queue
     /*
     also here functionality to reorder track
     also provide queue with paging thing (ie the queue can be infinite long theoretically).

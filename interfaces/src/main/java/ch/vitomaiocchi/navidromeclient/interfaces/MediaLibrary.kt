@@ -9,6 +9,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackListItem
 
 /*
 The MediaLibrary is responsible for providing metadata about the Music Library.
@@ -18,15 +19,14 @@ It provides a full persistent offline cache of this data.
  */
 
 interface MediaLibrary {
-    fun getTracks(trackList: TrackList): Flow<PagingData<Track>>
+    fun getTracks(trackList: TrackList): Flow<List<TrackListItem>>
 
     fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<PagingData<Album>>
     fun getArtists(sortType: SortType, sortOrder: SortOrder): Flow<PagingData<Artist>>
-
-    fun getPlaylists(): Flow<PagingData<Playlist>>
     fun search(query: String): Flow<PagingData<SearchResult>>
 
-    fun artistAlbums(artistId: String): Flow<PagingData<Album>>
+    fun getPlaylists(): Flow<List<Playlist>>
+    fun artistAlbums(artistId: String): Flow<List<Album>>
 
     fun track(id: String): Flow<Track?>
     fun album(id: String): Flow<Album?>
