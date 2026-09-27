@@ -44,16 +44,18 @@ interface Player {
     fun queueAdd(track: Track)
 
     /**
-     * Moves a row within the flat list the ui shows: index 0 is the current row,
-     * then [Queue.activeQueue], then [Queue.passiveQueue]. Index 0 is fixed and
-     * cannot be moved.
+     * Moves a row within the flat list the ui shows: [from] and [to] are indices
+     * into [Queue.items], so a reorder callback's indices can be forwarded as they
+     * are. Index 0 is the current row, and is fixed - moving to or from it is
+     * ignored, since what is playing cannot be reordered.
      *
      * Dragging a passiveQueue row up into the active queue pins it there - it stops
      * being a position in the tracklist and becomes a track the user chose, so it
      * plays before the rest of the tracklist and no longer follows that list's order.
      *
-     * Positions, not ids: a drag reports positions, and the id on [TrackListItem]
-     * exists for rendering keys rather than for addressing rows here.
+     * The move is taken into account before the next emission of [queue], so the
+     * list the ui redraws from already has the new order. The id on [TrackListItem]
+     * stays put through the move; it is a rendering key, not a position.
      */
     fun queueMove(from: Int, to: Int)
 

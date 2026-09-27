@@ -10,6 +10,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackListItem
+import kotlin.time.Duration
 
 /*
 The MediaLibrary is responsible for providing metadata about the Music Library.
@@ -24,6 +25,10 @@ Track or Album and never has to render around a missing field.
  */
 
 interface MediaLibrary {
+    /*
+    Lists that can be long and are paged as they are read come back as PagingData;
+    lists that are always short enough to hold at once come back as a plain List.
+     */
     fun getTracks(trackList: TrackList): Flow<List<TrackListItem>>
 
     fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<PagingData<Album>>
@@ -40,7 +45,12 @@ interface MediaLibrary {
 
     suspend fun setRating(trackId: String, rating: Int)
     suspend fun setStarred(id: String, starred: Boolean)
-    suspend fun scrobble(trackId: String, timestamp: Long)
+
+    /**
+     * Reports that [trackId] was played, at [timestamp] - a wall clock time, as a
+     * Duration since the Unix epoch, which is what the server takes.
+     */
+    suspend fun scrobble(trackId: String, timestamp: Duration)
 
     /**
      * Re-fetches a page, so whatever reads it next gets the current data from the
@@ -49,6 +59,9 @@ interface MediaLibrary {
      *
      * Suspends until the re-fetch is done, so a caller can hold a pull-to-refresh
      * indicator for exactly as long as it takes.
+     *
+     * No overload for search: search results are not cached, so there is nothing to
+     * refresh - the next query reads the server anyway.
      */
     suspend fun refresh(trackList: TrackList)
     suspend fun refreshAlbums(sortType: SortType, sortOrder: SortOrder)
