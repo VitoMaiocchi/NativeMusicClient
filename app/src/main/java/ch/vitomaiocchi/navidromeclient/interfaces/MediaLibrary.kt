@@ -33,8 +33,6 @@ interface MediaLibrary {
     fun artist(id: String): Flow<Artist?>
     fun playlist(id: String): Flow<Playlist?>
 
-    fun imageSource(coverArtId: String, size: Int): ImageSource?
-
     suspend fun setRating(trackId: String, rating: Int)
     suspend fun setStarred(id: String, starred: Boolean)
     suspend fun scrobble(trackId: String, timestamp: Long)
