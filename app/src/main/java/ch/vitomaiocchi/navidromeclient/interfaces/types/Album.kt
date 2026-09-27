@@ -1,4 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.domain
+package ch.vitomaiocchi.navidromeclient.interfaces.types
 data class Album(
     val id: String,
     val name: String,

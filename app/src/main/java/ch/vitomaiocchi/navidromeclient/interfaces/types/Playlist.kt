@@ -1,4 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.domain
+package ch.vitomaiocchi.navidromeclient.interfaces.types
 import kotlin.time.Duration
 
 data class Playlist(

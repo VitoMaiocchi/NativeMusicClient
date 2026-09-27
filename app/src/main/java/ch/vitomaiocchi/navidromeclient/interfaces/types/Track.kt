@@ -1,4 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.domain
+package ch.vitomaiocchi.navidromeclient.interfaces.types
 data class Track(
     val id: String,
     val title: String,

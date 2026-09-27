@@ -1,4 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.data.navidrome
+package ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome
 import kotlinx.serialization.Serializable
 
 @Serializable

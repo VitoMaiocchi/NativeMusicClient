@@ -1,10 +1,10 @@
 package ch.vitomaiocchi.navidromeclient
 
-import ch.vitomaiocchi.navidromeclient.data.navidrome.Navidrome
-import ch.vitomaiocchi.navidromeclient.data.navidrome.SongSort
-import ch.vitomaiocchi.navidromeclient.data.navidrome.SortOrder
-import ch.vitomaiocchi.navidromeclient.data.subsonic.AlbumListType
-import ch.vitomaiocchi.navidromeclient.data.subsonic.Subsonic
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome.Navidrome
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome.SongSort
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome.SortOrder
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.subsonic.AlbumListType
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.subsonic.Subsonic
 
 private const val BASE_URL = BuildConfig.SUBSONIC_URL
 private const val USER     = BuildConfig.SUBSONIC_USER
