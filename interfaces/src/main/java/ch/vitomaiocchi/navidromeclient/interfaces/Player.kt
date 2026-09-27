@@ -1,7 +1,10 @@
 package ch.vitomaiocchi.navidromeclient.interfaces
 
+import ch.vitomaiocchi.navidromeclient.interfaces.types.PlayerState
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackList
+import kotlin.time.Duration
+import kotlinx.coroutines.flow.Flow
 
 /*
 Player it responsible for Playing Music, Managing the Queue, Keeping a persistent
@@ -10,21 +13,25 @@ It may get track covers form Image Source and audio urls from MediaLibrary
  */
 
 interface Player {
-    //TODO: implement
+    // Live state, so the ui can track it and update.
+    val state: Flow<PlayerState>
+    val currentTrack: Flow<Track?>
+
+    // Time in the currently playing track. The end time is read from the audio
+    // file, not from Track metadata.
+    val position: Flow<Duration>
+    val duration: Flow<Duration>
+    fun seekTo(position: Duration)
 
     //basics
-    fun play(trackList: TrackList, index: Int);
-    fun play();
-    fun pause();
-    fun next();
-    fun previous();
-
-    //provide time stuff ie current and end time of track, skip to time etc
-    //also player state and of course all live so the ui can track it and update
-    //provide stuff like current playing track as Track?
+    fun play(trackList: TrackList, index: Int)
+    fun play()
+    fun pause()
+    fun next()
+    fun previous()
 
     //Queue stuff
-    fun queueAdd(track: Track);
+    fun queueAdd(track: Track)
     /*
     also here functionality to reorder track
     also provide queue with paging thing (ie the queue can be infinite long theoretically).
