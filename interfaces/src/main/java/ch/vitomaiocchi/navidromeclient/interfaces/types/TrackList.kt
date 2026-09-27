@@ -6,5 +6,9 @@ provided by MediaLibrary. It does not store the list it is only a kind of pointe
 it may point to for example a playlist that is not loaded or cached by MediaSource
  */
 sealed class TrackList {
-    //TODO: types of tracklist, ie album, playlist, tracks by sort order and type etc
+    data class Album(val albumId: String) : TrackList()
+    data class Playlist(val playlistId: String) : TrackList()
+
+    /** Every track in the library, ordered by [sortType] and [sortOrder]. */
+    data class Library(val sortType: SortType, val sortOrder: SortOrder) : TrackList()
 }

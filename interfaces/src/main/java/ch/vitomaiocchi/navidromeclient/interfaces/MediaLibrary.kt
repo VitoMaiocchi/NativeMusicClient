@@ -18,7 +18,7 @@ It provides a full persistent offline cache of this data.
  */
 
 interface MediaLibrary {
-    fun getTrack(trackList: TrackList): Flow<PagingData<Track>>
+    fun getTracks(trackList: TrackList): Flow<PagingData<Track>>
 
     fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<PagingData<Album>>
     fun getArtists(sortType: SortType, sortOrder: SortOrder): Flow<PagingData<Artist>>
