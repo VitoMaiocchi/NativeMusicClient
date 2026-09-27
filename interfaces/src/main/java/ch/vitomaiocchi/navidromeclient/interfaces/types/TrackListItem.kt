@@ -11,9 +11,18 @@ interface TrackListItem {
      * Identity of this occurrence, not of the track.
      *
      * The same track can sit in a list more than once, so Track.id cannot address
-     * a single row; this can. It stays the same for as long as the item stays
-     * where it is, so it is safe as a list key - which is what lets a row survive
-     * insertions and reorders elsewhere in the queue.
+     * a single row; this can. Two rows holding the same track must carry
+     * different ids.
+     *
+     * This is the ui's list key: it is passed to LazyColumn's item key and to the
+     * reorder library's ReorderableItem, which reads the key back to know which
+     * row is being dragged. So it must be unique within the list it belongs to,
+     * and must stay the same for a row across emissions - a row whose id changes
+     * is a different row as far as Compose and drag-and-drop are concerned.
+     *
+     * Reordering does not use it. A move is expressed as positions, because a
+     * drag reports positions; the id exists so rows can be told apart while
+     * rendering.
      */
     val id: String
 
