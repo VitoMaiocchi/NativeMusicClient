@@ -10,12 +10,4 @@ data class Queue(
     val passiveQueue: List<TrackListItem>,
 
     val trackList: TrackList,
-) {
-    /** All rows in display order: [current], then [activeQueue], then [passiveQueue]. */
-    val items: List<TrackListItem>
-        get() = buildList(1 + activeQueue.size + passiveQueue.size) {
-            current?.let(::add)
-            addAll(activeQueue)
-            addAll(passiveQueue)
-        }
-}
+)

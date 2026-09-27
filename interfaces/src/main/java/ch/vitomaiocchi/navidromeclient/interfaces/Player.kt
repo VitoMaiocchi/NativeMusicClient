@@ -26,8 +26,11 @@ interface Player {
 
     fun queueAdd(track: Track)
 
-    /** [from] and [to] are indices into [Queue.items]. Index 0 is the current row. */
+    /**
+    For Move and Remove the indices work as follows:
+     index 0 - activeQueue.length -> activeQueue
+     index activeQueue.length - activeQueue.length + passiveQueue.length -> passiveQueue
+     */
     fun queueMove(from: Int, to: Int)
-
-    fun queueRemove(itemId: String)
+    fun queueRemove(index: Int)
 }
