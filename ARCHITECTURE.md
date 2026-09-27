@@ -15,6 +15,9 @@ classpath, so the import does not resolve.
 :ui             display only             (Compose screens)
 ```
 
+Each module has a `README.md` with what belongs in it and the notes behind
+its implementation. `:ui` has none.
+
 ## Allowed edges
 
 | Module | May depend on |

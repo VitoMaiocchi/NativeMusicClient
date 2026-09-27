@@ -10,6 +10,5 @@ data class Track(
     val artistId: String,
     val albumId: String,
     val userRating: Int,
-    /** Length of the track, so a list row can show it without asking the player. */
     val duration: Duration,
 )
