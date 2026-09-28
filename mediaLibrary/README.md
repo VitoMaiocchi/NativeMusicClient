@@ -407,6 +407,10 @@ list's **full length**, even though almost none of the items are loaded.
   3. emit the resolved track again.
   The flow is `distinctUntilChanged()` so a cached emit followed by an identical
   network emit does not double-render.
+- Step 2 is still a read, so it **never throws**: a page the backend cannot serve
+  is remembered for that scope, so scrolling past it neither fails the collector
+  nor re-requests the same page. The row stays blank until a `refresh` gets
+  through, which clears the remembered failures.
 - Because step 1 may be `null` and the only emission until a page lands, a caller
   that renders the track must take the **first non-null** emission
   (`first { it != null }`) or keep collecting. Taking the plain first emission

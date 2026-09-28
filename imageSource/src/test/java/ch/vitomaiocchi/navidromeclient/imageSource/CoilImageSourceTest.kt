@@ -104,6 +104,28 @@ class CoilImageSourceTest {
     }
 
     @Test
+    fun `a playlist cover is fetched at one full size whatever the caller asks`() = runTest {
+        // The server generates a playlist cover per request, so the two requests the
+        // ui makes for one cover (a small stand-in, then the real one) must be
+        // identical or they come back as two different pictures.
+        val loaded = ArrayList<Pair<String, Int>>()
+        val source = source(
+            imageUrl = { id, size -> "http://test/$id/$size" },
+            loader = { url, size -> loaded += url to size; bitmap() },
+        )
+        val playlist = Playlist("pl1", "Playlist", "playlist-cover", 3, Duration.ZERO)
+
+        source.coverArt(playlist, 48).toList()
+        source.coverArt(playlist, 600).toList()
+        source.coverArt(playlist, PLAYLIST_COVER_PIXELS).toList()
+
+        assertEquals(
+            listOf("http://test/playlist-cover/$PLAYLIST_COVER_PIXELS" to PLAYLIST_COVER_PIXELS),
+            loaded.distinct(),
+        )
+    }
+
+    @Test
     fun `every entity overload forwards its own cover id`() = runTest {
         val loaded = ArrayList<String>()
         val source = source(loader = { url, _ -> loaded += url; bitmap() })
@@ -121,7 +143,7 @@ class CoilImageSourceTest {
                 "http://test/track-cover/64",
                 "http://test/album-cover/64",
                 "http://test/artist-cover/64",
-                "http://test/playlist-cover/64",
+                "http://test/playlist-cover/$PLAYLIST_COVER_PIXELS",
             ),
             loaded,
         )

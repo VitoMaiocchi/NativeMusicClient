@@ -1,125 +1,231 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.paging
-import androidx.paging.PagingSource
+
 import androidx.room.withTransaction
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.SortType
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.backend.BackendAPI
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.backend.Page
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.AlbumEntity
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.AlbumListEntryEntity
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.AlbumListMetaEntity
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.ArtistEntity
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.ArtistListEntryEntity
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.ArtistListMetaEntity
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.MusicDatabase
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.RemoteKeyEntity
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.toEntity
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 internal const val PAGE_SIZE = 50
 
 /**
- * A Room-backed, server-sorted collection. [key] identifies the scope so the
- * same result set can be re-read without re-hitting the network.
+ * A server-sorted collection mirrored into Room.
+ *
+ * Reads are cache-first per page: [window] only talks to the server for the
+ * page-aligned slices it does not already hold, so a read stays offline-safe and
+ * a page that is already cached never costs a request.
+ *
+ * [total] is the server's own count for the scope. It is cached beside the rows
+ * because the paging source needs the collection's length before it has every
+ * page: that is what lets the grid scroll into albums that are still on the way
+ * instead of stopping at the last fetched page.
  */
 internal interface PagedCollection<T : Any> {
     val key: String
-    fun pagingSource(): PagingSource<Int, T>
 
-    /** Re-reads offset 0 and replaces the cached membership. Errors propagate. */
+    /** Emits after [refresh] rewrote the cached order, so a live source re-reads. */
+    val changes: SharedFlow<Unit>
+
+    /** Server-side length of the scope, or 0 while it has never been seen. */
+    suspend fun total(): Int
+
+    /** Cache-first slice [offset, offset + size), fetching the pages it is missing. */
+    suspend fun window(offset: Int, size: Int): List<T>
+
+    /** Re-reads offset 0 and replaces the cached order. Errors propagate. */
     suspend fun refresh()
+}
 
-    /** Reads the next page; returns true when the collection is exhausted. */
-    suspend fun append(): Boolean
+/**
+ * Per-scope state that outlives a single collection instance. A collected paging
+ * source and a later `refreshAlbums` call build *different* instances, so the
+ * signal that tells a source its cache changed has to live outside both. The
+ * lock keeps a background refresh from interleaving its writes with a page fetch
+ * of the same scope.
+ */
+internal object ScopeSignals {
+    private val changed = ConcurrentHashMap<String, MutableSharedFlow<Unit>>()
+    private val locks = ConcurrentHashMap<String, Mutex>()
+
+    fun changes(key: String): SharedFlow<Unit> = mutable(key)
+
+    fun bump(key: String) {
+        mutable(key).tryEmit(Unit)
+    }
+
+    private fun mutable(key: String): MutableSharedFlow<Unit> =
+        changed.getOrPut(key) { MutableSharedFlow(extraBufferCapacity = 1) }
+
+    fun lock(key: String): Mutex = locks.getOrPut(key) { Mutex() }
+}
+
+/**
+ * How a concrete collection moves between the wire and Room. Implemented
+ * per entity type; [ScopedCollection] owns the paging policy.
+ */
+internal interface PageStore<T : Any> {
+    suspend fun slice(scopeKey: String, offset: Int, size: Int): List<T>
+    suspend fun cachedCount(scopeKey: String, from: Int, to: Int): Int
+    suspend fun total(scopeKey: String): Int?
+    suspend fun setTotal(scopeKey: String, total: Int)
+
+    /** Writes a fetched page at [offset] without touching the rest of the scope. */
+    suspend fun write(scopeKey: String, offset: Int, items: List<T>)
+
+    /** Rewrites the scope's head at offset 0 and drops everything after it. */
+    suspend fun replace(scopeKey: String, items: List<T>)
+}
+
+internal class ScopedCollection<T : Any>(
+    override val key: String,
+    private val fetchPage: suspend (offset: Int, size: Int) -> Page<T>,
+    private val store: PageStore<T>,
+) : PagedCollection<T> {
+
+    override val changes: SharedFlow<Unit> = ScopeSignals.changes(key)
+    private val mutex = ScopeSignals.lock(key)
+
+    override suspend fun total(): Int = store.total(key) ?: 0
+
+    override suspend fun window(offset: Int, size: Int): List<T> {
+        if (offset < 0 || size <= 0) return emptyList()
+        var failure: Throwable? = null
+        val slice = mutex.withLock {
+            val known = store.total(key)
+            val end = if (known != null) minOf(offset + size, known) else offset + size
+            if (end <= offset) return@withLock emptyList()
+            failure = fetchMissing(offset, end)
+            store.slice(key, offset, end - offset)
+        }
+        // A page that could not be fetched is only an error when there was
+        // nothing cached to fall back on; otherwise the cached part is served.
+        if (slice.isEmpty() && failure != null) throw failure!!
+        return slice
+    }
+
+    override suspend fun refresh() {
+        mutex.withLock {
+            val page = fetchPage(0, PAGE_SIZE)
+            store.replace(key, page.items)
+            val total = page.total ?: store.total(key) ?: if (page.items.size < PAGE_SIZE) page.items.size else null
+            if (total != null) store.setTotal(key, total)
+        }
+        ScopeSignals.bump(key)
+    }
+
+    /**
+     * Fetches the page-aligned slices of [offset, end) that are not cached yet.
+     * Returns the first failure, or null when the range is covered (or the
+     * server's data ended before it).
+     */
+    private suspend fun fetchMissing(offset: Int, end: Int): Throwable? {
+        var start = (offset / PAGE_SIZE) * PAGE_SIZE
+        while (start < end) {
+            val known = store.total(key)
+            if (known != null && start >= known) return null
+            val stop = minOf(start + PAGE_SIZE, end, known ?: Int.MAX_VALUE)
+            if (store.cachedCount(key, start, stop) < stop - start) {
+                val fetched = try {
+                    fetchPage(start, PAGE_SIZE)
+                } catch (e: Exception) {
+                    return e
+                }
+                if (fetched.items.isEmpty()) return null
+                store.write(key, start, fetched.items)
+                fetched.total?.let { store.setTotal(key, it) }
+                if (fetched.items.size < PAGE_SIZE) return null
+            }
+            start += PAGE_SIZE
+        }
+        return null
+    }
 }
 
 internal class AlbumListScope(
-    private val backend: BackendAPI,
-    private val db: MusicDatabase,
-    private val sortType: SortType,
-    private val sortOrder: SortOrder,
-) : PagedCollection<AlbumEntity> {
+    backend: BackendAPI,
+    db: MusicDatabase,
+    sortType: SortType,
+    sortOrder: SortOrder,
+) : PagedCollection<AlbumEntity> by ScopedCollection(
+    key = "albums:$sortType:$sortOrder",
+    fetchPage = { offset, size ->
+        backend.albumsPage(sortType, sortOrder, offset, size)
+            .let { Page(it.items.map { album -> album.toEntity() }, it.total) }
+    },
+    store = AlbumPageStore(db),
+)
 
-    override val key: String = "albums:$sortType:$sortOrder"
-    private val mutex = Mutex()
+internal class ArtistListScope(
+    backend: BackendAPI,
+    db: MusicDatabase,
+    sortType: SortType,
+    sortOrder: SortOrder,
+) : PagedCollection<ArtistEntity> by ScopedCollection(
+    key = "artists:$sortType:$sortOrder",
+    fetchPage = { offset, size ->
+        backend.artistsPage(sortType, sortOrder, offset, size)
+            .let { Page(it.items.map { artist -> artist.toEntity() }, it.total) }
+    },
+    store = ArtistPageStore(db),
+)
 
-    override fun pagingSource(): PagingSource<Int, AlbumEntity> = db.albumDao().paging(key)
+private class AlbumPageStore(private val db: MusicDatabase) : PageStore<AlbumEntity> {
+    override suspend fun slice(scopeKey: String, offset: Int, size: Int): List<AlbumEntity> =
+        db.albumDao().slice(scopeKey, offset, size)
 
-    override suspend fun refresh() = mutex.withLock {
-        val page = backend.albumsPage(sortType, sortOrder, 0, PAGE_SIZE)
-        db.withTransaction {
-            if (page.items.isNotEmpty()) db.albumDao().upsert(page.items.map { it.toEntity() })
-            db.albumListDao().deleteFrom(key, page.items.size)
-            db.albumListDao().upsert(page.items.mapIndexed { i, a ->
-                AlbumListEntryEntity(key, i, a.id)
-            })
-            val total = page.total ?: page.items.size
-            db.remoteKeyDao().upsert(
-                RemoteKeyEntity(key, page.items.size, page.items.size < PAGE_SIZE || page.items.size >= total),
-            )
-        }
+    override suspend fun cachedCount(scopeKey: String, from: Int, to: Int): Int =
+        db.albumDao().countEntriesIn(scopeKey, from, to)
+
+    override suspend fun total(scopeKey: String): Int? = db.albumListDao().total(scopeKey)
+
+    override suspend fun setTotal(scopeKey: String, total: Int) =
+        db.albumListDao().setTotal(AlbumListMetaEntity(scopeKey, total))
+
+    override suspend fun write(scopeKey: String, offset: Int, items: List<AlbumEntity>) = db.withTransaction {
+        db.albumDao().upsert(items)
+        db.albumListDao().upsert(items.mapIndexed { i, album -> AlbumListEntryEntity(scopeKey, offset + i, album.id) })
     }
 
-    override suspend fun append(): Boolean = mutex.withLock {
-        val remote = db.remoteKeyDao().get(key) ?: return@withLock true
-        if (remote.endReached) return@withLock true
-        val page = backend.albumsPage(sortType, sortOrder, remote.nextOffset, PAGE_SIZE)
-        db.withTransaction {
-            if (page.items.isNotEmpty()) db.albumDao().upsert(page.items.map { it.toEntity() })
-            db.albumListDao().upsert(page.items.mapIndexed { i, a ->
-                AlbumListEntryEntity(key, remote.nextOffset + i, a.id)
-            })
-        }
-        val next = remote.nextOffset + page.items.size
-        val end = page.items.isEmpty() || page.items.size < PAGE_SIZE ||
-                (page.total != null && next >= page.total)
-        db.remoteKeyDao().upsert(RemoteKeyEntity(key, next, end))
-        end
+    override suspend fun replace(scopeKey: String, items: List<AlbumEntity>) = db.withTransaction {
+        if (items.isNotEmpty()) db.albumDao().upsert(items)
+        db.albumListDao().deleteFrom(scopeKey, items.size)
+        db.albumListDao().upsert(items.mapIndexed { i, album -> AlbumListEntryEntity(scopeKey, i, album.id) })
     }
 }
 
-internal class ArtistListScope(
-    private val backend: BackendAPI,
-    private val db: MusicDatabase,
-    private val sortType: SortType,
-    private val sortOrder: SortOrder,
-) : PagedCollection<ArtistEntity> {
+private class ArtistPageStore(private val db: MusicDatabase) : PageStore<ArtistEntity> {
+    override suspend fun slice(scopeKey: String, offset: Int, size: Int): List<ArtistEntity> =
+        db.artistDao().slice(scopeKey, offset, size)
 
-    override val key: String = "artists:$sortType:$sortOrder"
-    private val mutex = Mutex()
+    override suspend fun cachedCount(scopeKey: String, from: Int, to: Int): Int =
+        db.artistDao().countEntriesIn(scopeKey, from, to)
 
-    override fun pagingSource(): PagingSource<Int, ArtistEntity> = db.artistDao().paging(key)
+    override suspend fun total(scopeKey: String): Int? = db.artistListDao().total(scopeKey)
 
-    override suspend fun refresh() = mutex.withLock {
-        val page: Page<Artist> = backend.artistsPage(sortType, sortOrder, 0, PAGE_SIZE)
-        db.withTransaction {
-            if (page.items.isNotEmpty()) db.artistDao().upsert(page.items.map { it.toEntity() })
-            db.artistListDao().deleteFrom(key, page.items.size)
-            db.artistListDao().upsert(page.items.mapIndexed { i, a ->
-                ArtistListEntryEntity(key, i, a.id)
-            })
-            val total = page.total ?: page.items.size
-            db.remoteKeyDao().upsert(
-                RemoteKeyEntity(key, page.items.size, page.items.size < PAGE_SIZE || page.items.size >= total),
-            )
-        }
+    override suspend fun setTotal(scopeKey: String, total: Int) =
+        db.artistListDao().setTotal(ArtistListMetaEntity(scopeKey, total))
+
+    override suspend fun write(scopeKey: String, offset: Int, items: List<ArtistEntity>) = db.withTransaction {
+        db.artistDao().upsert(items)
+        db.artistListDao().upsert(items.mapIndexed { i, artist -> ArtistListEntryEntity(scopeKey, offset + i, artist.id) })
     }
 
-    override suspend fun append(): Boolean = mutex.withLock {
-        val remote = db.remoteKeyDao().get(key) ?: return@withLock true
-        if (remote.endReached) return@withLock true
-        val page = backend.artistsPage(sortType, sortOrder, remote.nextOffset, PAGE_SIZE)
-        db.withTransaction {
-            if (page.items.isNotEmpty()) db.artistDao().upsert(page.items.map { it.toEntity() })
-            db.artistListDao().upsert(page.items.mapIndexed { i, a ->
-                ArtistListEntryEntity(key, remote.nextOffset + i, a.id)
-            })
-        }
-        val next = remote.nextOffset + page.items.size
-        val end = page.items.isEmpty() || page.items.size < PAGE_SIZE ||
-                (page.total != null && next >= page.total)
-        db.remoteKeyDao().upsert(RemoteKeyEntity(key, next, end))
-        end
+    override suspend fun replace(scopeKey: String, items: List<ArtistEntity>) = db.withTransaction {
+        if (items.isNotEmpty()) db.artistDao().upsert(items)
+        db.artistListDao().deleteFrom(scopeKey, items.size)
+        db.artistListDao().upsert(items.mapIndexed { i, artist -> ArtistListEntryEntity(scopeKey, i, artist.id) })
     }
 }

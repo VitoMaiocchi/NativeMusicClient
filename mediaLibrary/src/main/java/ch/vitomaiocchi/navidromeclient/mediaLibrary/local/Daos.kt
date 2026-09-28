@@ -1,5 +1,4 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.local
-import androidx.paging.PagingSource
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -34,9 +33,15 @@ internal interface AlbumDao {
 
     @Query(
         "SELECT a.* FROM albums a INNER JOIN album_list_entries e ON a.id = e.albumId " +
-                "WHERE e.scopeKey = :scopeKey ORDER BY e.position",
+                "WHERE e.scopeKey = :scopeKey ORDER BY e.position LIMIT :limit OFFSET :offset",
     )
-    fun paging(scopeKey: String): PagingSource<Int, AlbumEntity>
+    suspend fun slice(scopeKey: String, offset: Int, limit: Int): List<AlbumEntity>
+
+    @Query(
+        "SELECT COUNT(*) FROM album_list_entries " +
+                "WHERE scopeKey = :scopeKey AND position >= :from AND position < :to",
+    )
+    suspend fun countEntriesIn(scopeKey: String, from: Int, to: Int): Int
 }
 
 @Dao
@@ -52,9 +57,15 @@ internal interface ArtistDao {
 
     @Query(
         "SELECT a.* FROM artists a INNER JOIN artist_list_entries e ON a.id = e.artistId " +
-                "WHERE e.scopeKey = :scopeKey ORDER BY e.position",
+                "WHERE e.scopeKey = :scopeKey ORDER BY e.position LIMIT :limit OFFSET :offset",
     )
-    fun paging(scopeKey: String): PagingSource<Int, ArtistEntity>
+    suspend fun slice(scopeKey: String, offset: Int, limit: Int): List<ArtistEntity>
+
+    @Query(
+        "SELECT COUNT(*) FROM artist_list_entries " +
+                "WHERE scopeKey = :scopeKey AND position >= :from AND position < :to",
+    )
+    suspend fun countEntriesIn(scopeKey: String, from: Int, to: Int): Int
 }
 
 @Dao
@@ -106,6 +117,12 @@ internal interface AlbumListDao {
 
     @Query("DELETE FROM album_list_entries WHERE scopeKey = :scopeKey AND position >= :from")
     suspend fun deleteFrom(scopeKey: String, from: Int)
+
+    @Query("SELECT total FROM album_list_meta WHERE scopeKey = :scopeKey")
+    suspend fun total(scopeKey: String): Int?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun setTotal(meta: AlbumListMetaEntity)
 }
 
 @Dao
@@ -115,6 +132,12 @@ internal interface ArtistListDao {
 
     @Query("DELETE FROM artist_list_entries WHERE scopeKey = :scopeKey AND position >= :from")
     suspend fun deleteFrom(scopeKey: String, from: Int)
+
+    @Query("SELECT total FROM artist_list_meta WHERE scopeKey = :scopeKey")
+    suspend fun total(scopeKey: String): Int?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun setTotal(meta: ArtistListMetaEntity)
 }
 
 @Dao
@@ -130,13 +153,4 @@ internal interface ArtistAlbumDao {
 
     @Query("DELETE FROM artist_album_entries WHERE artistId = :artistId")
     suspend fun clear(artistId: String)
-}
-
-@Dao
-internal interface RemoteKeyDao {
-    @Query("SELECT * FROM remote_keys WHERE scopeKey = :scopeKey")
-    suspend fun get(scopeKey: String): RemoteKeyEntity?
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(key: RemoteKeyEntity)
 }

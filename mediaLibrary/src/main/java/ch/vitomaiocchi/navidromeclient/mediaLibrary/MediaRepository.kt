@@ -1,9 +1,9 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary
 import android.content.Context
-import androidx.paging.ExperimentalPagingApi
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
+import androidx.paging.PagingSource
 import androidx.paging.cachedIn
 import androidx.paging.map
 import androidx.room.withTransaction
@@ -27,7 +27,7 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.subsonic.Subsonic
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.paging.AlbumListScope
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.paging.ArtistListScope
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.paging.PAGE_SIZE
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.paging.ScopedRemoteMediator
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.paging.ScopedPagingSource
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.paging.SearchPagingSource
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.tracklist.TrackListLoader
 import kotlinx.coroutines.CoroutineScope
@@ -49,7 +49,6 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.ArtistAlbumEntryEntity
  * offline fallback; the live network result lands in the cache and the observer
  * re-emits.
  */
-@OptIn(ExperimentalPagingApi::class)
 class MediaRepository(
     context: Context,
     credentials: BackendCredentials,
@@ -81,7 +80,7 @@ class MediaRepository(
 
     override fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<PagingData<Album>> {
         val collection = AlbumListScope(backend, db, sortType, sortOrder)
-        return pager(collection::pagingSource, ScopedRemoteMediator(collection))
+        return pager(enablePlaceholders = true) { ScopedPagingSource(collection) }
             .onStart { workScope.launch { runCatching { collection.refresh() } } }
             .map { data -> data.map { it.toDomain() } }
             .cachedIn(workScope)
@@ -89,7 +88,7 @@ class MediaRepository(
 
     override fun getArtists(sortType: SortType, sortOrder: SortOrder): Flow<PagingData<Artist>> {
         val collection = ArtistListScope(backend, db, sortType, sortOrder)
-        return pager(collection::pagingSource, ScopedRemoteMediator(collection))
+        return pager(enablePlaceholders = true) { ScopedPagingSource(collection) }
             .onStart { workScope.launch { runCatching { collection.refresh() } } }
             .map { data -> data.map { it.toDomain() } }
             .cachedIn(workScope)
@@ -98,7 +97,7 @@ class MediaRepository(
     override fun search(query: String): Flow<PagingData<SearchResult>> {
         val trimmed = query.trim()
         if (trimmed.length < MIN_SEARCH_LENGTH) return flowOf(PagingData.empty())
-        return pager({ SearchPagingSource(backend, trimmed) }, remoteMediator = null).cachedIn(workScope)
+        return pager { SearchPagingSource(backend, trimmed) }.cachedIn(workScope)
     }
 
     // --- Whole lists ---
@@ -203,15 +202,14 @@ class MediaRepository(
      * a cache-first read provokes within seconds of launch.
      */
     private fun <T : Any> pager(
-        pagingSourceFactory: () -> androidx.paging.PagingSource<Int, T>,
-        remoteMediator: androidx.paging.RemoteMediator<Int, T>?,
+        enablePlaceholders: Boolean = false,
+        pagingSourceFactory: () -> PagingSource<Int, T>,
     ): Flow<PagingData<T>> = Pager(
         config = PagingConfig(
             pageSize = PAGE_SIZE,
             initialLoadSize = PAGE_SIZE,
-            enablePlaceholders = false,
+            enablePlaceholders = enablePlaceholders,
         ),
-        remoteMediator = remoteMediator,
         pagingSourceFactory = pagingSourceFactory,
     ).flow
 

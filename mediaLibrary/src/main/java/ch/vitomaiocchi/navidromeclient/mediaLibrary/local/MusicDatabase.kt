@@ -15,9 +15,10 @@ import androidx.room.RoomDatabase
         AlbumListEntryEntity::class,
         ArtistListEntryEntity::class,
         ArtistAlbumEntryEntity::class,
-        RemoteKeyEntity::class,
+        AlbumListMetaEntity::class,
+        ArtistListMetaEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 internal abstract class MusicDatabase : RoomDatabase() {
@@ -29,7 +30,6 @@ internal abstract class MusicDatabase : RoomDatabase() {
     abstract fun albumListDao(): AlbumListDao
     abstract fun artistListDao(): ArtistListDao
     abstract fun artistAlbumDao(): ArtistAlbumDao
-    abstract fun remoteKeyDao(): RemoteKeyDao
 
     companion object {
         /**

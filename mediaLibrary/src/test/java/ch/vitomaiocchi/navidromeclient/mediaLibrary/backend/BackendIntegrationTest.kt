@@ -136,6 +136,43 @@ class BackendIntegrationTest {
     }
 
     @Test
+    fun album_and_artist_pages_share_one_total_and_do_not_overlap() = runBlocking {
+        // The paging source pages by absolute offset and trusts the server total
+        // to know where the list ends. That only works while the total is stable
+        // and consecutive pages are disjoint; assert both, even under the heavy
+        // ties of a TOP_RATED ordering.
+        for (sort in SortType.entries) {
+            for (order in SortOrder.entries) {
+                assertPagesDoNotOverlap(
+                    "$sort/$order albums",
+                    backend.albumsPage(sort, order, 0, 50),
+                    { it.id },
+                ) { backend.albumsPage(sort, order, 50, 50) }
+                assertPagesDoNotOverlap(
+                    "$sort/$order artists",
+                    backend.artistsPage(sort, order, 0, 50),
+                    { it.id },
+                ) { backend.artistsPage(sort, order, 50, 50) }
+            }
+        }
+    }
+
+    private fun <T> assertPagesDoNotOverlap(
+        label: String,
+        first: Page<T>,
+        idOf: (T) -> String,
+        second: suspend () -> Page<T>,
+    ) = runBlocking {
+        val total = first.total ?: 0
+        if (total <= 50) return@runBlocking
+        val next = second()
+        assertEquals("$label total changed between pages", total, next.total)
+        val ids = first.items.map(idOf)
+        val overlap = ids.intersect(next.items.map(idOf).toSet())
+        assertTrue("$label pages overlap: $overlap", overlap.isEmpty())
+    }
+
+    @Test
     fun every_sort_type_produces_a_paged_collection() = runBlocking {
         for (sort in SortType.entries) {
             for (order in SortOrder.entries) {

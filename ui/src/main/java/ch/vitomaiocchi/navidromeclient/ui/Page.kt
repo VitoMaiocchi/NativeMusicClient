@@ -195,7 +195,12 @@ private fun AlbumsPage(nav: AppNavigationViewModel, library: MediaLibrary, image
 
     PageTemplate("Albums", nav, imageSource, columns = AlbumColumns) {
         items(albums.itemCount) { i ->
-            albums[i]?.let { album ->
+            val album = albums[i]
+            if (album == null) {
+                // A slot whose page is still on the way. It keeps its place and
+                // its size, so the grid never reflows as pages land.
+                Box(Modifier.aspectRatio(1f).padding(4.dp))
+            } else {
                 AlbumArt(
                     album.cover,
                     imageSource,
