@@ -1,0 +1,165 @@
+package ch.vitomaiocchi.navidromeclient.player
+
+import androidx.paging.PagingData
+import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.SearchResult
+import ch.vitomaiocchi.navidromeclient.interfaces.types.SortOrder
+import ch.vitomaiocchi.navidromeclient.interfaces.types.SortType
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackListItem
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flowOf
+
+/** A track with a predictable id, so a test can name the row it expects. */
+internal fun testTrack(index: Int, duration: Duration = 3.minutes): Track = Track(
+    id = "track$index",
+    title = "Track $index",
+    artist = "Artist",
+    coverArt = "cover$index",
+    artistId = "artist",
+    albumId = "album",
+    userRating = 0,
+    duration = duration,
+)
+
+/**
+ * Hands out rows that count how often they are read. That counter is how the
+ * laziness rule is checked: playing a tracklist must read one row, not all of
+ * them.
+ */
+internal class FakeLibrary(private val tracks: List<Track>) : MediaLibrary {
+
+    var fetchCount = 0
+        private set
+
+    val scrobbles = mutableListOf<String>()
+
+    val items: List<TrackListItem> = tracks.map { track -> FakeItem(track) { fetchCount++ } }
+
+    override fun getTracks(trackList: TrackList): Flow<List<TrackListItem>> = flowOf(items)
+
+    override fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<PagingData<Album>> =
+        flowOf(PagingData.empty())
+
+    override fun getArtists(sortType: SortType, sortOrder: SortOrder): Flow<PagingData<Artist>> =
+        flowOf(PagingData.empty())
+
+    override fun search(query: String): Flow<PagingData<SearchResult>> = flowOf(PagingData.empty())
+
+    override fun getPlaylists(): Flow<List<Playlist>> = flowOf(emptyList())
+
+    override fun artistAlbums(artistId: String): Flow<List<Album>> = flowOf(emptyList())
+
+    override fun track(id: String): Flow<Track?> = flowOf(tracks.find { it.id == id })
+
+    override fun album(id: String): Flow<Album?> = flowOf(null)
+
+    override fun artist(id: String): Flow<Artist?> = flowOf(null)
+
+    override fun playlist(id: String): Flow<Playlist?> = flowOf(null)
+
+    override suspend fun setRating(trackId: String, rating: Int) = Unit
+
+    override suspend fun setStarred(id: String, starred: Boolean) = Unit
+
+    override suspend fun scrobble(trackId: String, timestamp: Duration) {
+        scrobbles += trackId
+    }
+
+    override suspend fun refresh(trackList: TrackList) = Unit
+
+    override suspend fun refreshAlbums(sortType: SortType, sortOrder: SortOrder) = Unit
+
+    override suspend fun refreshArtists(sortType: SortType, sortOrder: SortOrder) = Unit
+
+    override suspend fun refreshPlaylists() = Unit
+
+    override suspend fun refreshArtistAlbums(artistId: String) = Unit
+
+    override fun getImageUrl(coverArtId: String, size: Int): String = "cover/$coverArtId?$size"
+
+    override fun getAudioStreamUrl(trackId: String): String = "stream/$trackId"
+}
+
+internal class FakeItem(val track: Track, private val onFetch: () -> Unit) : TrackListItem {
+    override suspend fun fetch(): Flow<Track?> {
+        onFetch()
+        return flowOf(track)
+    }
+}
+
+/**
+ * An engine with a clock the test controls. Position is derived from [clock], so
+ * virtual time advances it exactly as a real decoder would; [finishTrack] and
+ * [fail] stand in for the media reaching its end or erroring out.
+ */
+internal class FakeAudioEngine(private val clock: () -> Long = { 0L }) : AudioEngine {
+
+    private val _events = MutableSharedFlow<AudioEngineEvent>(
+        extraBufferCapacity = 32,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
+    override val events: Flow<AudioEngineEvent> = _events
+
+    val loaded = mutableListOf<AudioRequest>()
+
+    private var durationMsValue = 0L
+    private var basePosition = 0L
+    private var startedAt = 0L
+    private var playing = false
+
+    override val positionMs: Long
+        get() = if (playing) (basePosition + (clock() - startedAt)).coerceAtMost(durationMsValue) else basePosition
+
+    override val durationMs: Long
+        get() = durationMsValue
+
+    override fun load(request: AudioRequest) {
+        loaded += request
+        durationMsValue = request.durationMs
+        basePosition = 0
+        playing = false
+    }
+
+    override fun play() {
+        startedAt = clock()
+        playing = true
+        _events.tryEmit(AudioEngineEvent.Ready)
+    }
+
+    override fun pause() {
+        if (playing) basePosition = positionMs
+        playing = false
+        _events.tryEmit(AudioEngineEvent.Ready)
+    }
+
+    override fun seekTo(positionMs: Long) {
+        basePosition = positionMs.coerceIn(0, durationMsValue)
+        startedAt = clock()
+    }
+
+    override fun release() {
+        playing = false
+    }
+
+    /** The track reached its end by itself. */
+    fun finishTrack() {
+        basePosition = durationMsValue
+        playing = false
+        _events.tryEmit(AudioEngineEvent.Ended)
+    }
+
+    fun fail() {
+        playing = false
+        _events.tryEmit(AudioEngineEvent.Failed())
+    }
+}

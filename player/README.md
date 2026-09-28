@@ -31,22 +31,38 @@ split is here, not in the UI.
 
 # Implementation plan
 
-**Status: agreed, not started.** This is the build spec for `:player`. It records
-the review decisions in section 11. No code in this module is written yet.
+**Status: the queue core, transport, scrobbling and the Media3 engine are built
+and tested on the JVM.** The media session / notification / artwork, the
+streaming cache and the `:app` wiring are not built yet - see section 10. This
+document is the build spec; section 11 records the review decisions.
+
+### Built so far
+
+| File | What it is |
+|---|---|
+| `QueueCore.kt` | flat `entries` + `currentIndex` + `activeSize`; never reads a row |
+| `AudioEngine.kt` | the seam: `AudioRequest`, `AudioEngineEvent`, `AudioEngine` |
+| `Media3AudioEngine.kt` | the real backend: one ExoPlayer, one item at a time |
+| `PlayerController.kt` | `interfaces.Player`: transport, queue ops, state, ticker |
+| `Scrobbler.kt` | reports a play at `min(50%, 1 minute)`, once per play |
+| `PlayerControllerTest.kt`, `QueueCoreTest.kt` | JVM tests against a fake engine |
 
 ## 1. Scope
 
 ### In scope (first cut)
 
-- `PlayerController` implementing `interfaces.Player`.
-- The queue core with the semantics in sections 4-5.
+- `PlayerController` implementing `interfaces.Player`. **Built.**
+- The queue core with the semantics in sections 4-5. **Built.**
 - Real playback on Media3/ExoPlayer: **one `MediaItem` at a time, manual advance**
   (approved). The ExoPlayer playlist is never used, so laziness is preserved.
+  **Built.**
 - A `MediaSessionService` for notification / lock-screen / Bluetooth controls.
-  `ImageSource` is used **only** to supply the notification artwork.
-- Streaming `SimpleCache` + `CacheDataSource` (opportunistic LRU).
-- Scrobbling, owned by this module.
-- JVM unit tests against a fake audio engine.
+  `ImageSource` is used **only** to supply the notification artwork. **Not built
+  yet** - section 10.
+- Streaming `SimpleCache` + `CacheDataSource` (opportunistic LRU). **Not built
+  yet** - section 10.
+- Scrobbling, owned by this module. **Built.**
+- JVM unit tests against a fake audio engine. **Built** (21 tests).
 
 ### Out of scope now, but tracked (section 10)
 
@@ -287,6 +303,13 @@ Kept here deliberately so the deferred pieces are not forgotten.
    the strict laziness rule, so it stays out unless required.
 6. **MediaSession hardening**: if `MediaController` (out-of-process) is ever
    needed, revisit 6.3 - the in-process holder only works single-process.
+7. **`MediaSessionService` + media controls** (section 6.3): the notification,
+   lock-screen and Bluetooth controls, with artwork supplied only by
+   `ImageSource`. Needs a `notify`/`foregroundService` manifest entry in `:app`
+   (approved touchpoint) and a `MediaSession` attached to the engine.
+8. **Streaming cache** (section 7): `SimpleCache` + `CacheDataSource` over the
+   engine's data source, ~256 MB opportunistic LRU. Deferred until the engine
+   grows a session, so it is wired once.
 
 ## 11. Review decisions (answered)
 

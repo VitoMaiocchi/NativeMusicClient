@@ -20,8 +20,19 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+
+    // Queue and transport policy are verified on the JVM against a fake engine,
+    // so no device is needed to know that the queue does the right thing.
 }
 
 dependencies {
     api(project(":interfaces"))
+
+    implementation(libs.kotlinx.coroutines.core)
+    // The one real engine. It is the only place Media3 is named; everything
+    // above it talks to the AudioEngine seam.
+    implementation(libs.media3.exoplayer)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
