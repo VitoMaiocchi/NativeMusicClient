@@ -12,7 +12,7 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
 class MainActivity : ComponentActivity() {
     private val nav: AppNavigationViewModel by viewModels()
 
-    /** There is no server to talk to yet, so the ui runs on the fake one. */
+    /** The real library when a server is configured, the fake one otherwise. */
     private val backend get() = (application as NavidromeApplication).backend
 
     override fun onCreate(savedInstanceState: Bundle?) {

@@ -7,12 +7,23 @@ It builds `MediaLibrary`, `ImageSource` and `Player`, wires them together, and
 hands the result to `:ui`. Nothing else constructs its own dependencies.
 `MainActivity.kt` is the entry point; `debug.kt` is scratch work.
 
-## The dummy backend
+## The backend
 
-There is no server yet, so `dummy/` stands in for all three interfaces and the ui
-is built and seen against it. It is fake, but it is fake *behind the interfaces* -
-nothing in `:ui` knows it exists, and replacing it means writing one new
-implementation per interface and changing one line in `NavidromeApplication`.
+`:mediaLibrary` is real: `AppBackend` constructs `MediaRepository` and hands it to
+the ui whenever a server is configured, and the ui is built and run against it.
+Credentials are baked into `BuildConfig` from `credentials.env` at build time
+(`app/build.gradle.kts`), and that file is gitignored, so nothing secret is ever
+committed.
+
+Without credentials - a fresh checkout, or CI - there is no server to talk to, so
+the fake library stands in and the app still runs. Which one is used is the only
+decision the root makes; both are hidden behind `MediaLibrary`, so nothing in
+`:ui` knows the difference.
+
+`:imageSource` and `:player` have no real implementation yet, so `dummy/` still
+stands in for those two. They are fake *behind the interfaces*: the real
+`MediaRepository` is handed to them as an opaque `MediaLibrary`, and they neither
+know nor care that it talks to a server.
 
 Construction lives in `NavidromeApplication`, not `MainActivity`, so one backend
 serves the whole process: playback and buffered art survive the activity being
@@ -23,7 +34,8 @@ The three fakes:
 
 - **`DummyMediaLibrary`** - a fixed library, the same on every run, over a
   `MutableStateFlow` so writes are visible. Long lists page, short lists do not,
-  which mirrors what a real server would do.
+  which mirrors what a real server would do. It is the fallback when no server is
+  configured, and what `DummyBackend` wires for the pure-JVM tests.
 - **`DummyImageSource`** - draws its own covers instead of downloading them: a
   pastel square with the initials of the name, coloured from the cover art id.
   It also waits 60ms before answering, so the ui has to handle `CoverArt.Loading`
