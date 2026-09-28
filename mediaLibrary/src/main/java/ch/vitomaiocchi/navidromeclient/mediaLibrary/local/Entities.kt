@@ -79,10 +79,19 @@ internal data class ArtistAlbumEntryEntity(
     val albumId: String,
 )
 
-/** How much of a paged scope has already been fetched. */
-@Entity(tableName = "remote_keys")
-internal data class RemoteKeyEntity(
+/**
+ * How long a server-sorted scope is. The paging source needs this even for
+ * positions it has not cached yet, so the grid can be scrolled into albums that
+ * are still on the way instead of stopping at the last fetched page.
+ */
+@Entity(tableName = "album_list_meta")
+internal data class AlbumListMetaEntity(
     @PrimaryKey val scopeKey: String,
-    val nextOffset: Int,
-    val endReached: Boolean,
+    val total: Int,
+)
+
+@Entity(tableName = "artist_list_meta")
+internal data class ArtistListMetaEntity(
+    @PrimaryKey val scopeKey: String,
+    val total: Int,
 )
