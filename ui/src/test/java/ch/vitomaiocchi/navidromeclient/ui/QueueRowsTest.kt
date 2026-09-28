@@ -9,15 +9,19 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The rows the queue draws and the arithmetic a drop goes through: which index
- * the player is told about, and where the split between queued and autoplay rows
- * ends up. Both have to match what the player does with the same numbers, or the
- * list and the queue it came from disagree the moment a row is dragged.
+ * The rows the queue draws, the arithmetic a drop goes through and the reads the
+ * list costs. The first two have to match what the player does with the same
+ * numbers, or the list and the queue it came from disagree the moment a row is
+ * dragged. The third is why the rows are kept as entries and not as tracks: a
+ * queue is put together without reading a row, so a long autoplay tail costs
+ * nothing until it is on screen.
  */
 class QueueRowsTest {
 
@@ -51,9 +55,12 @@ class QueueRowsTest {
         val rows = QueueRows()
         rows.sync(queued())
 
-        assertEquals(listOf("t1#1", "t2#1", "t3#1", "t4#1", "t5#1"), rows.rows.map { it.key })
+        assertEquals(
+            listOf(current, queued[0], queued[1], autoplay[0], autoplay[1]),
+            rows.rows.map { it.entry },
+        )
         assertEquals(0, rows.currentIndex)
-        assertEquals(setOf("t2#1", "t3#1"), rows.activeKeys)
+        assertEquals(setOf(rows.rows[1].key, rows.rows[2].key), rows.activeKeys)
         assertEquals(2, rows.activeSize)
         assertTrue(rows.rows.first().current)
     }
@@ -63,11 +70,14 @@ class QueueRowsTest {
         val rows = QueueRows()
         rows.sync(queued())
 
-        val move = rows.move("t2#1", "t5#1")
+        val move = rows.move(rows.rows[1].key, rows.rows[4].key)
 
         // Indices count from the first queued row, which is what the player is told.
         assertEquals(QueueMove(0, 3), move)
-        assertEquals(listOf("t1#1", "t3#1", "t4#1", "t5#1", "t2#1"), rows.rows.map { it.key })
+        assertEquals(
+            listOf(current, queued[1], autoplay[0], autoplay[1], queued[0]),
+            rows.rows.map { it.entry },
+        )
         // The row took the queued section's boundary with it.
         assertEquals(1, rows.activeSize)
     }
@@ -77,7 +87,7 @@ class QueueRowsTest {
         val rows = QueueRows()
         rows.sync(queued())
 
-        assertEquals(QueueMove(2, 0), rows.move("t4#1", "t2#1"))
+        assertEquals(QueueMove(2, 0), rows.move(rows.rows[3].key, rows.rows[1].key))
         assertEquals(3, rows.activeSize)
     }
 
@@ -86,7 +96,7 @@ class QueueRowsTest {
         val rows = QueueRows()
         rows.sync(queued())
 
-        assertEquals(QueueMove(2, 3), rows.move("t4#1", "t5#1"))
+        assertEquals(QueueMove(2, 3), rows.move(rows.rows[3].key, rows.rows[4].key))
         assertEquals(2, rows.activeSize)
     }
 
@@ -97,7 +107,7 @@ class QueueRowsTest {
 
         assertEquals(-1, rows.currentIndex)
         assertTrue(rows.rows.none { it.current })
-        assertEquals(QueueMove(0, 2), rows.move("t2#1", "t4#1"))
+        assertEquals(QueueMove(0, 2), rows.move(rows.rows[0].key, rows.rows[2].key))
     }
 
     @Test
@@ -107,12 +117,15 @@ class QueueRowsTest {
 
         // The row is drawn over the playing track, which nothing else below can be
         // told about: the head of the queue is the first index the player has.
-        assertEquals(QueueMove(3, 0), rows.move("t5#1", "t1#1"))
-        assertEquals(listOf("t5#1", "t1#1", "t2#1", "t3#1", "t4#1"), rows.rows.map { it.key })
+        assertEquals(QueueMove(3, 0), rows.move(rows.rows[4].key, rows.rows[0].key))
+        assertEquals(
+            listOf(autoplay[1], current, queued[0], queued[1], autoplay[0]),
+            rows.rows.map { it.entry },
+        )
         assertEquals(1, rows.currentIndex)
         // Now one of the queued rows, so the split moved with it.
         assertEquals(3, rows.activeSize)
-        assertEquals(setOf("t5#1", "t2#1", "t3#1"), rows.activeKeys)
+        assertEquals(setOf(rows.rows[0].key, rows.rows[2].key, rows.rows[3].key), rows.activeKeys)
     }
 
     @Test
@@ -120,11 +133,14 @@ class QueueRowsTest {
         val rows = QueueRows()
         rows.sync(queued())
 
-        assertEquals(QueueMove(3, 0), rows.move("t5#1", "t1#1"))
+        assertEquals(QueueMove(3, 0), rows.move(rows.rows[4].key, rows.rows[0].key))
         // Back down onto the row it started above: from the head of the queue to
         // just past it, which is where it already is.
-        assertEquals(QueueMove(0, 1), rows.move("t5#1", "t2#1"))
-        assertEquals(listOf("t1#1", "t2#1", "t5#1", "t3#1", "t4#1"), rows.rows.map { it.key })
+        assertEquals(QueueMove(0, 1), rows.move(rows.rows[0].key, rows.rows[2].key))
+        assertEquals(
+            listOf(current, queued[0], autoplay[1], queued[1], autoplay[0]),
+            rows.rows.map { it.entry },
+        )
     }
 
     @Test
@@ -132,28 +148,73 @@ class QueueRowsTest {
         val rows = QueueRows()
         rows.sync(queued())
 
-        assertNull(rows.move("nowhere", "t2#1"))
-        assertNull(rows.move("t2#1", "t2#1"))
+        assertNull(rows.move("nowhere", rows.rows[1].key))
+        assertNull(rows.move(rows.rows[1].key, rows.rows[1].key))
     }
 
     @Test
     fun `the same track twice in the queue is two rows`() = runBlocking {
         val rows = QueueRows()
         val twice = track("t4")
-        rows.sync(queue(current, emptyList(), listOf(Entry(twice), Entry(twice))))
+        val first = Entry(twice)
+        val second = Entry(twice)
+        rows.sync(queue(current, emptyList(), listOf(first, second)))
 
-        assertEquals(listOf("t1#1", "t4#1", "t4#2"), rows.rows.map { it.key })
+        // Two entries, so two rows with keys of their own: a key that repeated here
+        // would be two rows the list cannot tell apart.
+        assertEquals(listOf(current, first, second), rows.rows.map { it.entry })
+        assertNotEquals(rows.rows[1].key, rows.rows[2].key)
     }
 
     @Test
-    fun `a queue entry is fetched once however often it is read`() = runBlocking {
+    fun `a row keeps its key when the queue is emitted again`() = runBlocking {
         val rows = QueueRows()
         rows.sync(queued())
+        val keys = rows.rows.map { it.key }
+
         rows.sync(queued())
 
+        // The same row, so the list rebuilds nothing and the row is not re-read.
+        assertEquals(keys, rows.rows.map { it.key })
+    }
+
+    @Test
+    fun `putting the queue together reads no rows`() = runBlocking {
+        val rows = QueueRows()
+        rows.sync(queued())
+
+        // The whole point: a sync is bookkeeping, not a scan of the tracklist.
+        assertEquals(0, current.fetches)
+        assertEquals(0, queued.sumOf { it.fetches })
+        assertEquals(0, autoplay.sumOf { it.fetches })
+    }
+
+    @Test
+    fun `only the rows that are asked about are read`() = runBlocking {
+        val rows = QueueRows()
+        rows.sync(queued())
+
+        // What a screenful costs: the playing row and the one under it, and nothing
+        // else - the autoplay tail behind them is never touched.
+        rows.resolve(rows.rows[0].entry)
+        rows.resolve(rows.rows[1].entry)
+
         assertEquals(1, current.fetches)
-        assertEquals(1, queued.first().fetches)
-        assertEquals(1, autoplay.first().fetches)
+        assertEquals(1, queued[0].fetches)
+        assertEquals(0, queued[1].fetches)
+        assertEquals(0, autoplay.sumOf { it.fetches })
+    }
+
+    @Test
+    fun `a row is read once however often it is resolved`() = runBlocking {
+        val rows = QueueRows()
+        rows.sync(queued())
+        val entry = rows.rows[1].entry
+
+        assertSame(queued[0].track, rows.resolve(entry))
+        assertSame(queued[0].track, rows.resolve(entry))
+
+        assertEquals(1, queued[0].fetches)
     }
 
     @Test
