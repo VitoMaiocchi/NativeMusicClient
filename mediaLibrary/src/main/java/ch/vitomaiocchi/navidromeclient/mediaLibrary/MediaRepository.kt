@@ -81,7 +81,7 @@ class MediaRepository(
 
     override fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<PagingData<Album>> {
         val collection = AlbumListScope(backend, db, sortType, sortOrder)
-        return pager(collection.pagingSource(), ScopedRemoteMediator(collection))
+        return pager(collection::pagingSource, ScopedRemoteMediator(collection))
             .onStart { workScope.launch { runCatching { collection.refresh() } } }
             .map { data -> data.map { it.toDomain() } }
             .cachedIn(workScope)
@@ -89,7 +89,7 @@ class MediaRepository(
 
     override fun getArtists(sortType: SortType, sortOrder: SortOrder): Flow<PagingData<Artist>> {
         val collection = ArtistListScope(backend, db, sortType, sortOrder)
-        return pager(collection.pagingSource(), ScopedRemoteMediator(collection))
+        return pager(collection::pagingSource, ScopedRemoteMediator(collection))
             .onStart { workScope.launch { runCatching { collection.refresh() } } }
             .map { data -> data.map { it.toDomain() } }
             .cachedIn(workScope)
@@ -98,7 +98,7 @@ class MediaRepository(
     override fun search(query: String): Flow<PagingData<SearchResult>> {
         val trimmed = query.trim()
         if (trimmed.length < MIN_SEARCH_LENGTH) return flowOf(PagingData.empty())
-        return pager(SearchPagingSource(backend, trimmed), remoteMediator = null).cachedIn(workScope)
+        return pager({ SearchPagingSource(backend, trimmed) }, remoteMediator = null).cachedIn(workScope)
     }
 
     // --- Whole lists ---
@@ -194,8 +194,16 @@ class MediaRepository(
 
     // --- Helpers ---
 
+    /**
+     * [pagingSourceFactory] is called once per generation - on start, and again
+     * whenever the previous source is invalidated (a Room write, a refresh).
+     * It must build a *new* source each time: returning a captured instance is
+     * rejected by Pager ("was re-used when Pager expected to create a new
+     * instance") and kills the process on the first invalidation, which is what
+     * a cache-first read provokes within seconds of launch.
+     */
     private fun <T : Any> pager(
-        pagingSource: androidx.paging.PagingSource<Int, T>,
+        pagingSourceFactory: () -> androidx.paging.PagingSource<Int, T>,
         remoteMediator: androidx.paging.RemoteMediator<Int, T>?,
     ): Flow<PagingData<T>> = Pager(
         config = PagingConfig(
@@ -204,7 +212,7 @@ class MediaRepository(
             enablePlaceholders = false,
         ),
         remoteMediator = remoteMediator,
-        pagingSourceFactory = { pagingSource },
+        pagingSourceFactory = pagingSourceFactory,
     ).flow
 
     private suspend fun ensureTrack(id: String) {

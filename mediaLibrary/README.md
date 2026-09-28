@@ -378,6 +378,14 @@ Pager(
 - Cache-first: `onStart` fires the scope's network refresh; the Room write
   invalidates the `PagingSource`, which re-emits. Cached rows stay on screen
   while that happens.
+- The factory argument must build a **new** `PagingSource` on every call
+  (`{ dao.paging(scope.key) }`, never a captured instance). The first
+  revalidation invalidates the initial source; Pager then asks for a new
+  generation, and handing back the old instance throws
+  `IllegalStateException: An instance of PagingSource was re-used when Pager
+  expected to create a new instance`, which crashes the process on the paging
+  dispatcher. `PagedLibraryInvalidationTest` (`:app`, loopback backend, offline)
+  guards this: it fails on the reused-source factory and passes on the current one.
 - `SortType`/`SortOrder` only pick the scope key and the backend request; local
   order is always `position`.
 
