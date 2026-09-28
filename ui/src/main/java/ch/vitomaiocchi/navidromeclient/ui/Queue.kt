@@ -286,6 +286,10 @@ internal class QueueRows {
             return
         }
 
+        // TODO(queue-laziness): this resolves every entry, including the whole
+        // passive tail, so a very long tracklist is fetched row by row even though
+        // the UI only needs its length. Fix by drawing unresolved passive rows from
+        // their TrackListItem and resolving them only when they scroll into view.
         val entries = listOfNotNull(queue.current) + queue.activeQueue + queue.passiveQueue
         val tracks = coroutineScope {
             entries.map { entry -> async { known(entry) } }.awaitAll()
