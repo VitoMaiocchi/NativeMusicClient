@@ -28,38 +28,38 @@ the server and cached on disk. It is handed the library as an opaque
 library there are no real urls to fetch, so `DummyImageSource` still stands in
 there and the app keeps its drawn covers.
 
-`:player` has no real implementation yet, so `dummy/` still stands in for it. It
-is fake *behind the interface*: the real `MediaRepository` is handed to it as an
-opaque `MediaLibrary`, and it neither knows nor cares that it talks to a server.
+`:player` is real too: `AppBackend` builds a `PlayerController` over whichever
+library it picked, so the ui streams through ExoPlayer rather than a fake. It is
+handed the library as an opaque `MediaLibrary` and resolves stream urls through
+it, so it never imports `:mediaLibrary`. Against a configured server that is the
+real thing end to end; the fallback is a dead end for audio only - the fake
+library's stream urls point at nothing, so playback has nothing to fetch while
+the queue itself stays real.
 
 Construction lives in `NavidromeApplication`, not `MainActivity`, so one backend
 serves the whole process: playback and buffered art survive the activity being
 recreated on rotation. The scope is the application's, because the queue outlives
 any one screen.
 
-The three fakes:
+The two fakes:
 
 - **`DummyMediaLibrary`** - a fixed library, the same on every run, over a
   `MutableStateFlow` so writes are visible. Long lists page, short lists do not,
   which mirrors what a real server would do. It is the fallback when no server is
-  configured, and what `DummyBackend` wires for the pure-JVM tests.
+  configured.
 - **`DummyImageSource`** - draws its own covers instead of downloading them: a
   pastel square with the initials of the name, coloured from the cover art id.
   It also waits 60ms before answering, so the ui has to handle `CoverArt.Loading`
   and not just the happy path. It is the fallback when no server is configured; a
   configured app uses the real `CoilImageSource` instead.
-- **`DummyPlayer`** - no stream, so it advances a clock through the track list and
-  `next()`s on its own, and hands each track to `PlaceholderAudio` for a looping
-  sine tone pitched by the track id (`Tone`, in `Tone.kt`). The rows just behind
-  the current one are the ones the user queued and the rest are autoplay, as the
-  `Queue` type says; playing a queued row leaves the other queued rows queued
-  instead of pulling autoplay rows in behind the user's back. A queue entry is
-  the same object each time it is read, so the ui can tell rows apart by identity. Sound is the one place
-  a fake cannot be pure data; `PlaceholderAudio` swallows every failure, because
-  a device with no audio output must not take the ui down with it.
-  The queue is kept as rows, not resolved tracks: only the row that has to play
-  is read, so tapping a track in a list of thousands starts one row and not the
-  whole tail behind it. Skips read one row each as playback reaches them.
+
+The player used to be a third fake (`dummy/DummyPlayer.kt`, with a placeholder
+tone in `PlaceholderAudio`/`Tone`): it advanced a clock through the rows and
+`next()`ed on its own, and played a sine tone pitched by the track id. It is
+gone - `:player` has a real implementation now, and keeping a second player meant
+keeping two answers to "what does this queue do". Its few behaviours worth
+remembering (laziness, queue-entry identity, active/passive pinning) are the
+subject of `:player`'s own tests.
 
 Wire formats, URL building and anything else that only a real server has are
 deliberately absent: none of it is visible through the interfaces, so faking it

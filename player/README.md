@@ -31,9 +31,9 @@ split is here, not in the UI.
 
 # Implementation plan
 
-**Status: the queue core, transport, scrobbling and the Media3 engine are built
-and tested on the JVM.** The media session / notification / artwork, the
-streaming cache and the `:app` wiring are not built yet - see section 10. This
+**Status: the queue core, transport, scrobbling, the Media3 engine and the
+`:app` wiring are built and tested on the JVM.** The media session / notification
+/ artwork and the streaming cache are not built yet - see section 10. This
 document is the build spec; section 11 records the review decisions.
 
 ### Built so far
@@ -46,6 +46,10 @@ document is the build spec; section 11 records the review decisions.
 | `PlayerController.kt` | `interfaces.Player`: transport, queue ops, state, ticker |
 | `Scrobbler.kt` | reports a play at `min(50%, 1 minute)`, once per play |
 | `PlayerControllerTest.kt`, `QueueCoreTest.kt` | JVM tests against a fake engine |
+
+`:app`'s `AppBackend` builds `PlayerController` over whichever `MediaLibrary` it
+picked, so the real player is what the ui runs against. The dummy player, its
+placeholder tone and the `DummyBackend` it lived in are gone.
 
 ## 1. Scope
 
@@ -69,7 +73,6 @@ document is the build spec; section 11 records the review decisions.
 - `DownloadManager` + `DownloadBudgetManager` (30 GB, priority tiers, WorkManager,
   network policy TBD).
 - Process-death state restoration (queue ids + index + position).
-- Wiring `PlayerController` into `:app` (the dummy stays for the moment).
 - Gapless playback / a native ExoPlayer playlist.
 
 ## 2. What still holds from context(2).txt
@@ -80,8 +83,8 @@ document is the build spec; section 11 records the review decisions.
 | `AudioSource` is gone; Player resolves the URL itself | Holds. `MediaLibrary.getAudioStreamUrl`. |
 | Stream URL is synchronous and already credentialed | Holds. No suspend, no URL builder. |
 | Player built on Media3/ExoPlayer; playback state is runtime data | Holds. |
-| ExoPlayer in a `MediaSessionService`; session gives lock-screen controls | Holds. Implemented this pass. |
-| `SimpleCache` + `CacheDataSource` LRU for streaming | Holds. Implemented this pass. |
+| ExoPlayer in a `MediaSessionService`; session gives lock-screen controls | ExoPlayer yes; the session and its controls are TODO (section 10). |
+| `SimpleCache` + `CacheDataSource` LRU for streaming | TODO (section 10). |
 | `DownloadManager` + 30 GB priority budget | TODO (section 10). |
 | Queue + position survive process death | TODO (section 10). |
 | Old `MediaLibrary` shape (`refresh(id)`, `audioSource()`, playlist mutation) | Superseded. Not touched. |
@@ -91,7 +94,7 @@ document is the build spec; section 11 records the review decisions.
 ## 3. Architecture
 
 ```
-:app ──constructs──▶ PlayerController(context, library, imageSource, scope)
+:app ──constructs──▶ PlayerController(context, library, scope)
                           │ implements interfaces.Player
                           ├─ QueueCore            pure queue list + currentIndex + activeSize
                           ├─ Scrobbler            threshold + once-per-track
@@ -153,7 +156,7 @@ passive = entries[currentIndex+1+activeSize .. entries.size]
 | `previous()` | If `currentIndex > 0`: `currentIndex--`; `activeSize++` (re-pin the track we came from, so `next()` returns to it); resolve + play from position 0. If `currentIndex == 0`: restart the current track (seek 0). If nothing current: no-op. |
 | `seekTo(position)` | Clamp to `0..duration`; engine seek; refresh position. |
 | `queueAdd(track)` | Wrap `track` as a one-track `TrackListItem`; insert at the end of the active section (`currentIndex+1+activeSize`); `activeSize++`. If nothing is current, it lands at the front of the active queue and does **not** start playing. |
-| `queueMove(from, to)` | Indices are the queue indices (current excluded). Reorder; move the active/passive boundary when the move crosses it (same arithmetic as `DummyPlayer` / `QueueRows`); publish the new snapshot synchronously. |
+| `queueMove(from, to)` | Indices are the queue indices (current excluded). Reorder; move the active/passive boundary when the move crosses it (same arithmetic as `QueueRows` in `:ui`); publish the new snapshot synchronously. |
 | `queueRemove(index)` | Remove `entries[currentIndex+1+index]`; `activeSize--` if it was active. Never the current row. |
 
 ### 5.1 Why `activeSize++` on `previous()`
@@ -221,7 +224,8 @@ duration (the audio file, per the module README), `ZERO` until known.
   `androidx.media3.session.MediaSessionService` action,
   `foregroundServiceType="mediaPlayback"`, and `FOREGROUND_SERVICE`,
   `FOREGROUND_SERVICE_MEDIA_PLAYBACK` (plus `POST_NOTIFICATIONS`) permissions.
-  The service is inert until `:app` constructs `PlayerController` (section 10).
+  This whole subsection is still TODO: `:app` constructs `PlayerController`
+  today, but nothing builds the session or declares the service yet.
 
 ## 7. Audio cache
 
@@ -261,8 +265,8 @@ Cross-module edits, both approved:
 2. `:app` `AndroidManifest.xml` - the `<service>` and foreground-service
    permissions.
 
-Not changed now: `:app` `AppBackend.kt` keeps `DummyPlayer` (decision 4). Swapping
-in `PlayerController` is a listed TODO.
+Not changed yet: `:app` `AndroidManifest.xml` - the MediaSession service and its
+foreground-service permissions land with section 10's media session work.
 
 ### Build environment (installed in this sandbox)
 
@@ -284,9 +288,12 @@ export PATH=/opt/jdk21/bin:/opt/android-sdk/cmdline-tools/latest/bin:/opt/androi
 
 Kept here deliberately so the deferred pieces are not forgotten.
 
-1. **Wire the real player into `:app`.** `AppBackend.player` becomes
-   `PlayerController(...)`; delete/retire `DummyPlayer` once the UI is verified
-   against the real one. (Blocked only by the "keep the dummy for now" decision.)
+1. ~~**Wire the real player into `:app`.**~~ **Done.** `AppBackend.player` is
+   `PlayerController(context, mediaLibrary, scope)`; `DummyPlayer`, `DummyBackend`,
+   `PlaceholderAudio`, `Tone` and their tests were deleted. One consequence to
+   keep in mind: without a configured server the fake library's stream urls point
+   at nothing, so playback has nothing to fetch and stays put - the queue is real
+   either way.
 2. **`DownloadManager` + `DownloadBudgetManager`.** Explicit, persistent,
    bounded (~30 GB), priority-tiered; WorkManager periodic + event-triggered
    (debounced); reads priority signals from `:mediaLibrary`, diffs desired vs.
@@ -316,7 +323,9 @@ Kept here deliberately so the deferred pieces are not forgotten.
 1. Scope: playback + queue now; future items listed in section 10.
 2. May touch `:app` manifest for the `MediaSessionService` / permissions.
 3. May add Media3 to `gradle/libs.versions.toml`.
-4. `:app` keeps `DummyPlayer` for now; not wired to the real controller.
+4. ~~`:app` keeps `DummyPlayer` for now; not wired to the real controller.~~
+   Superseded: the real `PlayerController` is wired into `:app` and the dummy is
+   retired (section 10, item 1).
 5. Install local toolchain and compile/test here.
 6. `previous()` walks back internal history; going back re-pins the track that was
    playing so a following `next()` replays it (section 5.1).

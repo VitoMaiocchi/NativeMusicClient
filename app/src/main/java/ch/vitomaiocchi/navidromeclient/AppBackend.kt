@@ -3,13 +3,13 @@ package ch.vitomaiocchi.navidromeclient
 import android.content.Context
 import ch.vitomaiocchi.navidromeclient.dummy.DummyImageSource
 import ch.vitomaiocchi.navidromeclient.dummy.DummyMediaLibrary
-import ch.vitomaiocchi.navidromeclient.dummy.DummyPlayer
 import ch.vitomaiocchi.navidromeclient.imageSource.CoilImageSource
 import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.BackendCredentials
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.MediaRepository
+import ch.vitomaiocchi.navidromeclient.player.PlayerController
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -25,9 +25,12 @@ import kotlinx.coroutines.CoroutineScope
  * [imageSource] follows that same decision: [CoilImageSource] over the real
  * library, [DummyImageSource] over the fake one. It has to, because the real
  * source fetches the urls the library hands it, and the fake library's urls
- * point at nothing. [player] is still fake: that module has no implementation
- * yet, so the real library is fed to a fake that does not care where its data
- * comes from.
+ * point at nothing.
+ *
+ * [player] is the real [PlayerController] over whichever library was chosen. Its
+ * stream urls come from that library, so on a fresh checkout - where the fake
+ * library's urls point at nothing - playback has nothing to fetch and stays put;
+ * elsewhere it streams for real. The queue is real in both cases.
  */
 class AppBackend(
     context: Context,
@@ -42,7 +45,7 @@ class AppBackend(
     val imageSource: ImageSource =
         if (serverConfigured) CoilImageSource(context, mediaLibrary) else DummyImageSource()
 
-    val player: Player = DummyPlayer(mediaLibrary, scope)
+    val player: Player = PlayerController(context, mediaLibrary, scope)
 }
 
 /** Credentials read from [BuildConfig], which `app/build.gradle.kts` fills from `credentials.env`. */

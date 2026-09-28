@@ -3,10 +3,10 @@ package ch.vitomaiocchi.navidromeclient
 import android.content.Context
 import ch.vitomaiocchi.navidromeclient.dummy.DummyImageSource
 import ch.vitomaiocchi.navidromeclient.dummy.DummyMediaLibrary
-import ch.vitomaiocchi.navidromeclient.dummy.DummyPlayer
 import ch.vitomaiocchi.navidromeclient.imageSource.CoilImageSource
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.BackendCredentials
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.MediaRepository
+import ch.vitomaiocchi.navidromeclient.player.PlayerController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import org.junit.Assert.assertTrue
@@ -60,11 +60,19 @@ class AppBackendTest {
     }
 
     @Test
-    fun `the image source and player fall back to fakes without a server`() {
+    fun `a configured server wires the real player over the real library`() {
+        val backend = backend("https://nd.example", "listener")
+
+        assertTrue(backend.mediaLibrary is MediaRepository)
+        assertTrue(backend.player is PlayerController)
+    }
+
+    @Test
+    fun `the image source falls back to the fake without a server, but the player is real`() {
         val backend = backend("", "listener")
 
         assertTrue(backend.mediaLibrary is DummyMediaLibrary)
         assertTrue(backend.imageSource is DummyImageSource)
-        assertTrue(backend.player is DummyPlayer)
+        assertTrue(backend.player is PlayerController)
     }
 }
