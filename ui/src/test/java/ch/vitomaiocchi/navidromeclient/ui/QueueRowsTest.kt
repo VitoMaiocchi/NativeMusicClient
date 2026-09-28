@@ -60,7 +60,9 @@ class QueueRowsTest {
             rows.rows.map { it.entry },
         )
         assertEquals(0, rows.currentIndex)
-        assertEquals(setOf(rows.rows[1].key, rows.rows[2].key), rows.activeKeys)
+        assertEquals(listOf(queued[0], queued[1]), rows.activeRows.map { it.entry })
+        assertEquals(listOf(autoplay[0], autoplay[1]), rows.autoplayRows.map { it.entry })
+        assertEquals(listOf(current), rows.playingRows.map { it.entry })
         assertEquals(2, rows.activeSize)
         assertTrue(rows.rows.first().current)
     }
@@ -80,6 +82,43 @@ class QueueRowsTest {
         )
         // The row took the queued section's boundary with it.
         assertEquals(1, rows.activeSize)
+        assertEquals(listOf(queued[1]), rows.activeRows.map { it.entry })
+        assertEquals(listOf(autoplay[0], autoplay[1], queued[0]), rows.autoplayRows.map { it.entry })
+    }
+
+    @Test
+    fun `a row carried across the split is drawn on the far side the moment it gets there`() = runBlocking {
+        val rows = QueueRows()
+        rows.sync(queued())
+        rows.beginDrag(rows.rows[1].entry)
+
+        // Mid-drag move; the drag callback names the row it is over, not the one it
+        // carries. The carried row has to be drawn among the autoplay rows now, or
+        // the drop lands somewhere other than where the finger is.
+        assertEquals(QueueMove(0, 2), rows.move(rows.rows[1].key, rows.rows[3].key))
+        assertEquals(1, rows.activeSize)
+        assertEquals(listOf(queued[1]), rows.activeRows.map { it.entry })
+        assertEquals(listOf(autoplay[0], queued[0], autoplay[1]), rows.autoplayRows.map { it.entry })
+
+        // It was let go there: it stays there, with nothing about it recomputed.
+        rows.dropped()
+        assertEquals(listOf(queued[1]), rows.activeRows.map { it.entry })
+        assertEquals(listOf(autoplay[0], queued[0], autoplay[1]), rows.autoplayRows.map { it.entry })
+    }
+
+    @Test
+    fun `the playing row is still drawn while a row is carried over it`() = runBlocking {
+        val rows = QueueRows()
+        rows.sync(queued())
+        rows.beginDrag(rows.rows[4].entry)
+
+        assertEquals(QueueMove(3, 0), rows.move(rows.rows[4].key, rows.rows[0].key))
+
+        // The carried row is above the playing track in the list now. The track that
+        // is playing is still drawn, under its own heading: it is the one row that
+        // nothing - not even a row pulled past it - can take off the screen.
+        assertEquals(listOf(current), rows.playingRows.map { it.entry })
+        assertTrue(rows.rows.any { it.entry === current })
     }
 
     @Test
@@ -125,7 +164,7 @@ class QueueRowsTest {
         assertEquals(1, rows.currentIndex)
         // Now one of the queued rows, so the split moved with it.
         assertEquals(3, rows.activeSize)
-        assertEquals(setOf(rows.rows[0].key, rows.rows[2].key, rows.rows[3].key), rows.activeKeys)
+        assertEquals(listOf(autoplay[1], queued[0], queued[1]), rows.activeRows.map { it.entry })
     }
 
     @Test

@@ -55,17 +55,18 @@ class QueueCoreTest {
     }
 
     @Test
-    fun `a queue built with nothing playing starts from its first row`() {
+    fun `a queue built with nothing playing plays in the order it was queued`() {
         val core = QueueCore()
         core.add(a)
         core.add(b)
 
         val waiting = core.snapshot()
         assertNull(waiting.current)
-        assertEquals(listOf("track2", "track1"), ids(waiting.activeQueue))
+        // The second swipe goes after the first, not in front of it.
+        assertEquals(listOf("track1", "track2"), ids(waiting.activeQueue))
 
-        assertEquals("track2", idOf(core.playHead()!!))
-        assertEquals(listOf("track1"), ids(core.snapshot().activeQueue))
+        assertEquals("track1", idOf(core.playHead()!!))
+        assertEquals(listOf("track2"), ids(core.snapshot().activeQueue))
     }
 
     @Test

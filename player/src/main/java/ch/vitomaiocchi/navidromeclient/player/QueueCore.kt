@@ -127,11 +127,11 @@ internal class QueueCore {
 
     /**
      * Queues [item]. With a track playing it goes at the back of the queued
-     * section, where the user put it; with nothing playing it becomes the head
-     * of the queue and waits for [playHead].
+     * section, where the user put it; with nothing playing it goes after the rows
+     * already waiting, so the order the user queued them in is the order they play.
      */
     fun add(item: TrackListItem) {
-        val at = if (currentIndex < 0) 0 else currentIndex + 1 + activeSize
+        val at = if (currentIndex < 0) entries.size else currentIndex + 1 + activeSize
         entries.add(at, item)
         activeSize++
     }

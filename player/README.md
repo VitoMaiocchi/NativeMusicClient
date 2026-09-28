@@ -155,7 +155,7 @@ passive = entries[currentIndex+1+activeSize .. entries.size]
 | `next()` | If nothing after current: `STOPPED`, clear. Else `currentIndex++`; if `activeSize > 0` `activeSize--` (the row was a queued one); resolve + play. |
 | `previous()` | If `currentIndex > 0`: `currentIndex--`; `activeSize++` (re-pin the track we came from, so `next()` returns to it); resolve + play from position 0. If `currentIndex == 0`: restart the current track (seek 0). If nothing current: no-op. |
 | `seekTo(position)` | Clamp to `0..duration`; engine seek; refresh position. |
-| `queueAdd(track)` | Wrap `track` as a one-track `TrackListItem`; insert at the end of the active section (`currentIndex+1+activeSize`); `activeSize++`. If nothing is current, it lands at the front of the active queue and does **not** start playing. |
+| `queueAdd(track)` | Wrap `track` as a one-track `TrackListItem`; insert at the end of the active section (`currentIndex+1+activeSize`); `activeSize++`. If nothing is current, it lands after the rows already waiting and does **not** start playing, so the order the user queued them in is the order they play. |
 | `queueMove(from, to)` | Indices are the queue indices (current excluded). Reorder; move the active/passive boundary when the move crosses it (same arithmetic as `QueueRows` in `:ui`); publish the new snapshot synchronously. |
 | `queueRemove(index)` | Remove `entries[currentIndex+1+index]`; `activeSize--` if it was active. Never the current row. |
 
@@ -335,8 +335,9 @@ Kept here deliberately so the deferred pieces are not forgotten.
    tail.
 9. Scrobbling owned here; threshold `min(50%, 1 min)`.
 10. `ImageSource` used only for the media-session artwork.
-11. `queueAdd` with nothing playing inserts at the front of the active queue and
-    does not start playback; the active queue persists across a new `trackList`.
+11. `queueAdd` with nothing playing appends after the rows already waiting and
+    does not start playback, so queued order is played in order; the active queue
+    persists across a new `trackList`.
 12. Cache + ticker: `SimpleCache` 256 MB; position poll 250 ms (sections 6.1, 7).
 13. State restoration deferred (TODO 3).
 14. Plan lives in this README.

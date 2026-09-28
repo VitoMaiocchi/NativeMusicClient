@@ -179,6 +179,11 @@ internal class FakeOrderingPlayer(private val tracks: List<Track>, active: Int) 
     override fun pause() = Unit
     override fun next() = Unit
     override fun previous() = Unit
-    override fun queueAdd(track: Track) = Unit
+
+    /** The track lands at the end of the user's queued rows, as the player puts it. */
+    override fun queueAdd(track: Track) {
+        activeQueue += Entry(track)
+        flow.value = queueNow()
+    }
     override fun queueRemove(index: Int) = Unit
 }
