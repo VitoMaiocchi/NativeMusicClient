@@ -1,12 +1,12 @@
 package ch.vitomaiocchi.navidromeclient.dummy
 
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.SortType
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
-import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackListItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds

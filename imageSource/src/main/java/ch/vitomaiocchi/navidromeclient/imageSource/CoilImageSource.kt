@@ -5,11 +5,11 @@ import android.graphics.Bitmap
 import android.util.Log
 import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.CoverArt
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
 import coil3.ImageLoader
 import coil3.disk.DiskCache
 import coil3.disk.directory

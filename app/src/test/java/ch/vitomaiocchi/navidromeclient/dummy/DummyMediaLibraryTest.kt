@@ -1,11 +1,11 @@
 package ch.vitomaiocchi.navidromeclient.dummy
 
 import androidx.paging.testing.asSnapshot
-import ch.vitomaiocchi.navidromeclient.interfaces.types.SearchResult
-import ch.vitomaiocchi.navidromeclient.interfaces.types.SortOrder
-import ch.vitomaiocchi.navidromeclient.interfaces.types.SortType
-import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackListItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SearchResult
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
 import kotlinx.coroutines.flow.first
 import kotlin.time.Duration
 import kotlinx.coroutines.flow.Flow

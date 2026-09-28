@@ -9,9 +9,9 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
-import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackListItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
 import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow

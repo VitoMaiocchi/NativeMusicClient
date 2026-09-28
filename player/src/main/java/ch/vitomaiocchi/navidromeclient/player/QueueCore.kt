@@ -1,8 +1,8 @@
 package ch.vitomaiocchi.navidromeclient.player
 
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Queue
-import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackListItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
 
 /**
  * The queue, as plain data. This is the whole of the player's bookkeeping: a

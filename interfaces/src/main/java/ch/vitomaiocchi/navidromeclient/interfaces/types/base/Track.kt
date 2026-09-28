@@ -1,4 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.interfaces.types
+package ch.vitomaiocchi.navidromeclient.interfaces.types.base
 
 import kotlin.time.Duration
 

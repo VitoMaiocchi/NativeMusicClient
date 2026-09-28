@@ -53,11 +53,11 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
-import ch.vitomaiocchi.navidromeclient.interfaces.types.SortOrder
-import ch.vitomaiocchi.navidromeclient.interfaces.types.SortType
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
-import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackListItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles

@@ -1,7 +1,7 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.tracklist
 import androidx.room.withTransaction
-import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackListItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.MusicDatabase
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.TrackListEntryEntity
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.TrackListMetaEntity

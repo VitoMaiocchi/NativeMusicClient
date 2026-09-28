@@ -1,10 +1,10 @@
 package ch.vitomaiocchi.navidromeclient.player
 
-import ch.vitomaiocchi.navidromeclient.interfaces.types.PlayerState
-import ch.vitomaiocchi.navidromeclient.interfaces.types.SortOrder
-import ch.vitomaiocchi.navidromeclient.interfaces.types.SortType
-import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackListItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds

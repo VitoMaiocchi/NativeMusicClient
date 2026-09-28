@@ -3,11 +3,11 @@ package ch.vitomaiocchi.navidromeclient.player
 import android.content.Context
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
-import ch.vitomaiocchi.navidromeclient.interfaces.types.PlayerState
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Queue
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
-import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackListItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
 import java.util.IdentityHashMap
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds

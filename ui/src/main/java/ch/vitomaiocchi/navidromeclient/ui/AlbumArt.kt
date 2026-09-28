@@ -31,11 +31,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.CoverArt
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import kotlinx.coroutines.flow.Flow

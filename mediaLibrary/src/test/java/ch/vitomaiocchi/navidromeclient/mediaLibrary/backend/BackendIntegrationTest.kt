@@ -1,7 +1,7 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.backend
 
-import ch.vitomaiocchi.navidromeclient.interfaces.types.SortOrder
-import ch.vitomaiocchi.navidromeclient.interfaces.types.SortType
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome.AlbumSort
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome.ArtistSort
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome.Navidrome

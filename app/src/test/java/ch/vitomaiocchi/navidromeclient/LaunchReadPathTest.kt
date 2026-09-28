@@ -3,9 +3,9 @@ package ch.vitomaiocchi.navidromeclient
 import androidx.paging.testing.ErrorRecovery
 import androidx.paging.testing.LoadErrorHandler
 import androidx.paging.testing.asSnapshot
-import ch.vitomaiocchi.navidromeclient.interfaces.types.SortOrder
-import ch.vitomaiocchi.navidromeclient.interfaces.types.SortType
-import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.BackendCredentials
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.MediaRepository
 import kotlinx.coroutines.flow.first

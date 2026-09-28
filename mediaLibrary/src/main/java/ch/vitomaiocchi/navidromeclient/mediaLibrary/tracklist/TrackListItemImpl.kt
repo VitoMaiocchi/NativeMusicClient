@@ -1,6 +1,6 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.tracklist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
-import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackListItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.MusicDatabase
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.toDomain
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.paging.PAGE_SIZE

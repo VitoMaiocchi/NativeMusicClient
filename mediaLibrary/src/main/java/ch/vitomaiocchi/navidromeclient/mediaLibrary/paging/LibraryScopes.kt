@@ -1,8 +1,8 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.paging
 
 import androidx.room.withTransaction
-import ch.vitomaiocchi.navidromeclient.interfaces.types.SortOrder
-import ch.vitomaiocchi.navidromeclient.interfaces.types.SortType
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.backend.BackendAPI
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.backend.Page
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.AlbumEntity

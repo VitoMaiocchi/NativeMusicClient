@@ -1,4 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.interfaces.types
+package ch.vitomaiocchi.navidromeclient.interfaces.types.variants
 
 enum class SortType {
     RECENTLY_ADDED,

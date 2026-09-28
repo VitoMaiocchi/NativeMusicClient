@@ -1,7 +1,7 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.tracklist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.SortOrder
-import ch.vitomaiocchi.navidromeclient.interfaces.types.SortType
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.backend.BackendAPI
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.backend.Page
 

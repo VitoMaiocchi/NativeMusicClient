@@ -1,8 +1,7 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
-import kotlin.time.Duration
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
 import kotlin.time.Duration.Companion.seconds
 
 // Navidrome's native rows carry no cover-art id; synthesize the stable

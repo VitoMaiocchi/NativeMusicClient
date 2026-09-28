@@ -1,4 +1,6 @@
-package ch.vitomaiocchi.navidromeclient.interfaces.types
+package ch.vitomaiocchi.navidromeclient.interfaces.types.opaque
+
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 
 data class Queue(
     val current: TrackListItem?,

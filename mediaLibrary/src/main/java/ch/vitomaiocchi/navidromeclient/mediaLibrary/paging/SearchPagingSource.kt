@@ -1,7 +1,7 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.paging
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
-import ch.vitomaiocchi.navidromeclient.interfaces.types.SearchResult
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SearchResult
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.backend.BackendAPI
 
 /**

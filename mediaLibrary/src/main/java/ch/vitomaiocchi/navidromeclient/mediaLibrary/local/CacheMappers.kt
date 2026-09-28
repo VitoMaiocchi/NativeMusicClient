@@ -1,9 +1,8 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.local
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
-import kotlin.time.Duration
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
 import kotlin.time.Duration.Companion.milliseconds
 
 // Wire/domain <-> cache mapping. Durations are stored as milliseconds because

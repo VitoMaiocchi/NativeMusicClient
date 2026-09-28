@@ -1,4 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.interfaces.types
+package ch.vitomaiocchi.navidromeclient.interfaces.types.variants
 
 /** Names a list of tracks in the library without holding it. */
 sealed interface TrackList {

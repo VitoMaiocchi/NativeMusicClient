@@ -1,9 +1,8 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.network.subsonic
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
-import kotlin.time.Duration
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
 import kotlin.time.Duration.Companion.seconds
 
 internal fun SubsonicSongDto.toTrack(): Track = Track(
