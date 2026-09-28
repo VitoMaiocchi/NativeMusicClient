@@ -5,6 +5,7 @@ import java.io.IOException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -80,9 +81,12 @@ class ScopedPagingSourceTest {
         var invalidated = false
         source.registerInvalidatedCallback { invalidated = true }
 
+        // The source starts collecting in a coroutine, so the signal would be
+        // dropped if it were emitted before that collector attached.
+        collection.awaitCollector()
         collection.change()
 
-        withTimeout(2_000) {
+        withTimeout(5_000) {
             while (!invalidated) delay(10)
         }
         assertTrue(invalidated)
@@ -105,6 +109,10 @@ class ScopedPagingSourceTest {
         }
 
         override suspend fun refresh() = Unit
+
+        suspend fun awaitCollector() = withTimeout(5_000) {
+            signals.subscriptionCount.first { it > 0 }
+        }
 
         suspend fun change() {
             signals.emit(Unit)
