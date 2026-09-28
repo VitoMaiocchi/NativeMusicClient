@@ -49,6 +49,9 @@ The three fakes:
   the same object each time it is read, so the ui can tell rows apart by identity. Sound is the one place
   a fake cannot be pure data; `PlaceholderAudio` swallows every failure, because
   a device with no audio output must not take the ui down with it.
+  The queue is kept as rows, not resolved tracks: only the row that has to play
+  is read, so tapping a track in a list of thousands starts one row and not the
+  whole tail behind it. Skips read one row each as playback reaches them.
 
 Wire formats, URL building and anything else that only a real server has are
 deliberately absent: none of it is visible through the interfaces, so faking it

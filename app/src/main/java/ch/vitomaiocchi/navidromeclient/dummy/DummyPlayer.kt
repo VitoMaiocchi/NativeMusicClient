@@ -6,6 +6,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.PlayerState
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Queue
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackListItem
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
@@ -19,19 +20,26 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * Does not stream: it advances a clock, moves through [DummyData] and hands the
- * current track to [PlaceholderAudio], so the ui gets a queue that changes on
- * its own and something to listen to. Row 0 of [rows] is always the current track.
+ * Does not stream: it advances a clock, walks the rows it was handed and plays a
+ * placeholder tone, so the ui gets a queue that changes on its own and something
+ * to listen to. Row 0 of [rows] is always the current track.
+ *
+ * The queue keeps [TrackListItem]s, not resolved tracks: a tracklist of thousands
+ * is handed over whole, but only the row that has to play is read. Starting a
+ * track touches one row, skipping touches one more, and the rest are read when
+ * the player actually reaches them - resolving the whole tail up front is what
+ * made the player crawl on a big list.
  */
 class DummyPlayer(
     private val library: MediaLibrary,
     private val scope: CoroutineScope,
 ) : Player {
 
-    private val rows = MutableStateFlow<List<Track>>(emptyList())
+    /** One entry per queue row, in play order. Row 0 is the current track. */
+    private val rows = MutableStateFlow<List<TrackListItem>>(emptyList())
 
-    /** One per queue entry, handed out again for the same entry: see [DummyTrackListItem]. */
-    private val listItems = mutableMapOf<String, DummyTrackListItem>()
+    /** The resolved track behind row 0; null while it is still being read. */
+    private val current = MutableStateFlow<Track?>(null)
 
     private val audio = PlaceholderAudio()
 
@@ -46,55 +54,39 @@ class DummyPlayer(
 
     override val state: Flow<PlayerState> = _state
     override val position: Flow<Duration> = _position
-    override val currentTrack: Flow<Track?> = rows.map { it.firstOrNull() }
-    override val duration: Flow<Duration> = rows.map { it.firstOrNull()?.duration ?: Duration.ZERO }
+    override val currentTrack: Flow<Track?> = current
+    override val duration: Flow<Duration> = current.map { it?.duration ?: Duration.ZERO }
 
     override val queue: Flow<Queue> = rows.map { r ->
         Queue(
-            current = r.firstOrNull()?.let(::listItem),
-            activeQueue = r.drop(1).take(activeSize).map(::listItem),
-            passiveQueue = r.drop(1 + activeSize).map(::listItem),
+            current = r.firstOrNull(),
+            activeQueue = r.drop(1).take(activeSize),
+            passiveQueue = r.drop(1 + activeSize),
             trackList = trackList,
         )
     }
 
-    /**
-     * The item for a queue entry: the same instance every time that entry is
-     * asked about, so the ui can tell entries apart by identity and not just by
-     * which track they happen to name.
-     */
-    private fun listItem(track: Track): DummyTrackListItem =
-        listItems.getOrPut(keyOf(track)) { DummyTrackListItem(track) }
-
-    /** Rows can repeat a track, so each occurrence is its own entry. */
-    private fun keyOf(track: Track): String {
-        val occurrence = rows.value.indexOf(track) + 1
-        return "${track.id}#$occurrence"
-    }
-
     override fun play(trackList: TrackList, index: Int) {
-        listItems.clear()
         scope.launch {
             val items = library.getTracks(trackList).first()
             if (items.isEmpty()) return@launch
             // The rows before the tapped one are not part of the queue, so they
             // are left unresolved; the row that was tapped and everything after
-            // it makes up the queue, whether or not their page is cached yet.
+            // it makes up the queue. Only the tapped row is read to start.
             val from = index.coerceIn(0, items.lastIndex)
-            val tracks = items.drop(from).mapNotNull { it.fetch().firstOrNull { t -> t != null } }
-            if (tracks.isEmpty()) return@launch
+            val queue = items.drop(from)
+            val first = queue.first().fetch().firstOrNull { it != null } ?: return@launch
             this@DummyPlayer.trackList = trackList
             activeSize = 0
-            rows.value = tracks
-            _position.value = Duration.ZERO
+            rows.value = queue
             _state.value = PlayerState.PLAYING
-            audio.play(rows.value.first())
+            show(first)
             startTicker()
         }
     }
 
     override fun play() {
-        val current = rows.value.firstOrNull() ?: return
+        val current = current.value ?: return
         _state.value = PlayerState.PLAYING
         audio.play(current)
         startTicker()
@@ -118,9 +110,9 @@ class DummyPlayer(
         // rows: for the queued section to keep its size the first autoplay row
         // takes its place, rather than growing the section behind the user's back.
         if (activeSize > 0) activeSize--
-        rows.value = r.drop(1)
-        _position.value = Duration.ZERO
-        if (_state.value == PlayerState.PLAYING) audio.play(rows.value.first())
+        val rest = r.drop(1)
+        rows.value = rest
+        resolve(rest.first())
     }
 
     /** There is no history, so this restarts the current track. */
@@ -129,13 +121,13 @@ class DummyPlayer(
     }
 
     override fun seekTo(position: Duration) {
-        _position.value = position.coerceIn(Duration.ZERO, rows.value.firstOrNull()?.duration ?: Duration.ZERO)
+        _position.value = position.coerceIn(Duration.ZERO, current.value?.duration ?: Duration.ZERO)
     }
 
     override fun queueAdd(track: Track) {
         val r = rows.value.toMutableList()
         if (r.isEmpty()) return
-        r.add((1 + activeSize).coerceAtMost(r.size), track)
+        r.add((1 + activeSize).coerceAtMost(r.size), DummyTrackListItem(track))
         activeSize++
         rows.value = r
     }
@@ -168,22 +160,39 @@ class DummyPlayer(
         if (index < activeSize) activeSize--
     }
 
+    /** Reads the row now at the head of the queue and makes it the current track. */
+    private fun resolve(item: TrackListItem) {
+        scope.launch {
+            val track = item.fetch().firstOrNull { it != null } ?: return@launch
+            // A later command may have moved on while that page was loading.
+            if (rows.value.firstOrNull() !== item) return@launch
+            show(track)
+        }
+    }
+
+    /** Row 0 just changed: reset the clock and, if playing, start its tone. */
+    private fun show(track: Track) {
+        _position.value = Duration.ZERO
+        current.value = track
+        if (_state.value == PlayerState.PLAYING) audio.play(track)
+    }
+
     private fun startTicker() {
         ticker?.cancel()
         ticker = scope.launch {
             while (true) {
                 delay(1.seconds)
-                val current = rows.value.firstOrNull() ?: break
+                val playing = current.value ?: continue
                 val advanced = _position.value + 1.seconds
-                if (advanced >= current.duration) next() else _position.value = advanced
+                if (advanced >= playing.duration) next() else _position.value = advanced
             }
         }
     }
 
     private fun stop() {
         audio.stop()
-        listItems.clear()
         rows.value = emptyList()
+        current.value = null
         activeSize = 0
         trackList = TrackList.Empty
         _position.value = Duration.ZERO
