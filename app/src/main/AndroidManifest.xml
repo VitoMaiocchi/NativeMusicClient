@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- The library talks to the user's Navidrome server, so it needs the network. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:name=".NavidromeApplication"
         android:allowBackup="true"

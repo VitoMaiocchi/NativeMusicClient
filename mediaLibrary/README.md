@@ -271,7 +271,15 @@ documented fallback and the source of paging.
 ## 6. Local store (Room)
 
 Room is the metadata cache: cache everything, unbounded. One database,
-`MusicDatabase`, version 1.
+`MusicDatabase`, version 2.
+
+The cache is disposable: it holds a copy of what the server already has, so
+there are no local writes worth migrating. Opening therefore uses a **destructive
+fallback** - when the version or the schema identity does not match, the stale
+file is dropped and rebuilt empty rather than failing on launch. The version is
+bumped whenever an entity changes, because that is what makes Room take that
+path; a schema change without a bump would trip the identity check and crash
+before the first read.
 
 ### 6.1 Entities
 

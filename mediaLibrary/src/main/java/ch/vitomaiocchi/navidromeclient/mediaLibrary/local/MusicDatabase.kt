@@ -17,7 +17,7 @@ import androidx.room.RoomDatabase
         ArtistAlbumEntryEntity::class,
         RemoteKeyEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 internal abstract class MusicDatabase : RoomDatabase() {
@@ -32,8 +32,17 @@ internal abstract class MusicDatabase : RoomDatabase() {
     abstract fun remoteKeyDao(): RemoteKeyDao
 
     companion object {
+        /**
+         * The database only ever mirrors what the server already has, so it is
+         * disposable: there are no local edits to migrate. The version is still
+         * bumped whenever an entity changes, because that is what makes Room run
+         * the upgrade path at all - and that path is a destructive rebuild,
+         * which drops a cache written by an older schema instead of failing the
+         * identity check and taking the app down on launch.
+         */
         fun build(context: Context): MusicDatabase =
             Room.databaseBuilder(context.applicationContext, MusicDatabase::class.java, "music.db")
+                .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
     }
 }
