@@ -1,0 +1,516 @@
+package ch.vitomaiocchi.navidromeclient.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.collectAsLazyPagingItems
+import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
+import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
+import ch.vitomaiocchi.navidromeclient.interfaces.Player
+import ch.vitomaiocchi.navidromeclient.interfaces.types.SortOrder
+import ch.vitomaiocchi.navidromeclient.interfaces.types.SortType
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackListItem
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+
+/** The backend sorts; the ui just has to ask for something. */
+private val LibrarySort = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING)
+
+private val TopBarHeight = 56.dp
+
+/** How much room the header title has to travel once it passes under the top bar. */
+private val TitleFadeSpan = 32.dp
+
+private val AlbumColumns = 4
+private val ArtistColumns = 3
+
+private val ArtistRowSpacing = 20.dp
+private val ArtistColumnSpacing = 12.dp
+
+private val PlaylistCoverInset = 72.dp
+
+// ---------- Pages ----------
+
+@Composable
+internal fun AppPageWidget(
+    page: AppPage,
+    nav: AppNavigationViewModel,
+    library: MediaLibrary,
+    imageSource: ImageSource,
+    player: Player,
+) {
+    when (page) {
+        AppPage.Playlists -> PlaylistsPage(nav, library, imageSource)
+
+        AppPage.Albums -> AlbumsPage(nav, library, imageSource)
+
+        AppPage.Tracks -> TrackListPage(
+            title = "Top Tracks",
+            trackList = LibrarySort,
+            nav = nav,
+            library = library,
+            imageSource = imageSource,
+            player = player,
+        )
+
+        AppPage.Search -> PagePlaceholder("Page not implemented: Search")
+
+        AppPage.StarredTracks -> TrackListPage(
+            title = "Liked Songs",
+            trackList = TrackList.Starred,
+            cover = CoverModel.Star,
+            nav = nav,
+            library = library,
+            imageSource = imageSource,
+            player = player,
+        )
+
+        is AppPage.Album -> {
+            val album by rememberFlow(library, page.albumId) { library.album(page.albumId) }
+                .collectAsState(initial = null)
+            TrackListPage(
+                title = album?.name ?: "Album",
+                trackList = TrackList.Album(page.albumId),
+                cover = album?.cover,
+                placeholder = album == null,
+                nav = nav,
+                library = library,
+                imageSource = imageSource,
+                player = player,
+            )
+        }
+
+        is AppPage.Playlist -> {
+            val playlist by rememberFlow(library, page.playlistId) { library.playlist(page.playlistId) }
+                .collectAsState(initial = null)
+            TrackListPage(
+                title = playlist?.name ?: "Playlist",
+                trackList = TrackList.Playlist(page.playlistId),
+                cover = playlist?.cover,
+                placeholder = playlist == null,
+                nav = nav,
+                library = library,
+                imageSource = imageSource,
+                player = player,
+            )
+        }
+
+        is AppPage.Artist -> ArtistPage(page.artistId, nav, library, imageSource)
+    }
+}
+
+@Composable
+private fun PlaylistsPage(nav: AppNavigationViewModel, library: MediaLibrary, imageSource: ImageSource) {
+    val loaded by rememberFlow(library) { library.getPlaylists() }.collectAsState(initial = null)
+    val playlists = loaded ?: run {
+        LoadingPage()
+        return
+    }
+
+    PageTemplate("Playlists", nav, imageSource) {
+        row {
+            ListItem(
+                title = "Liked Songs",
+                imageSource = imageSource,
+                cover = CoverModel.Star,
+                artSize = AppSizes.playlistAlbumArt,
+                corner = AppSizes.playlistArtCorner,
+            ) { nav.pushPage(AppPage.StarredTracks) }
+        }
+        rows(playlists.size) { i ->
+            val playlist = playlists[i]
+            ListItem(
+                title = playlist.name,
+                subtitle = "${playlist.songCount} songs",
+                imageSource = imageSource,
+                cover = playlist.cover,
+                artSize = AppSizes.playlistAlbumArt,
+                corner = AppSizes.playlistArtCorner,
+            ) { nav.pushPage(AppPage.Playlist(playlist.id)) }
+        }
+    }
+}
+
+@Composable
+private fun AlbumsPage(nav: AppNavigationViewModel, library: MediaLibrary, imageSource: ImageSource) {
+    val albums = rememberFlow(library) { library.getAlbums(SortType.MOST_PLAYED, SortOrder.DESCENDING) }
+        .collectAsLazyPagingItems()
+    if (albums.isFirstLoad) {
+        LoadingPage()
+        return
+    }
+
+    PageTemplate("Albums", nav, imageSource, columns = AlbumColumns) {
+        items(albums.itemCount) { i ->
+            albums[i]?.let { album ->
+                AlbumArt(
+                    album.cover,
+                    imageSource,
+                    Modifier
+                        .aspectRatio(1f)
+                        .padding(4.dp)
+                        .clickable { nav.pushPage(AppPage.Album(album.id)) },
+                    corner = AppSizes.albumArtCorner,
+                    contentDescription = album.name,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtistPage(artistId: String, nav: AppNavigationViewModel, library: MediaLibrary, imageSource: ImageSource) {
+    val loadedArtist by rememberFlow(library, artistId) { library.artist(artistId) }
+        .collectAsState(initial = null)
+    val loadedAlbums by rememberFlow(library, artistId) { library.artistAlbums(artistId) }
+        .collectAsState(initial = null)
+    val artist = loadedArtist ?: run {
+        LoadingPage()
+        return
+    }
+    val albums = loadedAlbums ?: run {
+        LoadingPage()
+        return
+    }
+
+    PageTemplate(
+        title = artist.name,
+        nav = nav,
+        imageSource = imageSource,
+        cover = artist.cover,
+        columns = ArtistColumns,
+        rowSpacing = ArtistRowSpacing,
+        columnSpacing = ArtistColumnSpacing,
+    ) {
+        items(albums.size) { i ->
+            val album = albums[i]
+            Column(Modifier.clickable { nav.pushPage(AppPage.Album(album.id)) }) {
+                AlbumArt(
+                    album.cover,
+                    imageSource,
+                    Modifier.fillMaxWidth().aspectRatio(1f),
+                    corner = AppSizes.albumArtCorner,
+                    contentDescription = album.name,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    album.name,
+                    style = AppTextStyles.listTitle,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** A list of tracks under a header. Everything that shows tracks is this. */
+@Composable
+private fun TrackListPage(
+    title: String,
+    trackList: TrackList,
+    nav: AppNavigationViewModel,
+    library: MediaLibrary,
+    imageSource: ImageSource,
+    player: Player,
+    cover: CoverModel? = null,
+    placeholder: Boolean = false,
+) {
+    val loaded by rememberFlow(library, trackList) { library.getTracks(trackList) }.collectAsState(initial = null)
+    val tracks = rememberTracks(loaded.orEmpty())
+    if (placeholder || loaded == null) {
+        LoadingPage()
+        return
+    }
+
+    PageTemplate(title, nav, imageSource, cover = cover) {
+        rows(tracks.size) { i ->
+            val track = tracks[i]
+            TrackTile(
+                track = track,
+                imageSource = imageSource,
+                onClick = {
+                    player.play(trackList, i)
+                    nav.changePlayerState(PlayerSheet.Expanded)
+                },
+                onSwipeToQueue = { player.queueAdd(track) },
+            )
+        }
+    }
+}
+
+/** A page that is there but does nothing yet. */
+@Composable
+private fun PagePlaceholder(message: String) {
+    Surface(Modifier.fillMaxSize(), color = AppColors.background) {
+        Box(Modifier.fillMaxSize(), Alignment.Center) {
+            Text(message, style = AppTextStyles.listTitle)
+        }
+    }
+}
+
+@Composable
+private fun LoadingPage() {
+    Surface(Modifier.fillMaxSize(), color = AppColors.background) {
+        Box(Modifier.fillMaxSize(), Alignment.Center) {
+            CircularProgressIndicator(color = AppColors.progressIndicators)
+        }
+    }
+}
+
+// ---------- The page shape ----------
+
+/**
+ * Every page: a header that scrolls away, a bar pinned on top of it whose title
+ * fades in as the header's title slides under it, and the caller's rows below.
+ */
+@Composable
+private fun PageTemplate(
+    title: String,
+    nav: AppNavigationViewModel,
+    imageSource: ImageSource,
+    cover: CoverModel? = null,
+    columns: Int = 1,
+    rowSpacing: Dp = 0.dp,
+    columnSpacing: Dp = 0.dp,
+    content: LazyGridScope.() -> Unit,
+) {
+    val gridState = rememberLazyGridState()
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val barHeight = topInset + TopBarHeight
+    val density = LocalDensity.current
+    val barBottom = with(density) { barHeight.toPx() }
+    val fadeSpan = with(density) { TitleFadeSpan.toPx() }
+
+    // Where the header's title is right now, in window pixels. It scrolls with the
+    // page, so this one measurement is all the fade needs: read it inside the draw
+    // and layer lambdas to keep scrolling off the recomposition path.
+    var titleBottom by remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    val opacity = remember {
+        derivedStateOf { ((barBottom - titleBottom) / fadeSpan).coerceIn(0f, 1f) }
+    }
+
+    Surface(Modifier.fillMaxSize(), color = AppColors.background) {
+        Box {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                modifier = Modifier.fillMaxSize(),
+                state = gridState,
+                verticalArrangement = Arrangement.spacedBy(rowSpacing),
+                horizontalArrangement = Arrangement.spacedBy(columnSpacing),
+            ) {
+                row {
+                    PageHeader(
+                        title = title,
+                        imageSource = imageSource,
+                        cover = cover,
+                        topInset = topInset,
+                        onTitleBottom = { titleBottom = it },
+                    )
+                }
+                content()
+            }
+            TitleBar(title, nav, topInset, barHeight) { opacity.value }
+        }
+    }
+}
+
+@Composable
+private fun PageHeader(
+    title: String,
+    imageSource: ImageSource,
+    cover: CoverModel?,
+    topInset: Dp,
+    onTitleBottom: (Float) -> Unit,
+) {
+    Box(Modifier.fillMaxWidth()) {
+        // Let a page with cover art fill the top of itself with it, softened and
+        // faded into the background the title and the rows are drawn on.
+        if (cover != null) {
+            AlbumArtBlurred(
+                cover,
+                imageSource,
+                Modifier.fillMaxWidth().aspectRatio(1f),
+                opacity = 0.25f,
+                fade = true,
+            )
+        }
+        Column(Modifier.fillMaxWidth()) {
+            if (cover == null) {
+                HeaderTitle(
+                    title = title,
+                    style = AppTextStyles.pageTitleBig,
+                    padding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp + topInset, bottom = 16.dp),
+                    textAlign = TextAlign.Start,
+                    onTitleBottom = onTitleBottom,
+                )
+            } else {
+                AlbumArt(
+                    cover,
+                    imageSource,
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = PlaylistCoverInset, end = PlaylistCoverInset, top = PlaylistCoverInset)
+                        .aspectRatio(1f),
+                    corner = AppSizes.fullArtCorner,
+                    contentDescription = title,
+                )
+                HeaderTitle(
+                    title = title,
+                    style = AppTextStyles.fullTitle,
+                    padding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+                    textAlign = TextAlign.Center,
+                    onTitleBottom = onTitleBottom,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeaderTitle(
+    title: String,
+    style: TextStyle,
+    padding: PaddingValues,
+    textAlign: TextAlign,
+    onTitleBottom: (Float) -> Unit,
+) {
+    Text(
+        title,
+        Modifier
+            .fillMaxWidth()
+            // Measured with the padding still inside it, so the bottom handed back
+            // is the bottom of the whole header title *including* its padding. The
+            // bar's title only starts fading in once that has gone under the bar,
+            // and the big title clears the bar at rest, which is the point: measure
+            // the text alone and the bar's title is already a third drawn over the
+            // big one before the page is even scrolled.
+            .onGloballyPositioned { onTitleBottom(it.positionInRoot().y + it.size.height) }
+            .padding(padding),
+        style = style,
+        textAlign = textAlign,
+    )
+}
+
+@Composable
+private fun TitleBar(
+    title: String,
+    nav: AppNavigationViewModel,
+    topInset: Dp,
+    barHeight: Dp,
+    opacity: () -> Float,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(barHeight)
+            .drawBehind { drawRect(AppColors.background.copy(alpha = opacity())) }
+            .padding(top = topInset),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (nav.pageStack.size > 1) {
+            IconButton(onClick = nav::popPage) {
+                Icon(AppIcons.ArrowBack, contentDescription = "Back", tint = AppColors.textPrimary)
+            }
+        } else {
+            Spacer(Modifier.width(16.dp))
+        }
+        Text(
+            title,
+            Modifier
+                .graphicsLayer { alpha = opacity() }
+                .padding(start = 8.dp, end = 16.dp),
+            style = AppTextStyles.pageTitle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+// ---------- Loading the data ----------
+
+/**
+ * The library hands back a fresh flow per call, so hold on to one: keying
+ * [collectAsState] on a new instance every recomposition restarts collection
+ * every recomposition, which the paged lists do not survive.
+ */
+@Composable
+private fun <T> rememberFlow(vararg keys: Any?, producer: () -> Flow<T>): Flow<T> =
+    remember(*keys) { producer() }
+
+/** Resolves what each row stands for. Rows that have gone away are dropped. */
+@Composable
+private fun rememberTracks(items: List<TrackListItem>): List<Track> {
+    var tracks by remember { mutableStateOf(emptyList<Track>()) }
+    LaunchedEffect(items) {
+        tracks = coroutineScope {
+            items.map { item -> async { item.fetch().first() } }.awaitAll().filterNotNull()
+        }
+    }
+    return tracks
+}
+
+private val LazyPagingItems<*>.isFirstLoad: Boolean
+    get() = itemCount == 0 && loadState.refresh is LoadState.Loading
+
+/** One full width row out of a grid that is otherwise built for tiles. */
+private fun LazyGridScope.row(content: @Composable () -> Unit) =
+    item(span = { GridItemSpan(maxLineSpan) }) { content() }
+
+/** The same, for a run of rows. */
+private fun LazyGridScope.rows(count: Int, content: @Composable (Int) -> Unit) =
+    items(count, span = { GridItemSpan(maxLineSpan) }) { content(it) }
