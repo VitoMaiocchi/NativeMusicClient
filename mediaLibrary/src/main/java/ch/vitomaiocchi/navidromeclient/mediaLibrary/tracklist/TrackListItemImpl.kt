@@ -11,6 +11,9 @@ import kotlinx.coroutines.flow.flow
 /**
  * A list row. `fetch()` is opaque to callers: it emits the cached track (if any)
  * and lazily pulls the page containing this row when the cache does not have it.
+ *
+ * It is a read, so it never throws: if the page cannot be fetched the row simply
+ * stays unresolved until a later refresh makes it reachable again.
  */
 internal class TrackListItemImpl(
     private val position: Int,
