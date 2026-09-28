@@ -3,6 +3,7 @@ package ch.vitomaiocchi.navidromeclient.dummy
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackListItem
@@ -70,8 +71,10 @@ object DummyData {
         TrackList.Empty -> emptyList()
         is TrackList.Album -> tracks.filter { it.albumId == trackList.albumId }
         is TrackList.Playlist -> playlistTracks(trackList.playlistId)
-        is TrackList.Library -> tracks
-        TrackList.Starred -> tracks.filter { it.userRating >= 4 }
+        // "Liked songs" is the library sorted by starred date, so it lists the rated tracks.
+        is TrackList.Library ->
+            if (trackList.sortType == SortType.STARRED_DATE) tracks.filter { it.userRating >= 4 }
+            else tracks
     }
 }
 

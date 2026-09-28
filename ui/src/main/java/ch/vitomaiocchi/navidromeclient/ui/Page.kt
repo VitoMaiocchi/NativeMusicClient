@@ -70,6 +70,9 @@ import kotlinx.coroutines.flow.first
 /** The backend sorts; the ui just has to ask for something. */
 private val LibrarySort = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING)
 
+/** "Liked songs": the library ordered by when tracks were starred, newest first. */
+private val StarredTracksSort = TrackList.Library(SortType.STARRED_DATE, SortOrder.DESCENDING)
+
 private val TopBarHeight = 56.dp
 
 /** How much room the header title has to travel once it passes under the top bar. */
@@ -111,7 +114,7 @@ internal fun AppPageWidget(
 
         AppPage.StarredTracks -> TrackListPage(
             title = "Liked Songs",
-            trackList = TrackList.Starred,
+            trackList = StarredTracksSort,
             cover = CoverModel.Star,
             nav = nav,
             library = library,

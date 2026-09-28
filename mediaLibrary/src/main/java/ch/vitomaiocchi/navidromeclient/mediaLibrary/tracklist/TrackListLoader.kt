@@ -1,7 +1,5 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.tracklist
 import androidx.room.withTransaction
-import ch.vitomaiocchi.navidromeclient.interfaces.types.SortOrder
-import ch.vitomaiocchi.navidromeclient.interfaces.types.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackListItem
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.MusicDatabase
@@ -28,8 +26,6 @@ internal class TrackListLoader(
         is TrackList.Album -> AlbumTrackListSource(backend, trackList.albumId)
         is TrackList.Playlist -> PlaylistTrackListSource(backend, trackList.playlistId)
         is TrackList.Library -> LibraryTrackListSource(backend, trackList.sortType, trackList.sortOrder)
-        // The starred list is the library's STARRED_DATE collection, newest first.
-        TrackList.Starred -> LibraryTrackListSource(backend, SortType.STARRED_DATE, SortOrder.DESCENDING)
         TrackList.Empty -> null
     }
 
