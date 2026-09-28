@@ -1,6 +1,9 @@
 package ch.vitomaiocchi.navidromeclient.player
 
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -20,13 +23,16 @@ import kotlinx.coroutines.flow.MutableSharedFlow
  * [SessionRoutingPlayer] that turns the transport into [MediaControls] calls, so
  * the notification and lock-screen buttons move the custom queue rather than
  * this one-item playlist. The session is published through [SessionRegistry] for
- * [PlayerSessionService] to serve. Artwork and the offline cache are not built
- * yet - see player/README.md.
+ * [PlayerSessionService] to serve, and playback starts that service so the
+ * platform has somewhere to post the notification. Artwork and the offline cache
+ * are not built yet - see player/README.md.
  */
 internal class Media3AudioEngine(
     context: Context,
     controls: MediaControls,
 ) : AudioEngine {
+
+    private val appContext: Context = context.applicationContext
 
     private val player: ExoPlayer = ExoPlayer.Builder(context).build()
 
@@ -35,6 +41,9 @@ internal class Media3AudioEngine(
         SessionRoutingPlayer(player, controls),
     )
         .setId(SESSION_ID)
+        .apply {
+            launchIntent(appContext)?.let { setSessionActivity(it) }
+        }
         .build()
 
     private val _events = MutableSharedFlow<AudioEngineEvent>(
@@ -63,6 +72,16 @@ internal class Media3AudioEngine(
 
             override fun onPlayerError(error: PlaybackException) {
                 _events.tryEmit(AudioEngineEvent.Failed(error))
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                // Nothing binds to PlayerSessionService (the app drives the
+                // player in-process), so the platform has no service to post the
+                // notification from. Start it once audio is really playing - not
+                // on play() - so Media3 can always put it in the foreground, and a
+                // stream that errors before it plays never leaves a service that
+                // must go foreground within the platform's deadline.
+                if (isPlaying) startSessionService()
             }
         })
     }
@@ -104,7 +123,30 @@ internal class Media3AudioEngine(
         player.release()
     }
 
+    private fun startSessionService() {
+        try {
+            appContext.startForegroundService(Intent(appContext, PlayerSessionService::class.java))
+        } catch (e: IllegalStateException) {
+            // Playback was started where a foreground service may not be (a
+            // background restriction); the audio still plays, just without the
+            // notification until the next foreground start.
+            Log.w(TAG, "Could not start the media session service", e)
+        }
+    }
+
     private companion object {
         const val SESSION_ID = "navidrome-client"
+        const val TAG = "Media3AudioEngine"
+
+        /** Tapping the notification's body opens the app. */
+        fun launchIntent(context: Context): PendingIntent? =
+            context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+                PendingIntent.getActivity(
+                    context,
+                    0,
+                    it,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+            }
     }
 }

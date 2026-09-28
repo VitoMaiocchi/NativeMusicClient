@@ -9,9 +9,9 @@ import androidx.media3.session.MediaSession
  * The app is single-process, so the engine and the service can share one object
  * through this holder rather than the service owning the session or a binder.
  * The engine publishes when it builds the session and re-publishes on playback
- * transport, so a service that was destroyed and recreated finds it again; the
- * service clears the holder when it is destroyed, and the engine clears it when
- * the session is released.
+ * transport, so a service that was stopped and started again finds it again; the
+ * engine clears the holder when it releases the session, which is the only side
+ * that owns its lifetime.
  */
 object SessionRegistry {
 

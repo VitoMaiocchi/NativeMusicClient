@@ -229,8 +229,17 @@ Media3 1.11.1 removed `onPlay`/`onPause`/`onSeekTo`/`onSeekToNext`/
 returns that session from `onGetSession`. The service does not own the session;
 the engine publishes it through an in-process holder (`SessionRegistry`) because
 the app is single-process, and re-publishes it on `load`/`play`, so a service
-that was destroyed and recreated finds it again. The service clears the holder on
-destroy; the engine clears it on release.
+that was stopped and started again finds it again. The engine clears it on
+release, the side that owns the session's lifetime.
+
+A `MediaSessionService` only builds the notification once a session is added,
+which normally happens when a `MediaController` binds. Nothing binds here - the
+app drives the player in-process - so the engine starts the service itself when
+playback actually begins (`Player.Listener.onIsPlayingChanged(true)`), and the
+service registers the published session from `onStartCommand`. Starting on
+"playing" rather than `play()` means Media3 can always put the service in the
+foreground when it posts the notification. The session also carries a
+`setSessionActivity` pending intent so tapping the notification opens the app.
 
 Manifest additions (edit to `:app`, approved and done): the `<service>` with the
 `androidx.media3.session.MediaSessionService` action,
