@@ -28,6 +28,25 @@ private const val CACHE_DIRECTORY = "image_cache"
 private const val TAG = "ImageSource"
 
 /**
+ * The size every playlist cover is fetched at, whatever the caller asked for.
+ *
+ * Unlike album and artist art - a fixed file the server can resize - a playlist
+ * cover is *generated*, and Navidrome mints a fresh image for every request: two
+ * requests for the same playlist come back as two different pictures. The ui asks
+ * for each cover twice (a small blurred stand-in, then the real one), so with a
+ * size per call the stand-in is a different image from the one it stands in for -
+ * "the low res first thing does not work".
+ *
+ * Pinning both the url and the request to one size makes every request for a
+ * playlist byte-identical, so Coil de-duplicates them, answers the second from its
+ * cache and the server is asked only once. One request, one image - and it is
+ * always the full-resolution one. 1024 is the widest cover edge the app asks for
+ * elsewhere (the [ImageSource] callers and the dummy source both cap at 1024), so
+ * it is a full-resolution request here.
+ */
+internal const val PLAYLIST_COVER_PIXELS: Int = 1024
+
+/**
  * Loads the pixels behind an URL, or `null` when the request cannot be answered.
  *
  * This is the seam that lets [CoilImageSource]'s contract be tested on the JVM
@@ -70,8 +89,14 @@ class CoilImageSource internal constructor(
 
     override fun coverArt(artist: Artist, size: Int): Flow<CoverArt> = coverArt(artist.coverArt, size)
 
+    /**
+     * A playlist cover ignores [size] and is always fetched at
+     * [PLAYLIST_COVER_PIXELS]: the server generates a new image per request, so the
+     * size must not vary or the two requests the ui makes for one cover would not
+     * match. See [PLAYLIST_COVER_PIXELS].
+     */
     override fun coverArt(playlist: Playlist, size: Int): Flow<CoverArt> =
-        coverArt(playlist.coverArt, size)
+        coverArt(playlist.coverArt, PLAYLIST_COVER_PIXELS)
 
     /**
      * Emits [CoverArt.Loading] and then exactly one result - for every id, including
