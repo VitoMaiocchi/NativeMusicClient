@@ -4,11 +4,11 @@ import android.content.Context
 import ch.vitomaiocchi.navidromeclient.dummy.DummyImageSource
 import ch.vitomaiocchi.navidromeclient.dummy.DummyMediaLibrary
 import ch.vitomaiocchi.navidromeclient.dummy.DummyPlayer
+import ch.vitomaiocchi.navidromeclient.imageSource.CoilImageSource
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.BackendCredentials
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.MediaRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,10 +17,11 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * The composition root has one decision to make: use the real library when a
- * server is configured, the fake one when it is not. Everything it wires is
+ * The composition root has one decision to make: use the real implementations
+ * when a server is configured, the fakes when it is not. Everything it wires is
  * built without touching the network - [MediaRepository] talks to nothing until
- * it is read from - so a configured backend is safe to construct here.
+ * it is read from, and [CoilImageSource] only sets up its caches - so a
+ * configured backend is safe to construct here.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -51,11 +52,19 @@ class AppBackendTest {
     }
 
     @Test
-    fun `the image source and player stay fake for now`() {
+    fun `a configured server wires the real image source over the real library`() {
         val backend = backend("https://nd.example", "listener")
 
+        assertTrue(backend.mediaLibrary is MediaRepository)
+        assertTrue(backend.imageSource is CoilImageSource)
+    }
+
+    @Test
+    fun `the image source and player fall back to fakes without a server`() {
+        val backend = backend("", "listener")
+
+        assertTrue(backend.mediaLibrary is DummyMediaLibrary)
         assertTrue(backend.imageSource is DummyImageSource)
         assertTrue(backend.player is DummyPlayer)
-        assertFalse(backend.mediaLibrary is DummyMediaLibrary)
     }
 }

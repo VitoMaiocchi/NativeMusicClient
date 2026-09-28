@@ -4,6 +4,7 @@ import android.content.Context
 import ch.vitomaiocchi.navidromeclient.dummy.DummyImageSource
 import ch.vitomaiocchi.navidromeclient.dummy.DummyMediaLibrary
 import ch.vitomaiocchi.navidromeclient.dummy.DummyPlayer
+import ch.vitomaiocchi.navidromeclient.imageSource.CoilImageSource
 import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
@@ -19,19 +20,27 @@ import kotlinx.coroutines.CoroutineScope
  * [mediaLibrary] is the real [MediaRepository] as soon as a server is
  * configured - see the credentials :app bakes in from `credentials.env`. On a
  * fresh checkout there are none, so the fake library stands in and the app still
- * runs. [imageSource] and [player] are still fake: those modules have no
- * implementation yet, so the real library is fed to fakes that do not care where
- * their data comes from.
+ * runs.
+ *
+ * [imageSource] follows that same decision: [CoilImageSource] over the real
+ * library, [DummyImageSource] over the fake one. It has to, because the real
+ * source fetches the urls the library hands it, and the fake library's urls
+ * point at nothing. [player] is still fake: that module has no implementation
+ * yet, so the real library is fed to a fake that does not care where its data
+ * comes from.
  */
 class AppBackend(
     context: Context,
     scope: CoroutineScope,
     credentials: BackendCredentials = buildCredentials(),
 ) {
-    val mediaLibrary: MediaLibrary =
-        if (credentials.isConfigured) MediaRepository(context, credentials) else DummyMediaLibrary()
+    private val serverConfigured: Boolean = credentials.isConfigured
 
-    val imageSource: ImageSource = DummyImageSource()
+    val mediaLibrary: MediaLibrary =
+        if (serverConfigured) MediaRepository(context, credentials) else DummyMediaLibrary()
+
+    val imageSource: ImageSource =
+        if (serverConfigured) CoilImageSource(context, mediaLibrary) else DummyImageSource()
 
     val player: Player = DummyPlayer(mediaLibrary, scope)
 }

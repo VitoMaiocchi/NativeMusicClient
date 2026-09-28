@@ -20,10 +20,17 @@ the fake library stands in and the app still runs. Which one is used is the only
 decision the root makes; both are hidden behind `MediaLibrary`, so nothing in
 `:ui` knows the difference.
 
-`:imageSource` and `:player` have no real implementation yet, so `dummy/` still
-stands in for those two. They are fake *behind the interfaces*: the real
-`MediaRepository` is handed to them as an opaque `MediaLibrary`, and they neither
-know nor care that it talks to a server.
+`:imageSource` is real too: whenever a server is configured, `AppBackend` builds
+a `CoilImageSource` over the same `MediaRepository`, so covers are fetched from
+the server and cached on disk. It is handed the library as an opaque
+`MediaLibrary` and only ever asks it for urls, so it never imports
+`:mediaLibrary`. The fallback is where the two have to agree: against the fake
+library there are no real urls to fetch, so `DummyImageSource` still stands in
+there and the app keeps its drawn covers.
+
+`:player` has no real implementation yet, so `dummy/` still stands in for it. It
+is fake *behind the interface*: the real `MediaRepository` is handed to it as an
+opaque `MediaLibrary`, and it neither knows nor cares that it talks to a server.
 
 Construction lives in `NavidromeApplication`, not `MainActivity`, so one backend
 serves the whole process: playback and buffered art survive the activity being
@@ -39,7 +46,8 @@ The three fakes:
 - **`DummyImageSource`** - draws its own covers instead of downloading them: a
   pastel square with the initials of the name, coloured from the cover art id.
   It also waits 60ms before answering, so the ui has to handle `CoverArt.Loading`
-  and not just the happy path.
+  and not just the happy path. It is the fallback when no server is configured; a
+  configured app uses the real `CoilImageSource` instead.
 - **`DummyPlayer`** - no stream, so it advances a clock through the track list and
   `next()`s on its own, and hands each track to `PlaceholderAudio` for a looping
   sine tone pitched by the track id (`Tone`, in `Tone.kt`). The rows just behind
