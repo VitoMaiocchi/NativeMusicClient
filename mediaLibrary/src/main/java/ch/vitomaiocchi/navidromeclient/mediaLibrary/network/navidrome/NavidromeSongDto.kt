@@ -1,91 +1,112 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome
+
 import kotlinx.serialization.Serializable
 
+/**
+ * `model.MediaFile` as returned by `GET /api/song` and `GET /api/song/{id}`.
+ *
+ * Every field is nullable / defaulted because Navidrome marshals most of the
+ * struct with `omitempty`: absent means "not set".
+ */
 @Serializable
 data class NavidromeSongDto(
-    // --- identity ---
     val id: String,
-    val title: String? = null,
-    val album: String? = null,
-    val albumId: String? = null,
-    val artist: String? = null,
-    val artistId: String? = null,
-    val albumArtist: String? = null,
-    val albumArtistId: String? = null,
 
-    // --- cover art ---
-    val hasCoverArt: Boolean = false,
-
-    // --- playback / ratings (useful for sorts later) ---
-    val playCount: Int? = null,
-    val playDate: String? = null,          // ISO-8601, keep as String in DTO
+    // Annotations (embedded model.Annotations)
+    val playCount: Long? = null,
+    val playDate: String? = null,
     val rating: Int? = null,
     val ratedAt: String? = null,
-    val averageRating: Int? = null,
     val starred: Boolean? = null,
     val starredAt: String? = null,
-    val bookmarkPosition: Int? = null,
+    val averageRating: Double? = null,
 
-    // --- track metadata ---
+    // Bookmarkable
+    val bookmarkPosition: Long? = null,
+
+    // Library / location
+    val libraryId: Int? = null,
+    val libraryPath: String? = null,
+    val libraryName: String? = null,
+    val folderId: String? = null,
+    val path: String? = null,
+
+    // Names
+    val title: String? = null,
+    val album: String? = null,
+    val artistId: String? = null,
+    val artist: String? = null,
+    val albumArtistId: String? = null,
+    val albumArtist: String? = null,
+    val albumId: String? = null,
+    val hasCoverArt: Boolean = false,
+
+    // Track / disc
     val trackNumber: Int? = null,
     val discNumber: Int? = null,
+    val discSubtitle: String? = null,
+
+    // Dates
     val year: Int? = null,
     val date: String? = null,
     val originalYear: Int? = null,
+    val originalDate: String? = null,
     val releaseYear: Int? = null,
-    val compilation: Boolean? = null,
-    val genre: String? = null,
-    val explicitStatus: String? = null,
+    val releaseDate: String? = null,
 
-    // --- file / stream info ---
-    val path: String? = null,
+    // Technical
     val size: Long? = null,
-    val suffix: String? = null,            // "mp3", "flac"
-    val duration: Double? = null,          // seconds (fractional)
+    val suffix: String? = null,
+    val duration: Double? = null,
     val bitRate: Int? = null,
     val sampleRate: Int? = null,
     val bitDepth: Int? = null,
     val channels: Int? = null,
     val codec: String? = null,
+    val genre: String? = null,
+    val genres: List<NavidromeGenreDto>? = null,
 
-    // --- library info ---
-    val libraryId: Int? = null,
-    val libraryPath: String? = null,
-    val libraryName: String? = null,
-    val folderId: String? = null,
-    val missing: Boolean = false,
-
-    // --- sort helpers (pre-normalized by Navidrome) ---
+    // Sorting helpers
+    val sortTitle: String? = null,
+    val sortAlbumName: String? = null,
+    val sortArtistName: String? = null,
+    val sortAlbumArtistName: String? = null,
     val orderTitle: String? = null,
     val orderAlbumName: String? = null,
     val orderArtistName: String? = null,
     val orderAlbumArtistName: String? = null,
 
-    // --- participants (artists w/ ids) ---
-    val participants: ParticipantsDto? = null,
+    // Flags / text
+    val compilation: Boolean = false,
+    val comment: String? = null,
+    val lyrics: String = "[]",
+    val bpm: Int? = null,
+    val explicitStatus: String? = null,
+    val catalogNum: String? = null,
 
-    // --- replaygain / misc (currently null in your response) ---
-    val lyrics: String? = null,
+    // MusicBrainz
+    val mbzRecordingID: String? = null,
+    val mbzReleaseTrackId: String? = null,
+    val mbzAlbumId: String? = null,
+    val mbzReleaseGroupId: String? = null,
+    val mbzArtistId: String? = null,
+    val mbzAlbumArtistId: String? = null,
+    val mbzAlbumType: String? = null,
+    val mbzAlbumComment: String? = null,
+
+    // ReplayGain
     val rgAlbumGain: Double? = null,
     val rgAlbumPeak: Double? = null,
     val rgTrackGain: Double? = null,
     val rgTrackPeak: Double? = null,
 
-    // --- timestamps ---
+    // Freeform and participants
+    val tags: Map<String, List<String>>? = null,
+    val participants: Map<String, List<NavidromeArtistDto>>? = null,
+
+    // State / timestamps
+    val missing: Boolean = false,
     val birthTime: String? = null,
     val createdAt: String? = null,
     val updatedAt: String? = null,
-)
-
-@Serializable
-data class ParticipantsDto(
-    val albumartist: List<ParticipantDto> = emptyList(),
-    val artist: List<ParticipantDto> = emptyList(),
-)
-
-@Serializable
-data class ParticipantDto(
-    val id: String? = null,
-    val name: String? = null,
-    val missing: Boolean = false,
 )
