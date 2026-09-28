@@ -5,6 +5,9 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
@@ -65,6 +68,19 @@ class PlayerSheetTest {
     private fun countOf(pixels: IntArray, width: Int, colour: Int, fromRow: Int, toRow: Int) =
         pixels.copyOfRange(fromRow * width, toRow * width).count { it == colour }
 
+    private fun pixel(pixels: IntArray, width: Int, x: Int, y: Int) = pixels[y * width + x]
+
+    /** Puts a status bar's worth of inset on the window, the way a device has one. */
+    private fun statusBar(px: Int) {
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, px, 0, 0))
+            .build()
+        rule.runOnUiThread {
+            ViewCompat.dispatchApplyWindowInsets(rule.activity.window.decorView, insets)
+        }
+        rule.waitForIdle()
+    }
+
     private val CoverBlue = 0xFF0000FF.toInt()
     private val Surface = 0xFF1E1E1E.toInt()
 
@@ -122,6 +138,58 @@ class PlayerSheetTest {
         val (after, afterWidth) = painted()
         assertTrue("the sheet was not tinted", countOf(after, afterWidth, CoverBlue, 400, 900) > 0)
     }
+
+    @Test
+    fun `the sheet is painted over the strip the status bar sits on`() {
+        val nav = AppNavigationViewModel()
+        render {
+            HomeScreen(
+                nav,
+                playlists(),
+                FlatImageSource(android.graphics.Color.BLUE),
+                HalfPlayedPlayer(testTrack(1)),
+            )
+        }
+        nav.changePlayerState(PlayerSheet.Expanded)
+        rule.waitForIdle()
+        statusBar(StatusBarPx)
+
+        val (pixels, width) = painted()
+        // The blurred cover starts at the top of the sheet, so the strip under the
+        // status bar is tinted by it and never left as the bare background.
+        for (y in 0 until StatusBarPx) {
+            assertTrue(
+                "the strip under the status bar is bare at row $y",
+                pixel(pixels, width, width / 2, y) and 0xFF != 0,
+            )
+        }
+    }
+
+    @Test
+    fun `the mini player's bar fills the width the cover does not`() {
+        render {
+            HomeScreen(
+                AppNavigationViewModel(),
+                playlists(),
+                FlatImageSource(android.graphics.Color.BLUE),
+                HalfPlayedPlayer(testTrack(1)),
+            )
+        }
+
+        val (pixels, width) = painted()
+        // The top of the bar: above the cover and the text, so the row is the bar alone.
+        val barRow = (1199 until 1600).firstOrNull { pixel(pixels, width, width - 1, it) == Surface }
+        assertTrue("the bar does not reach the end of the row", barRow != null)
+        val bar = (0 until width).map { pixel(pixels, width, it, barRow!!) }
+
+        // Half played: the played half in the track's colour, and the rest filled right
+        // up to the side of the screen rather than sized against what the first left.
+        assertEquals(width / 2, bar.count { it == CoverBlue })
+        assertEquals("the unplayed half does not fill the rest of the row", width / 2, bar.count { it == Surface })
+    }
+
+    /** A status bar tall enough to leave a strip of its own at the top of the window. */
+    private val StatusBarPx = 72
 
     /** Cover art that is one flat colour, so the palette has nothing to choose between. */
     private class FlatImageSource(private val colour: Int) : ImageSource {

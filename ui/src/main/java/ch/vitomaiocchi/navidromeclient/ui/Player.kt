@@ -186,21 +186,17 @@ private fun MiniPlayer(
             .height(height)
             .graphicsLayer { this.alpha = alpha() },
     ) {
-        // The bar is the row's whole background: played part in the track's colour.
-        Row(Modifier.fillMaxSize()) {
-            Box(
-                Modifier
-                    .fillMaxWidth(progress)
-                    .fillMaxHeight()
-                    .background(accent ?: AppColors.progressIndicators),
-            )
-            Box(
-                Modifier
-                    .fillMaxWidth(1f - progress)
-                    .fillMaxHeight()
-                    .background(AppColors.surface),
-            )
-        }
+        // The bar is the row's whole background: the unplayed part in the surface
+        // colour, the played part in the track's own, drawn over the top of it rather
+        // than beside it. Beside it, the second fill is sized against what the first
+        // left behind and comes out short of the end of the row.
+        Box(Modifier.fillMaxSize().background(AppColors.surface))
+        Box(
+            Modifier
+                .fillMaxWidth(progress)
+                .fillMaxHeight()
+                .background(accent ?: AppColors.progressIndicators),
+        )
         Row(
             Modifier.fillMaxSize().padding(horizontal = MiniCoverInset, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -256,17 +252,14 @@ private fun ExpandedPlayer(
     onOpenAlbum: (() -> Unit)?,
     onOpenArtist: (() -> Unit)?,
 ) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .graphicsLayer { this.alpha = alpha() }
-            .padding(top = topInset),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha() }) {
+        // The cover itself, blown up past the edges and softened, behind everything.
+        // It sits outside the column below, so it starts at the very top of the sheet:
+        // the strip under the status bar is the art, the way it is in the Flutter
+        // original, rather than a black band with the art beginning beneath it.
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val backdrop = maxWidth * 1.25f
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                // The cover itself, blown up past the edges and softened, behind it.
                 AlbumArtBlurred(
                     track?.cover ?: CoverModel.None,
                     imageSource,
@@ -274,6 +267,15 @@ private fun ExpandedPlayer(
                     opacity = 0.42f,
                     fade = true,
                 )
+            }
+        }
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(top = topInset),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 AlbumArt(
                     track?.cover ?: CoverModel.None,
                     imageSource,
@@ -282,67 +284,67 @@ private fun ExpandedPlayer(
                     contentDescription = track?.title,
                 )
             }
-        }
-        Text(
-            track?.title.orEmpty(),
-            Modifier
-                .fillMaxWidth()
-                .clickable(enabled = onOpenAlbum != null) { onOpenAlbum?.invoke() }
-                .padding(horizontal = 16.dp),
-            style = AppTextStyles.fullTitle,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            track?.artist.orEmpty(),
-            Modifier
-                .fillMaxWidth()
-                .clickable(enabled = onOpenArtist != null) { onOpenArtist?.invoke() }
-                .padding(horizontal = 16.dp),
-            style = AppTextStyles.fullSubtitle,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(20.dp))
-        SeekBar(
-            progress = progressOf(position, duration),
-            played = accent ?: AppColors.textPrimary,
-            onSeek = onSeek,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = SheetEdgeInset),
-        )
-        Row(Modifier.fillMaxWidth().padding(horizontal = SheetEdgeInset)) {
-            Text(formatDuration(position), style = AppTextStyles.listSubtitle, modifier = Modifier.weight(1f))
             Text(
-                formatDuration(duration),
-                style = AppTextStyles.listSubtitle,
-                modifier = Modifier.weight(1f),
-                textAlign = TextAlign.End,
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TransportButton(AppIcons.SkipPrevious, "Previous", TransportIcon, AppColors.textPrimary, onSkipPrevious)
-            Box(
+                track?.title.orEmpty(),
                 Modifier
-                    .size(PlayButtonSize)
-                    .clip(CircleShape)
-                    .background(Color.White)
-                    .clickable(onClick = onPlayPause),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    if (playing) AppIcons.Pause else AppIcons.PlayArrow,
-                    contentDescription = if (playing) "Pause" else "Play",
-                    Modifier.size(PlayIcon),
-                    tint = Color.Black,
+                    .fillMaxWidth()
+                    .clickable(enabled = onOpenAlbum != null) { onOpenAlbum?.invoke() }
+                    .padding(horizontal = 16.dp),
+                style = AppTextStyles.fullTitle,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                track?.artist.orEmpty(),
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = onOpenArtist != null) { onOpenArtist?.invoke() }
+                    .padding(horizontal = 16.dp),
+                style = AppTextStyles.fullSubtitle,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(20.dp))
+            SeekBar(
+                progress = progressOf(position, duration),
+                played = accent ?: AppColors.textPrimary,
+                onSeek = onSeek,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = SheetEdgeInset),
+            )
+            Row(Modifier.fillMaxWidth().padding(horizontal = SheetEdgeInset)) {
+                Text(formatDuration(position), style = AppTextStyles.listSubtitle, modifier = Modifier.weight(1f))
+                Text(
+                    formatDuration(duration),
+                    style = AppTextStyles.listSubtitle,
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.End,
                 )
             }
-            TransportButton(AppIcons.SkipNext, "Next", TransportIcon, AppColors.textPrimary, onSkipNext)
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TransportButton(AppIcons.SkipPrevious, "Previous", TransportIcon, AppColors.textPrimary, onSkipPrevious)
+                Box(
+                    Modifier
+                        .size(PlayButtonSize)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .clickable(onClick = onPlayPause),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (playing) AppIcons.Pause else AppIcons.PlayArrow,
+                        contentDescription = if (playing) "Pause" else "Play",
+                        Modifier.size(PlayIcon),
+                        tint = Color.Black,
+                    )
+                }
+                TransportButton(AppIcons.SkipNext, "Next", TransportIcon, AppColors.textPrimary, onSkipNext)
+            }
+            Box(Modifier.weight(1f))
         }
-        Box(Modifier.weight(1f))
     }
 }
 
