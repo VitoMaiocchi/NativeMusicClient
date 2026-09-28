@@ -74,18 +74,20 @@ class CoilImageSource internal constructor(
         coverArt(playlist.coverArt, size)
 
     /**
-     * Emits [CoverArt.Loading] and then exactly one result.
+     * Emits [CoverArt.Loading] and then exactly one result - for every id, including
+     * a blank one. A cover that cannot be drawn - no id, a failed request, or a decode
+     * error - is [CoverArt.Missing], never an exception: the UI collects this flow for
+     * the life of a screen, so a failure must not take the screen down with it.
      *
-     * A cover that cannot be drawn - no id, a failed request, or a decode error -
-     * is [CoverArt.Missing], never an exception: the UI collects this flow for the
-     * life of a screen, so a failure must not take the screen down with it.
+     * A blank id takes no suspension point, so it still emits `Loading` and `Missing`
+     * in one dispatch and the UI never gets to draw the intermediate state.
      */
     private fun coverArt(coverArtId: String, size: Int): Flow<CoverArt> = flow {
+        emit(CoverArt.Loading)
         if (coverArtId.isBlank()) {
             emit(CoverArt.Missing)
             return@flow
         }
-        emit(CoverArt.Loading)
         val pixels = size.coerceAtLeast(1)
         val bitmap = loader(imageUrl(coverArtId, pixels), pixels)
         emit(if (bitmap == null) CoverArt.Missing else CoverArt.Ready(bitmap))
@@ -115,7 +117,12 @@ private fun coilCoverLoader(context: Context, diskCacheBytes: Long): CoverLoader
             .build()
         val result = loader.execute(request)
         if (result is SuccessResult) {
-            runCatching { result.image.toBitmap() }.getOrNull()
+            // A successful request can still yield an image this module cannot read as
+            // a Bitmap, so the same "no cover" answer applies - but the type is logged
+            // rather than silently swallowed.
+            runCatching { result.image.toBitmap() }
+                .onFailure { Log.w(TAG, "cover (${size}px) unreadable: ${it.javaClass.simpleName}") }
+                .getOrNull()
         } else {
             // The url carries the request's auth, so neither it nor the throwable's
             // message is logged - only the failure's type.

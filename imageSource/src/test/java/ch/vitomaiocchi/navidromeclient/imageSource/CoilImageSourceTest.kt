@@ -45,12 +45,13 @@ class CoilImageSourceTest {
     private fun bitmap() = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
 
     @Test
-    fun `blank cover art is missing and the loader is never called`() = runTest {
+    fun `blank cover art loads, is missing, and the loader is never called`() = runTest {
         var called = false
         val source = source(loader = { _, _ -> called = true; null })
 
-        assertEquals(listOf<CoverArt>(CoverArt.Missing), source.coverArt(track(""), 64).toList())
-        assertEquals(listOf<CoverArt>(CoverArt.Missing), source.coverArt(track("   "), 64).toList())
+        val blank = listOf<CoverArt>(CoverArt.Loading, CoverArt.Missing)
+        assertEquals(blank, source.coverArt(track(""), 64).toList())
+        assertEquals(blank, source.coverArt(track("   "), 64).toList())
         assertFalse(called)
     }
 

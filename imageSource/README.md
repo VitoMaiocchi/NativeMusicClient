@@ -127,11 +127,12 @@ Built once, in the `CoilImageSource` constructor:
 
 For `coverArt(entity, size)`:
 
-1. `id = entity.coverArt`. If `id.isBlank()` -> `flowOf(CoverArt.Missing)`, no
-   network.
-2. Otherwise a cold `flow { ... }`:
-   - emit `CoverArt.Loading` first - the UI never hangs on its initial state;
-   - `pixels = size.coerceAtLeast(1)`; `url = library.getImageUrl(id, pixels)`;
+1. `id = entity.coverArt`, and `pixels = size.coerceAtLeast(1)`. The flow is a cold
+   `flow { ... }` that **always emits `Loading` first**, whatever the id:
+   - emit `CoverArt.Loading` - the UI never hangs on its initial state;
+   - if `id.isBlank()` -> emit `CoverArt.Missing` and return; no request is built
+     and nothing is resolved;
+   - otherwise `url = library.getImageUrl(id, pixels)`;
    - build `ImageRequest` with `.data(url)`, `.size(pixels, pixels)`,
      `.allowHardware(false)`, and execute it on the loader;
    - `SuccessResult` -> decode with `toBitmap()` -> emit `CoverArt.Ready(bitmap)`;
@@ -161,7 +162,7 @@ file as the class - small enough not to need splitting.
 
 | Situation | Emission |
 | --- | --- |
-| blank `coverArt` id | `Missing` (no request) |
+| blank `coverArt` id | `Loading` then `Missing` (no request built) |
 | cache hit / fetch success | `Loading` then `Ready(bitmap)` |
 | server / network / decode failure | `Loading` then `Missing` - never a terminating throw |
 | unknown id (server has no art) | Navidrome answers with a placeholder image, so this still becomes `Ready`; `Missing` is reserved for blank ids and failures |
@@ -184,9 +185,40 @@ it. No cache-busting / explicit invalidation is added.
 | 4 | Failure policy? | Map to `CoverArt.Missing`. |
 | 5 | Disk cache bound? | Default 1 GiB, easy to change later (constant + constructor param). |
 | 6 | Tests? | Add them if sensible; they are (see 6). |
-| 7 | Always emit `Loading`? | Yes, so the UI never hangs. |
+| 7 | Always emit `Loading`? | Yes - for every id, blank ones included, so `Loading` then exactly one result is a total contract and the UI needs no special case. |
 | 8 | Logging? | The URL actually does carry `u`/`t`/`s`, so only id/size/exception-class are logged; never the URL or message. |
 | 9 | Two sizes per header? | Leave as-is; the sizes differ and both are wanted. |
 
 Not solved here, intentionally: cache invalidation on server-side art change
 (section 8), prefetching, and rewiring `:app` to instantiate this class.
+
+## 10. How this was verified
+
+Built and tested for real, not just reviewed:
+
+- **Toolchain.** Temurin JDK 21.0.12.1, Android SDK platform 36 (`minorApiLevel`
+  1) + build-tools 36.1.0, Gradle 9.4.1 (the wrapper's version).
+- `./gradlew :imageSource:testDebugUnitTest` - **passes**, 6 tests, 0 failures,
+  0 skipped. The tests drive the `CoverLoader` seam, so they are deterministic
+  and offline.
+- `./gradlew assembleDebug` - **passes** for the whole project. The resulting APK
+  contains the `coil3.network.okhttp` classes *and*
+  `META-INF/services/coil3.util.FetcherServiceLoaderTarget`, which is what makes
+  section 3's "no explicit `OkHttpNetworkFetcherFactory` needed" claim true in
+  the shipped artifact. The release build is not minified, so R8 cannot strip
+  that service file.
+- **Coil against OkHttp 5.x.** Gradle resolves Coil's `okhttp:4.12.0` up to
+  `5.4.0` on the app classpath. A throwaway end-to-end test ran the real
+  `ImageLoader` against a `HttpServer` on `127.0.0.1` with OkHttp forced to
+  5.4.0: the request went out, Coil wrote entries into `filesDir/image_cache`,
+  and no `NoSuchMethodError`/`NoClassDefFoundError` appeared - so the upgrade
+  does not break the fetcher this module relies on.
+
+**One environmental caveat.** A committed test cannot assert decoded pixels:
+Robolectric's `ImageDecoder` shadow fails for a file-backed source
+(`createSource(File)` throws `NullPointerException: ... "decoder" is null`),
+which is exactly the path Coil's decoder takes. `BitmapFactory` decodes fine
+under the same shadow, so this is a Robolectric gap, not a defect here - but it
+is why the committed tests exercise the seam rather than the network. The
+failure *is* handled correctly, which the throwaway test confirmed: it surfaced
+as `CoverArt.Missing` plus one `W/ImageSource` line rather than a crash.
