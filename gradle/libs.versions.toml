@@ -17,6 +17,7 @@ okhttp = "5.4.0"
 pagingRuntimeKtx = "<version>"
 pagingRuntimeKtxVersion = "3.3.6"
 reorderable = "3.1.0"
+robolectric = "4.17"
 retrofit = "3.0.0"
 
 [libraries]
@@ -47,6 +48,7 @@ ksoup = { module = "com.fleeksoft.ksoup:ksoup", version.ref = "ksoup" }
 logging-interceptor = { module = "com.squareup.okhttp3:logging-interceptor", version.ref = "loggingInterceptor" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 retrofit = { module = "com.squareup.retrofit2:retrofit", version.ref = "retrofit" }
 
 [plugins]

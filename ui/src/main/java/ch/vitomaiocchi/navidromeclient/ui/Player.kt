@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -91,7 +92,17 @@ internal fun PlayerWidget(
         // it, so nothing inside reflows while the sheet is being dragged. The
         // background is what the page would otherwise show through: it stays put
         // while the row and the sheet cross over each other.
-        Box(Modifier.fillMaxWidth().requiredHeight(fullHeight)) {
+        //
+        // wrapContentHeight(Alignment.Top, unbounded) is what anchors this full
+        // height to the top of the box around it, the way Flutter's OverflowBox
+        // does; without it the taller content is centred in the shorter box and
+        // the mini row is pushed off the top of the screen, invisible.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .wrapContentHeight(Alignment.Top, unbounded = true)
+                .requiredHeight(fullHeight),
+        ) {
             // Whichever half is not being drawn is not there at all: at full size
             // an invisible row would still take taps off the top of the sheet.
             if (showFull) ExpandedPlayer(

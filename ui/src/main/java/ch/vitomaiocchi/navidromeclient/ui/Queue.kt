@@ -122,17 +122,33 @@ internal fun QueueWidget(
             contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()),
         ) {
             item(key = NowPlayingHeading) { SectionHeader("Now Playing") }
-            drawn.firstOrNull()?.takeIf { it.current }?.let { row ->
-                item(key = row.key) { QueueCurrentTrackTile(row.track, imageSource) }
+
+            val current = rows.currentIndex
+            // Rows a drag has carried up past the track that is playing. They are
+            // drawn where the finger put them and everything under them moves down
+            // to make room, so the playing track keeps its place until the row is
+            // let go and settles at the head of the queue - as far forward as a row
+            // can go. Without this the lifted row is simply painted over the playing
+            // track, which reads as that track having been replaced by the dragged one.
+            if (current > 0) reorderable(drawn.take(current), imageSource, reorderState)
+
+            drawn.getOrNull(current)?.let { row ->
+                item(key = row.key) {
+                    // No handle, so it cannot be picked up, but it is a place to drop
+                    // onto: a row dragged there takes the last place it is allowed.
+                    ReorderableItem(reorderState, key = row.key) {
+                        QueueCurrentTrackTile(row.track, imageSource)
+                    }
+                }
             }
 
-            val queued = drawn.drop(rows.lead).take(rows.activeSize)
-            if (queued.isNotEmpty()) {
+            val below = drawn.drop(current + 1)
+            val nextUp = below.filter { it.key in rows.activeKeys }
+            val autoplay = below.filterNot { it.key in rows.activeKeys }
+            if (nextUp.isNotEmpty()) {
                 item(key = NextUpHeading) { SectionHeader("Next Up") }
-                reorderable(queued, imageSource, reorderState)
+                reorderable(nextUp, imageSource, reorderState)
             }
-
-            val autoplay = drawn.drop(rows.lead + rows.activeSize)
             if (autoplay.isNotEmpty()) {
                 item(key = AutoplayHeading) { SectionHeader("Autoplay", AppIcons.AllInclusive) }
                 reorderable(autoplay, imageSource, reorderState)
@@ -150,8 +166,17 @@ private fun LazyListScope.reorderable(
     // The key of the row and the key the list is built with have to be the same
     // one: it is how a drag finds the row it is moving.
     items(rows, key = { it.key }) { row ->
-        ReorderableItem(reorderState, key = row.key) {
-            QueueTrackTile(row.track, imageSource) { DragHandle() }
+        ReorderableItem(reorderState, key = row.key) { isDragging ->
+            QueueTrackTile(
+                track = row.track,
+                imageSource = imageSource,
+                // The row in the air is lifted onto its own colour. Without it the
+                // row is drawn over whatever it passes - the current track and the
+                // two headings are all it can pass over - and the two rows' art and
+                // text land on top of each other.
+                modifier = if (isDragging) Modifier.background(AppColors.elevated) else Modifier,
+                handle = { DragHandle() },
+            )
         }
     }
 }
@@ -211,34 +236,47 @@ internal class QueueRows {
 
     private val drawn = mutableStateListOf<QueueRow>()
 
-    /** The rows, current track first. */
+    /** The rows, in the order they are drawn. */
     val rows: List<QueueRow> get() = drawn
 
     /** How many rows at the head of the queue the user queued themselves. */
     var activeSize by mutableStateOf(0)
         private set
 
-    /** Rows the current track occupies at the head of the list: one while something is playing. */
-    val lead: Int get() = if (drawn.firstOrNull()?.current == true) 1 else 0
+    /** Where the track that is playing sits among [rows], or -1 while nothing is playing. */
+    val currentIndex: Int get() = drawn.indexOfFirst { it.current }
+
+    /**
+     * The rows the user queued themselves, by key. A row dragged past the playing
+     * track is still one of them: where it is drawn is a question for the drag, not
+     * for which half of the queue it belongs to.
+     */
+    val activeKeys: Set<String>
+        get() = drawn.asSequence().filterNot { it.current }.take(activeSize).map { it.key }.toSet()
 
     /** What each queue entry turned out to be, so it is only fetched once. */
     private val fetched = HashMap<TrackListItem, Track>()
 
     /**
      * Puts [fromKey] where [toKey] is, the same move [Player.queueMove] is asked
-     * for, and hands back the pair of queue indices to tell it about.
+     * for, and hands back the pair of queue indices to tell it about. A row may be
+     * dropped on the playing track, which draws it there and pushes the rest down;
+     * the player is told the head of the queue, the first place it can name.
      */
     fun move(fromKey: Any?, toKey: Any?): QueueMove? {
         val from = drawn.indexOfFirst { it.key == fromKey }
         val to = drawn.indexOfFirst { it.key == toKey }
         if (from < 0 || to < 0 || from == to) return null
 
+        val fromQueue = queueIndexOf(from)
         drawn.add(to, drawn.removeAt(from))
-        val fromQueue = from - lead
-        val toQueue = to - lead
+        val toQueue = queueIndexOf(to)
         activeSize = pinned(fromQueue, toQueue, activeSize)
         return QueueMove(fromQueue, toQueue)
     }
+
+    /** How many queued rows sit above [index]: the index the player knows that row by. */
+    private fun queueIndexOf(index: Int): Int = drawn.take(index).count { !it.current }
 
     /** Reads the player's queue in: the rows, their order and where the split sits. */
     suspend fun sync(queue: Queue?) {

@@ -433,8 +433,14 @@ private fun HeaderTitle(
         title,
         Modifier
             .fillMaxWidth()
-            .padding(padding)
-            .onGloballyPositioned { onTitleBottom(it.positionInRoot().y + it.size.height) },
+            // Measured with the padding still inside it, so the bottom handed back
+            // is the bottom of the whole header title *including* its padding. The
+            // bar's title only starts fading in once that has gone under the bar,
+            // and the big title clears the bar at rest, which is the point: measure
+            // the text alone and the bar's title is already a third drawn over the
+            // big one before the page is even scrolled.
+            .onGloballyPositioned { onTitleBottom(it.positionInRoot().y + it.size.height) }
+            .padding(padding),
         style = style,
         textAlign = textAlign,
     )

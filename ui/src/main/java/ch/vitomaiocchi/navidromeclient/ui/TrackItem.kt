@@ -118,6 +118,7 @@ internal fun QueueCurrentTrackTile(track: Track, imageSource: ImageSource) {
 internal fun QueueTrackTile(
     track: Track,
     imageSource: ImageSource,
+    modifier: Modifier = Modifier,
     handle: @Composable () -> Unit,
 ) {
     ListItem(
@@ -125,6 +126,7 @@ internal fun QueueTrackTile(
         subtitle = track.artist,
         imageSource = imageSource,
         cover = track.cover,
+        modifier = modifier,
         trailing = handle,
     )
 }

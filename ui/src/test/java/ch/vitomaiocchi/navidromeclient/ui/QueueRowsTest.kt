@@ -52,7 +52,8 @@ class QueueRowsTest {
         rows.sync(queued())
 
         assertEquals(listOf("t1#1", "t2#1", "t3#1", "t4#1", "t5#1"), rows.rows.map { it.key })
-        assertEquals(1, rows.lead)
+        assertEquals(0, rows.currentIndex)
+        assertEquals(setOf("t2#1", "t3#1"), rows.activeKeys)
         assertEquals(2, rows.activeSize)
         assertTrue(rows.rows.first().current)
     }
@@ -94,9 +95,36 @@ class QueueRowsTest {
         val rows = QueueRows()
         rows.sync(queue(null, queued, autoplay))
 
-        assertEquals(0, rows.lead)
+        assertEquals(-1, rows.currentIndex)
         assertTrue(rows.rows.none { it.current })
         assertEquals(QueueMove(0, 2), rows.move("t2#1", "t4#1"))
+    }
+
+    @Test
+    fun `a drop on the playing track puts the row at the head of the queue`() = runBlocking {
+        val rows = QueueRows()
+        rows.sync(queued())
+
+        // The row is drawn over the playing track, which nothing else below can be
+        // told about: the head of the queue is the first index the player has.
+        assertEquals(QueueMove(3, 0), rows.move("t5#1", "t1#1"))
+        assertEquals(listOf("t5#1", "t1#1", "t2#1", "t3#1", "t4#1"), rows.rows.map { it.key })
+        assertEquals(1, rows.currentIndex)
+        // Now one of the queued rows, so the split moved with it.
+        assertEquals(3, rows.activeSize)
+        assertEquals(setOf("t5#1", "t2#1", "t3#1"), rows.activeKeys)
+    }
+
+    @Test
+    fun `a row dragged over the playing track and back down keeps its place`() = runBlocking {
+        val rows = QueueRows()
+        rows.sync(queued())
+
+        assertEquals(QueueMove(3, 0), rows.move("t5#1", "t1#1"))
+        // Back down onto the row it started above: from the head of the queue to
+        // just past it, which is where it already is.
+        assertEquals(QueueMove(0, 1), rows.move("t5#1", "t2#1"))
+        assertEquals(listOf("t1#1", "t2#1", "t5#1", "t3#1", "t4#1"), rows.rows.map { it.key })
     }
 
     @Test
@@ -136,6 +164,6 @@ class QueueRowsTest {
 
         assertTrue(rows.rows.isEmpty())
         assertEquals(0, rows.activeSize)
-        assertEquals(0, rows.lead)
+        assertEquals(-1, rows.currentIndex)
     }
 }
