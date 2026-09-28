@@ -42,10 +42,14 @@ document is the build spec; section 11 records the review decisions.
 |---|---|
 | `QueueCore.kt` | flat `entries` + `currentIndex` + `activeSize`; never reads a row |
 | `AudioEngine.kt` | the seam: `AudioRequest`, `AudioEngineEvent`, `AudioEngine` |
-| `Media3AudioEngine.kt` | the real backend: one ExoPlayer, one item at a time |
-| `PlayerController.kt` | `interfaces.Player`: transport, queue ops, state, ticker |
+| `Media3AudioEngine.kt` | the real backend: one ExoPlayer, one item at a time, plus the `MediaSession` over it |
+| `PlayerController.kt` | `interfaces.Player` and `MediaControls`: transport, queue ops, state, ticker |
+| `MediaControls.kt` | the transport the session's buttons ask for |
+| `SessionRoutingPlayer.kt` | `ForwardingPlayer` that turns session commands into `MediaControls` |
+| `SessionRegistry.kt` | in-process hand-off of the live session to `PlayerSessionService` |
+| `PlayerSessionService.kt` | `MediaSessionService` the system binds to (declared in `:app`) |
 | `Scrobbler.kt` | reports a play at `min(50%, 1 minute)`, once per play |
-| `PlayerControllerTest.kt`, `QueueCoreTest.kt` | JVM tests against a fake engine |
+| `PlayerControllerTest.kt`, `QueueCoreTest.kt`, `MediaControlsTest.kt` | JVM tests against a fake engine |
 
 `:app`'s `AppBackend` builds `PlayerController` over whichever `MediaLibrary` it
 picked, so the real player is what the ui runs against. The dummy player, its
@@ -83,7 +87,7 @@ placeholder tone and the `DummyBackend` it lived in are gone.
 | `AudioSource` is gone; Player resolves the URL itself | Holds. `MediaLibrary.getAudioStreamUrl`. |
 | Stream URL is synchronous and already credentialed | Holds. No suspend, no URL builder. |
 | Player built on Media3/ExoPlayer; playback state is runtime data | Holds. |
-| ExoPlayer in a `MediaSessionService`; session gives lock-screen controls | ExoPlayer yes; the session and its controls are TODO (section 10). |
+| ExoPlayer in a `MediaSessionService`; session gives lock-screen controls | Holds (section 6.3): session + `PlayerSessionService`, driven by the custom queue. |
 | `SimpleCache` + `CacheDataSource` LRU for streaming | TODO (section 10). |
 | `DownloadManager` + 30 GB priority budget | TODO (section 10). |
 | Queue + position survive process death | TODO (section 10). |
@@ -204,28 +208,41 @@ duration (the audio file, per the module README), `ZERO` until known.
 
 ### 6.3 Media session and media controls
 
-- `PlayerController` builds the `ExoPlayer` **and** the `MediaSession`, and
-  installs a `MediaSession.Callback` whose `onPlay`/`onPause`/`onSeekTo`/
-  `onSeekToNext`/`onSeekToPrevious` route into this controller. That is what makes
-  the notification / lock-screen / Bluetooth buttons drive the *custom* queue
-  instead of an empty ExoPlayer playlist.
-- `PlayerSessionService : MediaSessionService` is declared in `:app`'s manifest
-  (approved) and returns that session from `onGetSession`. Because the app is
-  single-process, the service and the controller share the session through a small
-  in-process holder (`SessionRegistry`); the service clears the holder on destroy.
-  This keeps the queue in one place (the controller) and still gives the system a
-  real `MediaSession` to drive.
-- **`ImageSource` is used here and nowhere else** (decision 10): when the current
-  track changes, take `imageSource.coverArt(track, size).first Ready`, compress to
-  JPEG bytes and set them as `MediaMetadata` artwork for the notification. Size is
-  a constant (notification-resolution, e.g. 512). A missing/loading cover leaves
-  the artwork unset; it never blocks playback.
-- Manifest additions (edit to `:app`, approved): the `<service>` with the
-  `androidx.media3.session.MediaSessionService` action,
-  `foregroundServiceType="mediaPlayback"`, and `FOREGROUND_SERVICE`,
-  `FOREGROUND_SERVICE_MEDIA_PLAYBACK` (plus `POST_NOTIFICATIONS`) permissions.
-  This whole subsection is still TODO: `:app` constructs `PlayerController`
-  today, but nothing builds the session or declares the service yet.
+**Built.** The engine owns a `MediaSession` built over a `SessionRoutingPlayer`, a
+`ForwardingPlayer` that forwards everything to the ExoPlayer except the transport:
+
+- `play()` / `pause()` / `seekTo()` / `seekToNext(M)()` / `seekToPrevious(M)()`
+  call `MediaControls`, implemented by `PlayerController`, so the notification,
+  lock-screen and Bluetooth buttons move the *custom* queue instead of an empty
+  ExoPlayer playlist.
+- `getAvailableCommands()` is widened with `COMMAND_SEEK_TO_NEXT(_MEDIA_ITEM)` and
+  `COMMAND_SEEK_TO_PREVIOUS(_MEDIA_ITEM)`. The engine holds a single `MediaItem`,
+  so ExoPlayer would otherwise report there is nowhere to skip to and
+  `DefaultMediaNotificationProvider` would omit the skip buttons.
+
+Media3 1.11.1 removed `onPlay`/`onPause`/`onSeekTo`/`onSeekToNext`/
+`onSeekToPrevious` from `MediaSession.Callback`, so routing happens at the
+`Player` level (`SessionRoutingPlayer`) rather than in a session callback. The
+`MediaSession` is built next to the ExoPlayer it drives, on the same thread.
+
+`PlayerSessionService : MediaSessionService` (in `:player`, declared in `:app`)
+returns that session from `onGetSession`. The service does not own the session;
+the engine publishes it through an in-process holder (`SessionRegistry`) because
+the app is single-process, and re-publishes it on `load`/`play`, so a service
+that was destroyed and recreated finds it again. The service clears the holder on
+destroy; the engine clears it on release.
+
+Manifest additions (edit to `:app`, approved and done): the `<service>` with the
+`androidx.media3.session.MediaSessionService` action,
+`foregroundServiceType="mediaPlayback"`, and `FOREGROUND_SERVICE`,
+`FOREGROUND_SERVICE_MEDIA_PLAYBACK` (plus `POST_NOTIFICATIONS`) permissions.
+
+**Still to do: artwork.** `ImageSource` is to be used here and nowhere else
+(decision 10): when the current track changes, take
+`imageSource.coverArt(track, size).first Ready`, compress to JPEG bytes and set
+them as `MediaMetadata` artwork for the notification. Size is a constant
+(notification-resolution, e.g. 512). A missing/loading cover leaves the artwork
+unset; it never blocks playback. Until then the notification carries no cover.
 
 ## 7. Audio cache
 
@@ -252,21 +269,22 @@ per directory.
 
 ## 9. Dependencies, build, cross-module touchpoints
 
-`player/build.gradle.kts` gains (versions go in the shared
+`player/build.gradle.kts` has (versions go in the shared
 `gradle/libs.versions.toml` - approved):
 
-- `androidx.media3:media3-exoplayer`, `media3-session`, `media3-datasource`.
-- `kotlinx-coroutines-core` (and `-android`).
-- Test: `junit`, `kotlinx-coroutines-test`, `robolectric` (engine smoke test).
+- `androidx.media3:media3-exoplayer` and `media3-session` (the session/controls,
+  section 6.3); `media3-datasource` comes with the cache (section 7).
+- `kotlinx-coroutines-core`.
+- Test: `junit`, `kotlinx-coroutines-test`. The engine and `MediaSession` are not
+  unit-tested - they need Android; the session's routing is checked through the
+  `MediaControls` seam instead (`MediaControlsTest`).
 
-Cross-module edits, both approved:
+Cross-module edits, both approved and done:
 
-1. `gradle/libs.versions.toml` - Media3 version + library aliases.
-2. `:app` `AndroidManifest.xml` - the `<service>` and foreground-service
-   permissions.
-
-Not changed yet: `:app` `AndroidManifest.xml` - the MediaSession service and its
-foreground-service permissions land with section 10's media session work.
+1. `gradle/libs.versions.toml` - the Media3 version + `media3-exoplayer` /
+   `media3-session` aliases.
+2. `:app` `AndroidManifest.xml` - the `<service>` and the `FOREGROUND_SERVICE` /
+   `FOREGROUND_SERVICE_MEDIA_PLAYBACK` / `POST_NOTIFICATIONS` permissions.
 
 ### Build environment (installed in this sandbox)
 
@@ -310,13 +328,14 @@ Kept here deliberately so the deferred pieces are not forgotten.
    the strict laziness rule, so it stays out unless required.
 6. **MediaSession hardening**: if `MediaController` (out-of-process) is ever
    needed, revisit 6.3 - the in-process holder only works single-process.
-7. **`MediaSessionService` + media controls** (section 6.3): the notification,
-   lock-screen and Bluetooth controls, with artwork supplied only by
-   `ImageSource`. Needs a `notify`/`foregroundService` manifest entry in `:app`
-   (approved touchpoint) and a `MediaSession` attached to the engine.
+7. ~~**`MediaSessionService` + media controls** (section 6.3).~~ **Done.**
+   `PlayerSessionService` (in `:player`, declared in `:app`'s manifest) serves the
+   engine's `MediaSession`; a `ForwardingPlayer` routes the transport into the
+   custom queue and exposes the skip commands. The notification, lock-screen and
+   Bluetooth controls work; **artwork is the remaining piece** (section 6.3).
 8. **Streaming cache** (section 7): `SimpleCache` + `CacheDataSource` over the
-   engine's data source, ~256 MB opportunistic LRU. Deferred until the engine
-   grows a session, so it is wired once.
+   engine's data source, ~256 MB opportunistic LRU. The engine has a session now
+   (6.3), so this can be wired without a second pass.
 
 ## 11. Review decisions (answered)
 

@@ -39,17 +39,17 @@ import kotlinx.coroutines.launch
 class PlayerController internal constructor(
     private val library: MediaLibrary,
     private val scope: CoroutineScope,
-    engineFactory: () -> AudioEngine,
-) : Player {
+    engineFactory: (MediaControls) -> AudioEngine,
+) : Player, MediaControls {
 
     /** The real thing: an ExoPlayer in this context's process. */
     constructor(context: Context, library: MediaLibrary, scope: CoroutineScope) : this(
         library,
         scope,
-        { Media3AudioEngine(context.applicationContext) },
+        { controls -> Media3AudioEngine(context.applicationContext, controls) },
     )
 
-    private val engine: AudioEngine = engineFactory()
+    private val engine: AudioEngine = engineFactory(this)
     private val scrobbler = Scrobbler(library, scope)
     private val queueCore = QueueCore()
 
@@ -164,6 +164,28 @@ class PlayerController internal constructor(
         val clamped = position.coerceIn(Duration.ZERO, _duration.value)
         engine.seekTo(clamped.inWholeMilliseconds)
         _position.value = clamped
+    }
+
+    // The media controls (notification / lock screen / Bluetooth) route here, so
+    // they move the queue above rather than the engine's one-item playlist.
+    override fun onPlay() {
+        play()
+    }
+
+    override fun onPause() {
+        pause()
+    }
+
+    override fun onSeekTo(positionMs: Long) {
+        seekTo(positionMs.milliseconds)
+    }
+
+    override fun onSeekToNext() {
+        next()
+    }
+
+    override fun onSeekToPrevious() {
+        previous()
     }
 
     override fun queueAdd(track: Track) {
