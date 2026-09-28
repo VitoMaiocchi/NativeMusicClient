@@ -14,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -74,11 +75,17 @@ class DummyPlayer(
     override fun play(trackList: TrackList, index: Int) {
         listItems.clear()
         scope.launch {
-            val tracks = library.getTracks(trackList).first().mapNotNull { it.fetch().first() }
+            val items = library.getTracks(trackList).first()
+            if (items.isEmpty()) return@launch
+            // The rows before the tapped one are not part of the queue, so they
+            // are left unresolved; the row that was tapped and everything after
+            // it makes up the queue, whether or not their page is cached yet.
+            val from = index.coerceIn(0, items.lastIndex)
+            val tracks = items.drop(from).mapNotNull { it.fetch().firstOrNull { t -> t != null } }
             if (tracks.isEmpty()) return@launch
             this@DummyPlayer.trackList = trackList
             activeSize = 0
-            rows.value = tracks.drop(index.coerceIn(0, tracks.lastIndex))
+            rows.value = tracks
             _position.value = Duration.ZERO
             _state.value = PlayerState.PLAYING
             audio.play(rows.value.first())

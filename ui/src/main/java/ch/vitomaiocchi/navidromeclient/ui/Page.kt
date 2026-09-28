@@ -61,11 +61,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.TrackListItem
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 
 /** The backend sorts; the ui just has to ask for something. */
 private val LibrarySort = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING)
@@ -274,25 +270,63 @@ private fun TrackListPage(
     placeholder: Boolean = false,
 ) {
     val loaded by rememberFlow(library, trackList) { library.getTracks(trackList) }.collectAsState(initial = null)
-    val tracks = rememberTracks(loaded.orEmpty())
-    if (placeholder || loaded == null) {
+    val items = loaded
+    if (placeholder || items == null) {
         LoadingPage()
         return
     }
 
     PageTemplate(title, nav, imageSource, cover = cover) {
-        rows(tracks.size) { i ->
-            val track = tracks[i]
-            TrackTile(
-                track = track,
+        rows(items.size) { i ->
+            TrackRow(
+                item = items[i],
+                position = i,
+                trackList = trackList,
                 imageSource = imageSource,
-                onClick = {
-                    player.play(trackList, i)
-                    nav.changePlayerState(PlayerSheet.Expanded)
-                },
-                onSwipeToQueue = { player.queueAdd(track) },
+                player = player,
+                nav = nav,
             )
         }
+    }
+}
+
+/**
+ * One row of a tracklist, resolved on demand. Only the rows the grid actually
+ * composes call [TrackListItem.fetch], so a list of thousands reads its first
+ * page and nothing else until the user scrolls. The row keeps its place - and
+ * the same height - while its page is still on the way, so the list never jumps
+ * as pages land.
+ */
+@Composable
+private fun TrackRow(
+    item: TrackListItem,
+    position: Int,
+    trackList: TrackList,
+    imageSource: ImageSource,
+    player: Player,
+    nav: AppNavigationViewModel,
+) {
+    // Keyed on the place in the list, not on the item: the item is a fresh
+    // instance every time the membership table changes, and remembering on it
+    // would blank the row on every page write.
+    var track by remember(position, trackList) { mutableStateOf<Track?>(null) }
+    LaunchedEffect(item) {
+        item.fetch().collect { fetched -> if (fetched != null) track = fetched }
+    }
+
+    val resolved = track
+    if (resolved == null) {
+        ListItem(title = "", imageSource = imageSource)
+    } else {
+        TrackTile(
+            track = resolved,
+            imageSource = imageSource,
+            onClick = {
+                player.play(trackList, position)
+                nav.changePlayerState(PlayerSheet.Expanded)
+            },
+            onSwipeToQueue = { player.queueAdd(resolved) },
+        )
     }
 }
 
@@ -494,18 +528,6 @@ private fun TitleBar(
 @Composable
 private fun <T> rememberFlow(vararg keys: Any?, producer: () -> Flow<T>): Flow<T> =
     remember(*keys) { producer() }
-
-/** Resolves what each row stands for. Rows that have gone away are dropped. */
-@Composable
-private fun rememberTracks(items: List<TrackListItem>): List<Track> {
-    var tracks by remember { mutableStateOf(emptyList<Track>()) }
-    LaunchedEffect(items) {
-        tracks = coroutineScope {
-            items.map { item -> async { item.fetch().first() } }.awaitAll().filterNotNull()
-        }
-    }
-    return tracks
-}
 
 private val LazyPagingItems<*>.isFirstLoad: Boolean
     get() = itemCount == 0 && loadState.refresh is LoadState.Loading

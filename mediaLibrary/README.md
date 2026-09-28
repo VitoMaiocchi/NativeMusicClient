@@ -407,6 +407,11 @@ list's **full length**, even though almost none of the items are loaded.
   3. emit the resolved track again.
   The flow is `distinctUntilChanged()` so a cached emit followed by an identical
   network emit does not double-render.
+- Because step 1 may be `null` and the only emission until a page lands, a caller
+  that renders the track must take the **first non-null** emission
+  (`first { it != null }`) or keep collecting. Taking the plain first emission
+  resolves only the rows whose page is already cached, so a list longer than one
+  page shows just that page and the rest stays blank.
 - This is why the length is known while the items are not: the first page fetch
   returns the total, and only pages the UI displays are loaded.
 - `TrackList.Album(id)` / `TrackList.Playlist(id)` use the same machinery with

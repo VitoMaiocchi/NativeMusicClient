@@ -47,7 +47,7 @@ internal class FakeImageSource : ImageSource {
     override fun coverArt(playlist: Playlist, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
 }
 
-internal class FakeMediaLibrary(val playlists: List<Playlist> = emptyList()) : MediaLibrary {
+internal open class FakeMediaLibrary(val playlists: List<Playlist> = emptyList()) : MediaLibrary {
     override fun getTracks(trackList: TrackList): Flow<List<TrackListItem>> =
         flowOf((1..5).map { TestTrackListItem(testTrack(it)) })
 

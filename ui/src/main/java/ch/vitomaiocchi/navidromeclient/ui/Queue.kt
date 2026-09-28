@@ -45,7 +45,7 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.ReorderableLazyListState
@@ -308,7 +308,7 @@ internal class QueueRows {
     }
 
     private suspend fun known(entry: TrackListItem): Track? =
-        fetched[entry] ?: entry.fetch().first()?.also { fetched[entry] = it }
+        fetched[entry] ?: entry.fetch().firstOrNull { it != null }?.also { fetched[entry] = it }
 }
 
 /**
