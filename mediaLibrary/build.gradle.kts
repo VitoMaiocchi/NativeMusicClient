@@ -1,11 +1,12 @@
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.ksp)
-    id("org.jetbrains.kotlin.plugin.serialization") version "2.2.10"
 }
 
-// Implements MediaLibrary. Imports :interfaces and nothing else - the network
-// clients below are deliberately unreachable from :imageSource, :player and :ui.
+// The composition root of the mediaLibrary tree. This is the only project in the
+// subtree that sees network, database and library; it builds them from the
+// credentials, wires them together and hands :app a MediaLibrary. The three
+// collaborators are `implementation` dependencies and never appear in a
+// signature :app can reach.
 android {
     namespace = "ch.vitomaiocchi.navidromeclient.mediaLibrary"
     compileSdk {
@@ -49,28 +50,15 @@ android {
 dependencies {
     api(project(":interfaces"))
 
-    implementation(libs.okhttp)
-    implementation(libs.logging.interceptor)
-    implementation(libs.kotlinx.serialization.json)
-    implementation(libs.ksoup)
-    implementation(libs.androidx.paging.runtime.ktx.v336)
-    implementation(libs.kotlinx.coroutines.core)
-    implementation(libs.kotlinx.coroutines.android)
-
-    implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)
-    implementation(libs.androidx.room.paging)
-    ksp(libs.androidx.room.compiler)
+    implementation(project(":mediaLibrary:interfaces"))
+    implementation(project(":mediaLibrary:network"))
+    implementation(project(":mediaLibrary:database"))
+    implementation(project(":mediaLibrary:library"))
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
-}
-
-// The integration tests talk to a real server. Credentials are read from Gradle
-// properties so nothing secret is ever written into the repository:
-//   ./gradlew :mediaLibrary:testDebugUnitTest -Pnd.host=... -Pnd.user=... -Pnd.pass=...
-tasks.withType<Test>().configureEach {
-    listOf("nd.host", "nd.user", "nd.pass").forEach { key ->
-        (project.findProperty(key) as? String)?.let { systemProperty(key, it) }
-    }
+    testImplementation(libs.kotlinx.coroutines.test)
+    // Umbrella tests build the real in-memory cache to drive the library through
+    // the database seam; Room itself is otherwise a database-module concern.
+    testImplementation(libs.androidx.room.runtime)
 }

@@ -1,0 +1,19 @@
+package ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types
+
+/**
+ * An artist as the mediaLibrary tree knows it: display fields plus one column per
+ * [ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType].
+ */
+data class Artist(
+    val id: String,
+    val name: String,
+    val coverArt: String,
+    val userRating: Int = 0,
+    // Sort keys.
+    val playCount: Long = 0,
+    val playDate: Long? = null,
+    val createdAt: Long? = null,
+    val starredAt: Long? = null,
+    // Display.
+    val albumCount: Int = 0,
+)

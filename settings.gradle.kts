@@ -29,7 +29,17 @@ rootProject.name = "Navidrome Client"
 // makes the architecture rule a compile-time guarantee rather than a convention.
 include(":app")
 include(":interfaces")
-include(":mediaLibrary")
 include(":imageSource")
 include(":player")
 include(":ui")
+
+// :mediaLibrary is a small tree of its own, with the same rule one level down:
+// :mediaLibrary is the only project allowed to see its four subprojects. They
+// reach each other only through :mediaLibrary:interfaces, so the split between
+// network, database and the library logic is enforced by the compiler rather
+// than by convention.
+include(":mediaLibrary")
+include(":mediaLibrary:interfaces")
+include(":mediaLibrary:network")
+include(":mediaLibrary:database")
+include(":mediaLibrary:library")
