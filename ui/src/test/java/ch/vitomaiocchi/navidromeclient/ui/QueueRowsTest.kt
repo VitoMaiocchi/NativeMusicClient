@@ -28,6 +28,11 @@ class QueueRowsTest {
     /** A queue entry that counts how often it was asked for its track. */
     private class FakeEntry(val track: Track) : ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry<Track> {
         var fetches = 0
+
+        // Nothing in hand until the row is read: a peek before that is null, and
+        // after it the row is cached, so a repeat resolve never reads it again.
+        override fun peek(): Track? = if (fetches > 0) track else null
+
         override fun observe(): Flow<Track?> {
             fetches++
             return flowOf(track)

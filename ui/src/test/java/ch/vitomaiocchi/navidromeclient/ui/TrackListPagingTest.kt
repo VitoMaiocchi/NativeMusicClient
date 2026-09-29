@@ -39,9 +39,15 @@ class TrackListPagingTest {
 
     /** Resolves the way the real loader does: nothing at first, then the track. */
     private class LazyTrackEntry(private val track: Track) : Entry<Track> {
+        @Volatile
+        private var cached: Track? = null
+
+        override fun peek(): Track? = cached
+
         override fun observe(): Flow<Track?> = flow {
-            emit(null)
-            emit(track)
+            emit(cached)
+            cached = track
+            emit(cached)
         }
     }
 
@@ -49,6 +55,19 @@ class TrackListPagingTest {
     private class LazyLibrary(private val count: Int) : FakeMediaLibrary() {
         override fun getTracks(trackList: TrackList): Flow<LazyList<Track>> =
             flowOf(TestLazyList((1..count).map { LazyTrackEntry(testTrack(it)) }))
+    }
+
+    /** A row already in hand, which fails the test if the UI ever observes it. */
+    private class PeekedEntry(private val track: Track) : Entry<Track> {
+        override fun peek(): Track = track
+        override fun observe(): Flow<Track?> =
+            throw AssertionError("an entry that peeked its value was observed")
+    }
+
+    /** A library whose rows are all in hand before anything is drawn. */
+    private class PeekedLibrary(private val count: Int) : FakeMediaLibrary() {
+        override fun getTracks(trackList: TrackList): Flow<LazyList<Track>> =
+            flowOf(TestLazyList((1..count).map { PeekedEntry(testTrack(it)) }))
     }
 
     @Test
@@ -68,5 +87,21 @@ class TrackListPagingTest {
         // The last row is still there: the list is the whole tracklist, not a page of it.
         rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Track 60"))
         rule.onNodeWithText("Track 60").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a row already in hand is drawn without being observed`() {
+        val nav = AppNavigationViewModel()
+        nav.pushPage(AppPage.Tracks, newStack = true)
+        rule.setContent {
+            NavidromeClientTheme {
+                HomeScreen(nav, PeekedLibrary(count = 3), FakeImageSource(), FakePlayer())
+            }
+        }
+        rule.waitForIdle()
+
+        // Every row is in hand, so the UI peeks all of them; none may be observed.
+        rule.onNodeWithText("Track 1").assertIsDisplayed()
+        rule.onNodeWithText("Track 3").assertIsDisplayed()
     }
 }

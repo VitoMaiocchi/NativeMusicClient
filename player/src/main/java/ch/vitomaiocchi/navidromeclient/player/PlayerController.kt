@@ -226,7 +226,9 @@ class PlayerController internal constructor(
 
     private suspend fun resolve(item: Entry<Track>): Track? {
         resolved[item]?.let { return it }
-        val track = item.observe().firstOrNull { it != null } ?: return null
+        // A row something already read comes straight from peek; only a row that
+        // is still unknown is worth a flow.
+        val track = item.peek() ?: item.observe().firstOrNull { it != null } ?: return null
         resolved[item] = track
         return track
     }

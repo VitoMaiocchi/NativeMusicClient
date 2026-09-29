@@ -260,11 +260,20 @@ internal fun <T : Any, R : Any> PagedCollection<T>.asLazyList(map: (T) -> R): Fl
 private suspend fun <T : Any, R : Any> PagedCollection<T>.lazyListOf(map: (T) -> R): LazyList<R> =
     LambdaLazyList(total()) { index ->
         object : Entry<R> {
+            // The row, once its page has been read. Held here so [peek] can hand
+            // it back without another read, and so a row is mapped exactly once.
+            @Volatile
+            private var cached: R? = null
+
+            override fun peek(): R? = cached
+
             override fun observe(): Flow<R?> = flow {
-                // Nothing cached yet: show a placeholder until the page lands.
-                emit(null)
-                val fetched = runCatching { window(index, 1) }.getOrNull()
-                emit(fetched?.firstOrNull()?.let(map))
+                // Nothing read yet: emit the placeholder until the page lands.
+                emit(cached)
+                if (cached == null) {
+                    cached = runCatching { window(index, 1) }.getOrNull()?.firstOrNull()?.let(map)
+                    emit(cached)
+                }
             }.distinctUntilChanged()
         }
     }

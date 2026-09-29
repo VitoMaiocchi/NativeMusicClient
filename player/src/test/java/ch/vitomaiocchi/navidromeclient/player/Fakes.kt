@@ -101,7 +101,14 @@ internal class FakeLibrary(private val tracks: List<Track>) : MediaLibrary {
 }
 
 internal class FakeEntry(val track: Track, private val onFetch: () -> Unit) : Entry<Track> {
+    private var fetched = false
+
+    // A row counts as read only once it has been observed; before that there is
+    // nothing to peek, which is what keeps the fetch count honest.
+    override fun peek(): Track? = if (fetched) track else null
+
     override fun observe(): Flow<Track?> {
+        fetched = true
         onFetch()
         return flowOf(track)
     }

@@ -281,6 +281,7 @@ private class RunSegment(
 
 private class ResolvedSegment(override val origin: Long, val track: Track) : QueueSegment {
     private val resolvedEntry: Entry<Track> = object : Entry<Track> {
+        override fun peek(): Track = track
         override fun observe(): Flow<Track?> = flowOf(track)
     }
 

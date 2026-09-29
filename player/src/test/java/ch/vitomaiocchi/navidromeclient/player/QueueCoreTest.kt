@@ -18,6 +18,7 @@ import org.junit.Test
 class QueueCoreTest {
 
     private fun entry(index: Int): Entry<Track> = object : Entry<Track> {
+        override fun peek(): Track = testTrack(index)
         override fun observe(): Flow<Track?> = flowOf(testTrack(index))
     }
 

@@ -38,6 +38,7 @@ internal fun testTrack(i: Int) = Track(
 
 /** A row that is already in hand, so its entry resolves on the first read. */
 internal class TestTrackEntry(private val track: Track) : Entry<Track> {
+    override fun peek(): Track = track
     override fun observe(): Flow<Track?> = flowOf(track)
 }
 
@@ -55,6 +56,7 @@ internal class TestLazyList<T>(private val entries: List<Entry<T>>) : LazyList<T
 internal fun <T> testLazyList(values: List<T>): LazyList<T> =
     TestLazyList(values.map { value ->
         object : Entry<T> {
+            override fun peek(): T = value
             override fun observe(): Flow<T?> = flowOf(value)
         }
     })
@@ -152,6 +154,7 @@ internal class FakePlayer : Player {
 internal class FakeOrderingPlayer(private val tracks: List<Track>, active: Int) : Player {
 
     private class Entry(val track: Track) : ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry<Track> {
+        override fun peek(): Track = track
         override fun observe(): Flow<Track?> = flowOf(track)
     }
 

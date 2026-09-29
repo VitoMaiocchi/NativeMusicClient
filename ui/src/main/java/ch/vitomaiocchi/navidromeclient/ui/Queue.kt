@@ -201,8 +201,10 @@ private fun QueueRowTile(
     }
 
     val entry = row.entry ?: return
-    var track by remember(entry) { mutableStateOf(rows.cached(entry)) }
-    LaunchedEffect(entry) { track = rows.resolve(entry) }
+    // Peek first: a row that is already in hand is drawn now, and only a row that
+    // is still unknown is read.
+    var track by remember(entry) { mutableStateOf(entry.peek()) }
+    LaunchedEffect(entry) { if (track == null) track = rows.resolve(entry) }
 
     val resolved = track
     if (resolved == null) {
@@ -299,9 +301,6 @@ internal class QueueRows {
      */
     private val keys = IdentityHashMap<Entry<Track>, String>()
     private var nextKey = 0
-
-    /** What each queue entry turned out to be, so it is only fetched once. */
-    private val fetched = IdentityHashMap<Entry<Track>, Track>()
 
     /** The row the finger is carrying, or null when no drag is in the air. */
     private var dragged: Entry<Track>? by mutableStateOf(null)
@@ -426,12 +425,13 @@ internal class QueueRows {
         return if (fromQueue == toQueue) null else QueueMove(fromQueue, toQueue)
     }
 
-    /** The track a row draws, if its entry has been read already. */
-    fun cached(entry: Entry<Track>): Track? = fetched[entry]
-
-    /** Reads [entry], once ever: every later caller gets the same track. */
+    /**
+     * The track a row draws. An entry that already has it in hand is taken from
+     * [Entry.peek] as it is; only a row that is still unknown is observed, and it
+     * is read at most once because the entry keeps what it yielded.
+     */
     suspend fun resolve(entry: Entry<Track>): Track? =
-        cached(entry) ?: entry.observe().firstOrNull { it != null }?.also { fetched[entry] = it }
+        entry.peek() ?: entry.observe().firstOrNull { it != null }
 
     /**
      * The rows on one side of the boundary, in order. The boundary is counted row

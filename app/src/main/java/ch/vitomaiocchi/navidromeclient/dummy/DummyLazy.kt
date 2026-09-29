@@ -31,5 +31,7 @@ internal class DummyLazyList<T>(private val items: List<T>) : LazyList<T> {
 internal fun <T> dummyLazyList(items: List<T>): LazyList<T> = DummyLazyList(items)
 
 internal fun <T> valueOf(value: T): Entry<T> = object : Entry<T> {
+    // Dummy data is all in memory, so the row is always already known.
+    override fun peek(): T = value
     override fun observe(): Flow<T?> = flowOf(value)
 }

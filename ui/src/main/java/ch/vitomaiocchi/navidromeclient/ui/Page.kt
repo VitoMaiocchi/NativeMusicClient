@@ -333,11 +333,15 @@ private fun TrackRow(
  * Resolves one lazy row, or null while its page is still on the way. Keyed on
  * the entry, so a row that keeps its identity across membership writes does not
  * blank out and re-read on every write.
+ *
+ * The row is peeked first: a value that is already in hand is used as it is, and
+ * only a row that is still unknown is observed.
  */
 @Composable
 private fun <T> rememberEntryValue(entry: Entry<T>): T? {
-    var value by remember(entry) { mutableStateOf<T?>(null) }
+    var value by remember(entry) { mutableStateOf(entry.peek()) }
     LaunchedEffect(entry) {
+        if (entry.peek() != null) return@LaunchedEffect
         entry.observe().collect { fetched -> if (fetched != null) value = fetched }
     }
     return value

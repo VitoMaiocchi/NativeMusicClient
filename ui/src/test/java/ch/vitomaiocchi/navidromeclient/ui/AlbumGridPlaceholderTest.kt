@@ -51,6 +51,7 @@ class AlbumGridPlaceholderTest {
 
     /** An entry that never resolves, the way one whose page is still on the way looks. */
     private class PendingAlbumEntry : Entry<Album> {
+        override fun peek(): Album? = null
         override fun observe(): Flow<Album?> = flow { emit(null) }
     }
 

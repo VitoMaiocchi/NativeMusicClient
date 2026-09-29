@@ -24,13 +24,23 @@ internal class TrackEntryImpl(
     private val db: MusicDatabase,
 ) : Entry<Track> {
 
+    // Once a row has been read it is known, so a later caller can be handed it
+    // without another read: that is what [peek] promises.
+    @Volatile
+    private var cached: Track? = null
+
+    override fun peek(): Track? = cached
+
     override fun observe(): Flow<Track?> = flow {
-        emit(read())
-        if (cachedTrackId == null) {
+        emit(load())
+        if (cachedTrackId == null && cached == null) {
             loader.ensurePage(source, position / PAGE_SIZE)
-            emit(read())
+            emit(load())
         }
     }.distinctUntilChanged()
+
+    /** The row, read at most once; never fetches the page it lives on. */
+    private suspend fun load(): Track? = cached ?: read().also { cached = it }
 
     private suspend fun read(): Track? {
         val id = cachedTrackId

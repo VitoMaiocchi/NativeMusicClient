@@ -19,6 +19,8 @@ internal class EagerLazyList<T>(private val items: List<T>) : LazyList<T> {
         entries[index]?.let { return it }
         val value = items[index]
         return object : Entry<T> {
+            // The whole list is in memory, so the row is always already known.
+            override fun peek(): T = value
             override fun observe(): Flow<T?> = flowOf(value)
         }.also { entries[index] = it }
     }
