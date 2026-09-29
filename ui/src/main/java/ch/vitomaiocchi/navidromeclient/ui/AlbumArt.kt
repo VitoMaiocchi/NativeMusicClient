@@ -117,7 +117,7 @@ internal fun AlbumArt(
     BoxWithConstraints(modifier.clip(RoundedCornerShape(corner))) {
         val side = minOf(maxWidth, maxHeight)
         if (side <= 0.dp || side == Dp.Infinity) {
-            CoverFallback(AppColors.surface)
+            PlaceholderArt(Modifier.fillMaxSize())
         } else {
             SizedArt(model, imageSource, side, contentDescription)
         }
@@ -131,7 +131,7 @@ private fun SizedArt(model: CoverModel, imageSource: ImageSource, side: Dp, cont
         return
     }
     if (model.id.isBlank()) {
-        CoverFallback(AppColors.surface)
+        PlaceholderArt(Modifier.fillMaxSize())
         return
     }
 
@@ -144,7 +144,11 @@ private fun SizedArt(model: CoverModel, imageSource: ImageSource, side: Dp, cont
     val lowBitmap = (low as? CoverArt.Ready)?.bitmap
     val highBitmap = (high as? CoverArt.Ready)?.bitmap
 
-    Box(Modifier.fillMaxSize().background(AppColors.surface)) {
+    Box(Modifier.fillMaxSize()) {
+        // The gray placeholder sits under everything the cover will draw over it,
+        // so a slot is never a hole: it shows while the art loads and stays if the
+        // image never arrives.
+        PlaceholderArt(Modifier.fillMaxSize())
         if (small) {
             CoverImage(lowBitmap, contentDescription, blurred = false)
         } else {
@@ -171,9 +175,15 @@ private fun CoverImage(bitmap: android.graphics.Bitmap?, contentDescription: Str
     )
 }
 
+/**
+ * The gray square that stands in for cover art that is not there yet: while the
+ * image loads, while the album it belongs to is still being fetched, or when
+ * there is no art at all. It keeps the slot's shape so lists and grids never
+ * reflow around it.
+ */
 @Composable
-private fun CoverFallback(color: Color) {
-    Box(Modifier.fillMaxSize().background(color))
+internal fun PlaceholderArt(modifier: Modifier = Modifier, corner: Dp = 0.dp) {
+    Box(modifier.clip(RoundedCornerShape(corner)).background(AppColors.surface))
 }
 
 /**

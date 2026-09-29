@@ -195,9 +195,13 @@ private fun AlbumsPage(nav: AppNavigationViewModel, library: MediaLibrary, image
         items(albums.size) { i ->
             val album = rememberEntryValue(albums[i])
             if (album == null) {
-                // A slot whose page is still on the way. It keeps its place and
-                // its size, so the grid never reflows as pages land.
-                Box(Modifier.aspectRatio(1f).padding(4.dp))
+                // A slot whose album is still on the way. It keeps its place and
+                // its size, and shows the same gray placeholder the cover art
+                // would, so the grid never reflows and never opens a hole.
+                PlaceholderArt(
+                    Modifier.aspectRatio(1f).padding(4.dp),
+                    corner = AppSizes.albumArtCorner,
+                )
             } else {
                 AlbumArt(
                     album.cover,

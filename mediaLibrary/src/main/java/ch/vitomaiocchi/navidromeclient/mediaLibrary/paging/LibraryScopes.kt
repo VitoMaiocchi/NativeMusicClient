@@ -18,10 +18,11 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.MusicDatabase
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.toEntity
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -42,8 +43,8 @@ internal const val PAGE_SIZE = 50
 internal interface PagedCollection<T : Any> {
     val key: String
 
-    /** Emits after [refresh] rewrote the cached order, so a live source re-reads. */
-    val changes: SharedFlow<Unit>
+    /** Advances after [refresh] rewrote the cached order, so a live source re-reads. */
+    val version: StateFlow<Long>
 
     /** Server-side length of the scope, or 0 while it has never been seen. */
     suspend fun total(): Int
@@ -63,17 +64,22 @@ internal interface PagedCollection<T : Any> {
  * of the same scope.
  */
 internal object ScopeSignals {
-    private val changed = ConcurrentHashMap<String, MutableSharedFlow<Unit>>()
+    private val versions = ConcurrentHashMap<String, MutableStateFlow<Long>>()
     private val locks = ConcurrentHashMap<String, Mutex>()
 
-    fun changes(key: String): SharedFlow<Unit> = mutable(key)
+    /**
+     * The scope's current version, starting at 0. A refresh advances it, and
+     * because it is a state rather than an event, a collector that subscribes
+     * after the refresh still sees the advance instead of missing it.
+     */
+    fun version(key: String): StateFlow<Long> = mutableVersion(key)
 
     fun bump(key: String) {
-        mutable(key).tryEmit(Unit)
+        mutableVersion(key).update { it + 1 }
     }
 
-    private fun mutable(key: String): MutableSharedFlow<Unit> =
-        changed.getOrPut(key) { MutableSharedFlow(extraBufferCapacity = 1) }
+    private fun mutableVersion(key: String): MutableStateFlow<Long> =
+        versions.getOrPut(key) { MutableStateFlow(0L) }
 
     fun lock(key: String): Mutex = locks.getOrPut(key) { Mutex() }
 }
@@ -101,7 +107,7 @@ internal class ScopedCollection<T : Any>(
     private val store: PageStore<T>,
 ) : PagedCollection<T> {
 
-    override val changes: SharedFlow<Unit> = ScopeSignals.changes(key)
+    override val version: StateFlow<Long> = ScopeSignals.version(key)
     private val mutex = ScopeSignals.lock(key)
 
     override suspend fun total(): Int = store.total(key) ?: 0
@@ -242,8 +248,13 @@ private class ArtistPageStore(private val db: MusicDatabase) : PageStore<ArtistE
  * cached order and the flow re-emits, so the length and the rows follow it.
  */
 internal fun <T : Any, R : Any> PagedCollection<T>.asLazyList(map: (T) -> R): Flow<LazyList<R>> = flow {
+    // Read the version before the list, so a refresh that lands while the first
+    // list is being built is seen here rather than lost between the two.
+    val seen = version.value
     emit(lazyListOf(map))
-    changes.collect { emit(lazyListOf(map)) }
+    version.collect { current ->
+        if (current != seen) emit(lazyListOf(map))
+    }
 }
 
 private suspend fun <T : Any, R : Any> PagedCollection<T>.lazyListOf(map: (T) -> R): LazyList<R> =
