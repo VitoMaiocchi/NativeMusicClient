@@ -1,6 +1,5 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.paging
 
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.CollectionStore
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Page
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
@@ -17,24 +16,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The read path has to be cache-first per page: a page already in Room is served
- * without a request, and a page the server cannot answer falls back to whatever
- * is cached instead of failing the whole read.
+ * The read path has to be cache-first per page: a page already in the cache is
+ * served without a request, and a page the server cannot answer falls back to
+ * whatever is cached instead of failing the whole read.
  */
 class ScopedCollectionTest {
 
     @Test
     fun `a window fetches only the pages it does not already hold`() = runBlocking {
         val fetches = mutableListOf<Int>()
-        val store = FakeStore<Int>()
-        val collection = ScopedCollection(
-            key = "test",
-            fetchPage = { offset, size ->
-                fetches += offset
-                Page((offset until offset + size).toList(), TOTAL)
-            },
-            store = store,
-        )
+        val cache = FakeCache<Int>()
+        val collection = collection("window", cache, fetches)
 
         assertEquals((0 until 20).toList(), collection.window(0, 20))
         // The rest of page 0 came with the first fetch, so this is cache-only.
@@ -48,55 +40,51 @@ class ScopedCollectionTest {
     }
 
     @Test
-    fun `a refresh rewrites the head and remembers the server total`() = runBlocking {
-        val store = FakeStore<Int>()
-        store.write("test", 0, (0 until PAGE_SIZE).toList())
-        store.write("test", PAGE_SIZE, (PAGE_SIZE until 2 * PAGE_SIZE).toList())
-        val collection = ScopedCollection(
-            key = "test",
-            fetchPage = { offset, size -> Page((10_000 + offset until 10_000 + offset + size).toList(), TOTAL) },
-            store = store,
-        )
+    fun `a refresh re-reads offset 0 and remembers the server total`() = runBlocking {
+        val fetches = mutableListOf<Int>()
+        val collection = collection("refresh", FakeCache(), fetches)
+
+        // A read before the refresh loads page 0 and learns the total.
+        assertEquals((0 until PAGE_SIZE).toList(), collection.window(0, PAGE_SIZE))
+        assertEquals(listOf(0), fetches)
 
         collection.refresh()
 
+        assertEquals(listOf(0, 0), fetches)
         assertEquals(TOTAL, collection.total())
-        assertEquals((10_000 until 10_000 + PAGE_SIZE).toList(), collection.window(0, PAGE_SIZE))
-        // The tail beyond the fresh head was dropped; reading it fetches again.
-        assertEquals(
-            (10_000 + PAGE_SIZE until 10_000 + 2 * PAGE_SIZE).toList(),
-            collection.window(PAGE_SIZE, PAGE_SIZE),
-        )
+        // The head was rewritten, so it is served without another request.
+        assertEquals((0 until PAGE_SIZE).toList(), collection.window(0, PAGE_SIZE))
+        // The page behind it was dropped by the refresh, so reading it fetches again.
+        assertEquals((PAGE_SIZE until 2 * PAGE_SIZE).toList(), collection.window(PAGE_SIZE, PAGE_SIZE))
+        assertEquals(listOf(0, 0, PAGE_SIZE), fetches)
     }
 
     @Test
     fun `an unreachable server fails only when there is nothing cached`() = runBlocking {
-        val store = FakeStore<Int>()
+        val cache = FakeCache<Int>()
         val collection = ScopedCollection(
-            key = "test",
+            key = "offline",
             fetchPage = { _, _ -> throw IOException("offline") },
-            store = store,
+            storePage = { cache.write(it.items) },
+            read = { cache.read() },
         )
 
         assertThrows(IOException::class.java) { runBlocking { collection.window(0, PAGE_SIZE) } }
 
-        store.write("test", 0, (0 until 10).toList())
+        cache.write((0 until 10).toList())
         assertEquals((0 until 10).toList(), collection.window(0, PAGE_SIZE))
     }
 
     @Test
     fun `a window past the known total is empty instead of a request`() = runBlocking {
-        val store = FakeStore<Int>()
-        store.setTotal("test", TOTAL)
         val fetches = mutableListOf<Int>()
-        val collection = ScopedCollection(
-            key = "test",
-            fetchPage = { offset, size -> fetches += offset; Page(emptyList(), TOTAL) },
-            store = store,
-        )
+        val collection = collection("past-total", FakeCache(), fetches)
+
+        collection.refresh()
+        val after = fetches.size
 
         assertEquals(emptyList<Int>(), collection.window(TOTAL, PAGE_SIZE))
-        assertEquals(emptyList<Int>(), fetches)
+        assertEquals(after, fetches.size)
     }
 
     /**
@@ -151,33 +139,32 @@ class ScopedCollectionTest {
         override suspend fun refresh() = Unit
     }
 
-    private companion object {
-        const val TOTAL = 120
+    /** Rows, ordered the way the cache would order them: by their own key. */
+    private class FakeCache<T : Comparable<T>> {
+        private val rows = sortedSetOf<T>()
+
+        fun write(items: List<T>) {
+            rows += items
+        }
+
+        fun read(): List<T> = rows.toList()
     }
 
-    private class FakeStore<T : Any> : CollectionStore<T> {
-        private val entries = sortedMapOf<Int, T>()
-        private var serverTotal: Int? = null
+    private fun collection(
+        key: String,
+        cache: FakeCache<Int>,
+        fetches: MutableList<Int>,
+    ) = ScopedCollection(
+        key = key,
+        fetchPage = { offset, size ->
+            fetches += offset
+            Page((offset until minOf(offset + size, TOTAL)).toList(), TOTAL)
+        },
+        storePage = { cache.write(it.items) },
+        read = { cache.read() },
+    )
 
-        override suspend fun slice(scopeKey: String, offset: Int, size: Int): List<T> =
-            (offset until offset + size).mapNotNull { entries[it] }
-
-        override suspend fun cachedCount(scopeKey: String, from: Int, to: Int): Int =
-            (from until to).count { entries.containsKey(it) }
-
-        override suspend fun total(scopeKey: String): Int? = serverTotal
-
-        override suspend fun setTotal(scopeKey: String, total: Int) {
-            serverTotal = total
-        }
-
-        override suspend fun write(scopeKey: String, offset: Int, items: List<T>) {
-            items.forEachIndexed { i, item -> entries[offset + i] = item }
-        }
-
-        override suspend fun replace(scopeKey: String, items: List<T>) {
-            entries.keys.filter { it >= items.size }.forEach { entries.remove(it) }
-            items.forEachIndexed { i, item -> entries[i] = item }
-        }
+    private companion object {
+        const val TOTAL = 120
     }
 }

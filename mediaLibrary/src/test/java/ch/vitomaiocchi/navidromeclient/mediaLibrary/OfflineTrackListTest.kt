@@ -1,24 +1,23 @@
-package ch.vitomaiocchi.navidromeclient.mediaLibrary.tracklist
+package ch.vitomaiocchi.navidromeclient.mediaLibrary
 
-import androidx.room.Room
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.database.MusicDatabase
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.database.RoomLocalLibrary
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.AlbumDetail
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.ArtistDetail
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.LocalLibrary
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Page
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.PlaylistDetail
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.database.MusicCache
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.database.SqliteLocalLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.SearchPage
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibAlbum
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibArtist
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPlaylist
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.tracklist.TrackListLoader
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.AlbumDetail
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.ArtistDetail
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Page
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.PlaylistDetail
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.SearchPage
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.MediaRepositoryImpl
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.last
@@ -39,8 +38,8 @@ import org.robolectric.annotation.Config
  * row's `observe()` is collected from a composable, so an `IOException` there takes
  * the whole screen down.
  *
- * This drives the real library logic through the real Room cache; only the wire
- * seam is faked, which is exactly the seam a disconnected device removes.
+ * This drives the real library through the real cache; only the wire seam is
+ * faked, which is exactly the seam a disconnected device removes.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -48,24 +47,20 @@ class OfflineTrackListTest {
 
     private val list = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING)
 
-    private fun loader(remote: FakeRemote): TrackListLoader {
-        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), MusicDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        val local: LocalLibrary = RoomLocalLibrary(db)
-        return TrackListLoader(remote, local)
-    }
+    private fun repository(remote: FakeRemote): MediaRepositoryImpl =
+        MediaRepositoryImpl(
+            remote,
+            SqliteLocalLibrary(MusicCache.inMemory(RuntimeEnvironment.getApplication())),
+        )
 
     @Test
     fun `scrolling past the cached page stays blank instead of throwing when the server is gone`() = runBlocking {
         val remote = FakeRemote()
-        val loader = loader(remote)
-        val source = loader.source(list)!!
-
-        loader.refresh(source) // online: page 0 and the total land in the cache
+        val repository = repository(remote)
+        repository.refresh(list) // online: page 0 and the total land in the cache
         remote.online = false
 
-        val rows = withTimeout(10_000) { loader.observe(loader.source(list)!!).first() }
+        val rows = withTimeout(10_000) { repository.getTracks(list).first() }
         assertEquals(TOTAL, rows.size)
 
         // Row 0 is cached; a row in a page that was never fetched must resolve to
@@ -77,37 +72,43 @@ class OfflineTrackListTest {
     @Test
     fun `a page the server could not answer is not re-requested while it stays offline`() = runBlocking {
         val remote = FakeRemote()
-        val loader = loader(remote)
-        loader.refresh(loader.source(list)!!)
-        val callsAfterRefresh = remote.calls
+        val repository = repository(remote)
+        repository.refresh(list)
         remote.online = false
 
-        val rows = withTimeout(10_000) { loader.observe(loader.source(list)!!).first() }
+        val rows = withTimeout(10_000) { repository.getTracks(list).first() }
 
         assertNull(withTimeout(10_000) { rows[60].observe().last() })
-        assertNull(withTimeout(10_000) { rows[61].observe().last() }) // same page, known unreachable
-        assertEquals(callsAfterRefresh + 1, remote.calls)
+        assertEquals(1, remote.attempts(offset = 50))
+        // Same page: it is already known unreachable, so it is not asked again.
+        assertNull(withTimeout(10_000) { rows[61].observe().last() })
+        assertEquals(1, remote.attempts(offset = 50))
     }
 
     @Test
     fun `a page that failed is fetched again once the server answers`() = runBlocking {
         val remote = FakeRemote()
-        val loader = loader(remote)
-        loader.refresh(loader.source(list)!!)
+        val repository = repository(remote)
+        repository.refresh(list)
 
         remote.online = false
-        val rows = withTimeout(10_000) { loader.observe(loader.source(list)!!).first() }
+        val rows = withTimeout(10_000) { repository.getTracks(list).first() }
         assertNull(withTimeout(10_000) { rows[60].observe().last() })
+        assertEquals(1, remote.attempts(offset = 50))
 
         remote.online = true
-        loader.refresh(loader.source(list)!!) // a successful refresh means connectivity is back
+        repository.refresh(list) // a successful refresh means connectivity is back
 
         assertEquals("track-60", withTimeout(10_000) { rows[60].observe().last() }?.id)
+        assertEquals(2, remote.attempts(offset = 50))
     }
 
     private class FakeRemote(var online: Boolean = true) : RemoteLibrary {
 
-        var calls = 0
+        private val offsets = CopyOnWriteArrayList<Int>()
+
+        /** How many times this offset was asked for. */
+        fun attempts(offset: Int): Int = offsets.count { it == offset }
 
         override suspend fun tracksPage(
             sortType: SortType,
@@ -115,9 +116,9 @@ class OfflineTrackListTest {
             offset: Int,
             size: Int,
         ): Page<LibTrack> {
-            calls++
+            offsets += offset
             if (!online) throw IOException("offline")
-            val items = (offset until minOf(offset + size, TOTAL)).map { track(it) }
+            val items = (offset until minOf(offset + size, TOTAL)).map(::track)
             return Page(items, TOTAL)
         }
 
@@ -153,6 +154,8 @@ class OfflineTrackListTest {
     private companion object {
         const val TOTAL = 120
 
+        // Play count descends with position, so the server order *is* the position
+        // order and a row's index is the track's number.
         fun track(position: Int) = LibTrack(
             id = "track-$position",
             title = "Track $position",
@@ -162,6 +165,7 @@ class OfflineTrackListTest {
             coverArt = "art-$position",
             userRating = 0,
             duration = 180.seconds,
+            playCount = (TOTAL - position).toLong(),
         )
     }
 }

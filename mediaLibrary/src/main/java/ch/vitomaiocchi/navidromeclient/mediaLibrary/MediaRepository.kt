@@ -2,7 +2,7 @@ package ch.vitomaiocchi.navidromeclient.mediaLibrary
 
 import android.content.Context
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.database.RoomLocalLibrary
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.database.SqliteLocalLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.MediaRepositoryImpl
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.RemoteMediaLibrary
 
@@ -27,6 +27,6 @@ private fun build(context: Context, credentials: BackendCredentials): MediaLibra
         password = credentials.password,
         salt = SaltStore(context).get(),
     )
-    val local = RoomLocalLibrary.create(context)
+    val local = SqliteLocalLibrary.create(context)
     return MediaRepositoryImpl(remote, local)
 }

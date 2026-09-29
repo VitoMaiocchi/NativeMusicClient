@@ -1,16 +1,14 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.database
 
-import androidx.room.Room
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibAlbum
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibArtist
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPlaylist
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.LibSearchResult
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -21,103 +19,119 @@ import org.robolectric.annotation.Config
 
 /**
  * The cache has to be orderable by every [SortType] on its own: sorting is what
- * lets a list survive the server being away, and the entities carry one column
- * per sort key for exactly that. This pins each column to its [SortType].
+ * lets a list survive the server being away, and the rows carry one column per
+ * sort key for exactly that. This pins each column to its [SortType], and pins
+ * the list shapes the library reads a tracklist through.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class LocalSortTest {
 
-    private val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), MusicDatabase::class.java)
-        .allowMainThreadQueries()
-        .build()
-
-    private val library = RoomLocalLibrary(db)
-
-    @After
-    fun tearDown() {
-        db.close()
-    }
+    private val library = SqliteLocalLibrary(MusicCache.inMemory(RuntimeEnvironment.getApplication()))
 
     @Test
-    fun `tracks sort by every sort type and order`() = runBlocking {
-        library.putTracks(IDS.map(::track))
+    fun `tracks sort by every sort type and order`() {
+        library.updateTracks(IDS.map(::track))
+
         for (sort in SortType.entries) {
             for (order in SortOrder.entries) {
-                val ids = library.sortedTracks(sort, order, 0, 10).map { it.id }
+                val ids = library.getTracks(TrackList.Library(sort, order)).map { it.id }
                 assertEquals("$sort/$order", expected(sort, order), ids)
             }
         }
     }
 
     @Test
-    fun `albums sort by every sort type and order`() = runBlocking {
-        library.putAlbums(IDS.map(::album))
+    fun `albums sort by every sort type and order`() {
+        library.updateAlbums(IDS.map(::album))
+
         for (sort in SortType.entries) {
             for (order in SortOrder.entries) {
-                val ids = library.sortedAlbums(sort, order, 0, 10).map { it.id }
+                val ids = library.getAlbums(sort, order).map { it.id }
                 assertEquals("$sort/$order", expected(sort, order), ids)
             }
         }
     }
 
     @Test
-    fun `artists sort by every sort type and order`() = runBlocking {
-        library.putArtists(IDS.map(::artist))
+    fun `artists sort by every sort type and order`() {
+        library.updateArtists(IDS.map(::artist))
+
         for (sort in SortType.entries) {
             for (order in SortOrder.entries) {
-                val ids = library.sortedArtists(sort, order, 0, 10).map { it.id }
+                val ids = library.getArtists(sort, order).map { it.id }
                 assertEquals("$sort/$order", expected(sort, order), ids)
             }
         }
     }
 
     @Test
-    fun `sorting pages by offset and limit`() = runBlocking {
-        library.putTracks(IDS.map(::track))
-        // DESC by play count is b, c, a.
+    fun `a playlist reads back its own order and an album filters by albumId`() {
+        val tracks = IDS.map(::track)
+        library.updateTracks(tracks)
+        library.updatePlaylistContent(playlist("p1"), listOf(tracks[2], tracks[0], tracks[1]))
+
+        assertEquals(listOf("c", "a", "b"), library.getTracks(TrackList.Playlist("p1")).map { it.id })
+        // The album list is a filter, not the whole cache.
+        assertEquals(IDS, library.getTracks(TrackList.Album("album")).map { it.id })
+        assertEquals(emptyList<String>(), library.getTracks(TrackList.Album("nope")).map { it.id })
+    }
+
+    @Test
+    fun `an updated row replaces the one with the same id`() {
+        library.updateTracks(listOf(track("a")))
+        library.updateTracks(listOf(track("a").copy(title = "renamed")))
+
+        val tracks = library.getTracks(TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.ASCENDING))
+        assertEquals(1, tracks.size)
+        assertEquals("renamed", tracks.single().title)
+    }
+
+    @Test
+    fun `search reads the cached rows by name`() {
+        library.updateTracks(listOf(track("a").copy(title = "Hello"), track("b").copy(title = "World")))
+        library.updateAlbums(listOf(album("a").copy(name = "Hello Album")))
+        library.updateArtists(listOf(artist("c").copy(name = "Hello Artist")))
+        library.updatePlaylists(listOf(playlist("p1").copy(name = "Hello Mix")))
+
+        val results = library.search("Hello")
+
+        assertEquals(listOf("a"), results.filterIsInstance<LibSearchResult.TrackResult>().map { it.track.id })
+        assertEquals(listOf("a"), results.filterIsInstance<LibSearchResult.AlbumResult>().map { it.album.id })
+        assertEquals(listOf("c"), results.filterIsInstance<LibSearchResult.ArtistResult>().map { it.artist.id })
         assertEquals(
-            listOf("b"),
-            library.sortedTracks(SortType.MOST_PLAYED, SortOrder.DESCENDING, 0, 1).map { it.id },
-        )
-        assertEquals(
-            listOf("c"),
-            library.sortedTracks(SortType.MOST_PLAYED, SortOrder.DESCENDING, 1, 1).map { it.id },
+            listOf("p1"),
+            results.filterIsInstance<LibSearchResult.PlaylistResult>().map { it.playlist.id },
         )
     }
 
     @Test
-    fun `a tracklist page is stored with its order, tail and total`() = runBlocking {
-        library.saveTrackListPage("lib", 0, listOf(track("a"), track("b")), serverTotal = 5, replace = true)
-        assertEquals(5, library.observeTrackListMeta("lib").first())
-        assertEquals(
-            listOf(0 to "a", 1 to "b"),
-            library.observeTrackListEntries("lib").first().map { it.position to it.trackId },
+    fun `artistAlbums returns one artist's albums`() {
+        library.updateAlbums(
+            listOf(
+                album("a").copy(artistId = "artist-x"),
+                album("b").copy(artistId = "artist-y"),
+                album("c").copy(artistId = "artist-x"),
+            ),
         )
-        assertEquals("a", library.trackIdAt("lib", 0))
 
-        // Appending a later page keeps the existing head and the server total.
-        library.saveTrackListPage("lib", 2, listOf(track("c")), serverTotal = null, replace = false)
-        assertEquals(5, library.observeTrackListMeta("lib").first())
-        assertEquals("c", library.trackIdAt("lib", 2))
-
-        // A refresh rewrites the head and drops everything after it.
-        library.saveTrackListPage("lib", 0, listOf(track("c")), serverTotal = 1, replace = true)
-        assertEquals(1, library.observeTrackListMeta("lib").first())
-        assertNull(library.trackIdAt("lib", 2))
+        assertEquals(listOf("a", "c"), library.artistAlbums("artist-x").map { it.id }.sorted())
+        assertEquals(emptyList<String>(), library.artistAlbums("nope").map { it.id })
     }
 
     @Test
-    fun `replacing playlists drops the ones the server no longer has`() = runBlocking {
-        library.replacePlaylists(listOf(playlist("p1"), playlist("p2")))
-        assertEquals(listOf("p1", "p2"), library.observePlaylists().first().map { it.id }.sorted())
+    fun `playlists read back by name`() {
+        library.updatePlaylists(listOf(playlist("p2").copy(name = "Bravo"), playlist("p1").copy(name = "alpha")))
 
-        library.replacePlaylists(listOf(playlist("p2")))
-        assertEquals(listOf("p2"), library.observePlaylists().first().map { it.id })
+        assertEquals(listOf("p1", "p2"), library.getPlaylists().map { it.id })
+    }
 
-        // An empty response must not wipe the cache.
-        library.replacePlaylists(emptyList())
-        assertEquals(listOf("p2"), library.observePlaylists().first().map { it.id })
+    @Test
+    fun `a missing row reads as null`() {
+        assertNull(library.track("nope"))
+        assertNull(library.album("nope"))
+        assertNull(library.artist("nope"))
+        assertNull(library.playlist("nope"))
     }
 
     // --- Fixture ---

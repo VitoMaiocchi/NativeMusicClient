@@ -1,89 +1,76 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.tracklist
 
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.LocalLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPlaylist
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.lazy.LambdaLazyList
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.paging.PAGE_SIZE
-import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Page
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.onCache
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.paging.PagedCollection
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.paging.ScopedCollection
 
 /**
- * Owns the tracklist read model: a `scope -> ordered membership` map in the
- * cache, plus lazy page loading for the library list.
+ * Resolves a [TrackList] into the [PagedCollection] the library reads it through.
  *
- * The lazy page load is part of a read: a row calls [ensurePage] from the
- * collector it is rendered in, so a failure there (an offline device, a server
- * that dropped) must leave the row unresolved, never throw at the caller.
- * Explicit [refresh] is the opposite - it is a user action and propagates.
+ * A library list is genuinely paged - one call per page. An album or a playlist
+ * comes back from a *single* detail call, so its first page is the whole list;
+ * the cache still answers it row by row, which is what makes it readable offline.
  */
-class TrackListLoader(
+internal class TrackListLoader(
     private val remote: RemoteLibrary,
     private val local: LocalLibrary,
 ) {
-    private val mutex = Mutex()
 
-    /** Pages a read already tried and could not fetch, so scrolling does not retry. */
-    private val failedPages = ConcurrentHashMap.newKeySet<PageRef>()
-
-    fun source(trackList: TrackList): TrackListSource? = when (trackList) {
-        is TrackList.Album -> AlbumTrackListSource(remote, trackList.albumId)
-        is TrackList.Playlist -> PlaylistTrackListSource(remote, trackList.playlistId)
-        is TrackList.Library -> LibraryTrackListSource(remote, trackList.sortType, trackList.sortOrder)
+    fun collection(trackList: TrackList): PagedCollection<LibTrack>? = when (trackList) {
         TrackList.Empty -> null
+        is TrackList.Library -> library(trackList.sortType, trackList.sortOrder)
+        is TrackList.Album -> album(trackList.albumId)
+        is TrackList.Playlist -> playlist(trackList.playlistId)
     }
 
-    fun observe(source: TrackListSource): Flow<LazyList<LibTrack>> {
-        val loader = this
-        return combine(
-            local.observeTrackListMeta(source.key),
-            local.observeTrackListEntries(source.key),
-        ) { meta, entries ->
-            val byPosition = entries.associate { it.position to it.trackId }
-            val size = maxOf(meta ?: 0, (byPosition.keys.maxOrNull() ?: -1) + 1)
-            LambdaLazyList(size) { position ->
-                TrackEntryImpl(position, byPosition[position], source, loader, local)
-            }
-        }
+    private fun library(sortType: SortType, sortOrder: SortOrder) = ScopedCollection(
+        key = "library:$sortType:$sortOrder",
+        fetchPage = { offset, size -> remote.tracksPage(sortType, sortOrder, offset, size) },
+        storePage = { page -> onCache { local.updateTracks(page.items) } },
+        read = { onCache { local.getTracks(TrackList.Library(sortType, sortOrder)) } },
+    )
+
+    private fun album(albumId: String) = ScopedCollection(
+        key = "album:$albumId",
+        fetchPage = { offset, _ ->
+            if (offset > 0) Page(emptyList(), null)
+            else remote.album(albumId).let { Page(it.tracks, it.tracks.size) }
+        },
+        storePage = { page -> onCache { local.updateTracks(page.items) } },
+        read = { onCache { local.getTracks(TrackList.Album(albumId)) } },
+    )
+
+    private fun playlist(playlistId: String): ScopedCollection<LibTrack> {
+        // The detail call yields the playlist and its entries together, but the
+        // page only carries the entries. Hold the playlist as the page is fetched
+        // so the store - which runs right after, under the same scope lock - can
+        // write the membership the offline read needs.
+        var fetched: LibPlaylist? = null
+        return ScopedCollection(
+            key = "playlist:$playlistId",
+            fetchPage = { offset, _ ->
+                if (offset > 0) Page(emptyList(), null)
+                else remote.playlist(playlistId).let {
+                    fetched = it.playlist
+                    Page(it.tracks, it.tracks.size)
+                }
+            },
+            storePage = { page ->
+                val detail = fetched
+                onCache {
+                    if (detail != null) local.updatePlaylistContent(detail, page.items)
+                    else local.updateTracks(page.items)
+                }
+            },
+            read = { onCache { local.getTracks(TrackList.Playlist(playlistId)) } },
+        )
     }
-
-    suspend fun refresh(source: TrackListSource) = mutex.withLock {
-        load(source, page = 0, replace = true)
-        // A refresh that got through means the device is back online: let the
-        // pages that failed while it was away be tried again.
-        failedPages.clear()
-    }
-
-    suspend fun ensurePage(source: TrackListSource, page: Int) {
-        val ref = PageRef(source.key, page)
-        if (ref in failedPages) return
-        try {
-            mutex.withLock {
-                if (pageLoaded(source.key, page) || ref in failedPages) return@withLock
-                load(source, page, replace = false)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Offline fallback: the page stays uncached and the row stays blank.
-            failedPages += ref
-        }
-    }
-
-    private suspend fun pageLoaded(scopeKey: String, page: Int): Boolean =
-        local.trackIdAt(scopeKey, page * PAGE_SIZE) != null
-
-    private suspend fun load(source: TrackListSource, page: Int, replace: Boolean) {
-        val offset = page * PAGE_SIZE
-        val result = source.page(offset, PAGE_SIZE)
-        local.saveTrackListPage(source.key, offset, result.items, result.total, replace)
-    }
-
-    private data class PageRef(val scopeKey: String, val page: Int)
 }

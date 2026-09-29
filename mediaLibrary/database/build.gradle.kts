@@ -1,10 +1,9 @@
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.ksp)
 }
 
-// The Room cache. Implements LocalLibrary; the entities carry the columns the
-// library needs to sort by every SortType without the network.
+// The persistent cache. Implements LocalLibrary over a plain synchronous SQLite
+// database: no code generation, no coroutine bridge, just tables and ORDER BY.
 android {
     namespace = "ch.vitomaiocchi.navidromeclient.mediaLibrary.database"
     compileSdk {
@@ -45,12 +44,6 @@ android {
 
 dependencies {
     implementation(project(":mediaLibrary:interfaces"))
-
-    implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)
-    ksp(libs.androidx.room.compiler)
-    implementation(libs.kotlinx.coroutines.core)
-    implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

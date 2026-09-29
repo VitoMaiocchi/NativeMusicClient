@@ -24,7 +24,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
-    // The offline paths are verified on the JVM against a real Room cache:
+    // The offline paths are verified on the JVM against a real SQLite cache:
     // Robolectric supplies the Context and SQLite without a device.
     testOptions {
         unitTests {
@@ -58,7 +58,4 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)
-    // Umbrella tests build the real in-memory cache to drive the library through
-    // the database seam; Room itself is otherwise a database-module concern.
-    testImplementation(libs.androidx.room.runtime)
 }

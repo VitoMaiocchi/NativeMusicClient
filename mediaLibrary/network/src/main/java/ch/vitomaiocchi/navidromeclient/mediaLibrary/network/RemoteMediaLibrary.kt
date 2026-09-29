@@ -2,12 +2,12 @@ package ch.vitomaiocchi.navidromeclient.mediaLibrary.network
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.AlbumDetail
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.ArtistDetail
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Page
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.PlaylistDetail
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.SearchPage
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.AlbumDetail
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.ArtistDetail
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Page
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.PlaylistDetail
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.SearchPage
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibAlbum
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibArtist
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPlaylist

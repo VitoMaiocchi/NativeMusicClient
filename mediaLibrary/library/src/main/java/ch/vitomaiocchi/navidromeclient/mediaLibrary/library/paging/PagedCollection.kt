@@ -2,7 +2,6 @@ package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.paging
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.CollectionStore
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Page
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.lazy.LambdaLazyList
 import java.util.concurrent.ConcurrentHashMap
@@ -20,14 +19,9 @@ internal const val PAGE_SIZE = 50
 /**
  * A server-sorted collection mirrored into the cache.
  *
- * Reads are cache-first per page: [window] only talks to the server for the
+ * Reads are cache-first per page: [window] only calls the server for the
  * page-aligned slices it does not already hold, so a read stays offline-safe and
  * a page that is already cached never costs a request.
- *
- * [total] is the server's own count for the scope. It is cached beside the rows
- * because the paging source needs the collection's length before it has every
- * page: that is what lets the grid scroll into albums that are still on the way
- * instead of stopping at the last fetched page.
  */
 internal interface PagedCollection<T : Any> {
     val key: String
@@ -35,68 +29,79 @@ internal interface PagedCollection<T : Any> {
     /** Advances after [refresh] rewrote the cached order, so a live source re-reads. */
     val version: StateFlow<Long>
 
-    /** Server-side length of the scope, or 0 while it has never been seen. */
+    /** The list's length: the server's count once known, the cached count until then. */
     suspend fun total(): Int
 
     /** Cache-first slice [offset, offset + size), fetching the pages it is missing. */
     suspend fun window(offset: Int, size: Int): List<T>
 
-    /** Re-reads offset 0 and replaces the cached order. Errors propagate. */
+    /** Re-reads offset 0 and replaces the cached head. Errors propagate. */
     suspend fun refresh()
 }
 
 /**
- * Per-scope state that outlives a single collection instance. A collected paging
- * source and a later `refreshAlbums` call build *different* instances, so the
- * signal that tells a source its cache changed has to live outside both. The
- * lock keeps a background refresh from interleaving its writes with a page fetch
- * of the same scope.
+ * Per-scope state that outlives a single collection instance. A collected list
+ * and a later `refreshAlbums` call build *different* instances, so the paging
+ * bookkeeping (the server total, the pages held, the version signal) has to live
+ * outside both. One lock per scope keeps a background refresh from interleaving
+ * its writes with a page fetch of the same scope.
  */
-internal object ScopeSignals {
-    private val versions = ConcurrentHashMap<String, MutableStateFlow<Long>>()
-    private val locks = ConcurrentHashMap<String, Mutex>()
+internal class ScopeState {
+    val version = MutableStateFlow(0L)
+    val lock = Mutex()
+
+    @Volatile
+    var total: Int? = null
 
     /**
-     * The scope's current version, starting at 0. A refresh advances it, and
-     * because it is a state rather than an event, a collector that subscribes
-     * after the refresh still sees the advance instead of missing it.
+     * The pages the server handed over, keyed by page number and held in the
+     * order it sent them. A page that is absent was never fetched - or was
+     * dropped by a refresh - and is the only case a read has to consult the
+     * cache on its own. Untyped because one scope only ever holds one row type.
      */
-    fun version(key: String): StateFlow<Long> = mutableVersion(key)
+    val pages = HashMap<Int, List<*>>()
+
+    /** Pages a read already tried and could not fetch, so scrolling does not retry. */
+    val failedPages = HashSet<Int>()
+}
+
+internal object ScopeSignals {
+    private val states = ConcurrentHashMap<String, ScopeState>()
+
+    fun of(key: String): ScopeState = states.getOrPut(key) { ScopeState() }
 
     fun bump(key: String) {
-        mutableVersion(key).update { it + 1 }
+        of(key).version.update { it + 1 }
     }
-
-    private fun mutableVersion(key: String): MutableStateFlow<Long> =
-        versions.getOrPut(key) { MutableStateFlow(0L) }
-
-    fun lock(key: String): Mutex = locks.getOrPut(key) { Mutex() }
 }
 
 /**
  * A [PagedCollection] that fetches through [fetchPage] and stores through
- * [store], neither of which knows about the other.
+ * [storePage], neither of which knows about the other. [read] answers from the
+ * cache: the collection never keeps rows of its own.
  */
 internal class ScopedCollection<T : Any>(
     override val key: String,
     private val fetchPage: suspend (offset: Int, size: Int) -> Page<T>,
-    private val store: CollectionStore<T>,
+    private val storePage: suspend (Page<T>) -> Unit,
+    private val read: suspend () -> List<T>,
 ) : PagedCollection<T> {
 
-    override val version: StateFlow<Long> = ScopeSignals.version(key)
-    private val mutex = ScopeSignals.lock(key)
+    private val state = ScopeSignals.of(key)
 
-    override suspend fun total(): Int = store.total(key) ?: 0
+    override val version: StateFlow<Long> get() = state.version
+
+    override suspend fun total(): Int = state.lock.withLock { state.total ?: read().size }
 
     override suspend fun window(offset: Int, size: Int): List<T> {
         if (offset < 0 || size <= 0) return emptyList()
         var failure: Throwable? = null
-        val slice = mutex.withLock {
-            val known = store.total(key)
+        val slice = state.lock.withLock {
+            val known = state.total
             val end = if (known != null) minOf(offset + size, known) else offset + size
             if (end <= offset) return@withLock emptyList()
             failure = fetchMissing(offset, end)
-            store.slice(key, offset, end - offset)
+            slice(offset, end)
         }
         // A page that could not be fetched is only an error when there was
         // nothing cached to fall back on; otherwise the cached part is served.
@@ -105,47 +110,81 @@ internal class ScopedCollection<T : Any>(
     }
 
     override suspend fun refresh() {
-        mutex.withLock {
+        state.lock.withLock {
             val page = fetchPage(0, PAGE_SIZE)
-            store.replace(key, page.items)
-            val total = page.total ?: store.total(key) ?: if (page.items.size < PAGE_SIZE) page.items.size else null
-            if (total != null) store.setTotal(key, total)
+            storePage(page)
+            val total = page.total
+                ?: state.total
+                ?: if (page.items.size < PAGE_SIZE) page.items.size else null
+            if (total != null) state.total = total
+            // The cached order was rewritten, so every page behind the head is
+            // stale: forget them and let a later read fetch them again.
+            state.pages.clear()
+            state.pages[0] = page.items
+            state.failedPages.clear()
         }
         ScopeSignals.bump(key)
     }
 
     /**
-     * Fetches the page-aligned slices of [offset, end) that are not cached yet.
-     * Returns the first failure, or null when the range is covered (or the
+     * Fetches the page-aligned slices covering [offset, end) that are not held
+     * yet. Returns the first failure, or null when the range is covered (or the
      * server's data ended before it).
      */
     private suspend fun fetchMissing(offset: Int, end: Int): Throwable? {
         var start = (offset / PAGE_SIZE) * PAGE_SIZE
         while (start < end) {
-            val known = store.total(key)
+            val known = state.total
             if (known != null && start >= known) return null
-            val stop = minOf(start + PAGE_SIZE, end, known ?: Int.MAX_VALUE)
-            if (store.cachedCount(key, start, stop) < stop - start) {
+            val page = start / PAGE_SIZE
+            if (state.pages[page] == null) {
+                if (page in state.failedPages) return null
                 val fetched = try {
                     fetchPage(start, PAGE_SIZE)
                 } catch (e: Exception) {
+                    state.failedPages += page
                     return e
                 }
-                if (fetched.items.isEmpty()) return null
-                store.write(key, start, fetched.items)
-                fetched.total?.let { store.setTotal(key, it) }
+                state.pages[page] = fetched.items
+                storePage(fetched)
+                fetched.total?.let { state.total = it }
                 if (fetched.items.size < PAGE_SIZE) return null
             }
             start += PAGE_SIZE
         }
         return null
     }
+
+    /**
+     * The rows at [offset, end). A page the server handed over is read straight
+     * from what it sent, in its order. A page it could not answer falls back to
+     * the cached rows by their own order, so an offline scroll still shows what
+     * had already been fetched rather than nothing.
+     */
+    private suspend fun slice(offset: Int, end: Int): List<T> {
+        val out = ArrayList<T>(end - offset)
+        var local: List<T>? = null
+        for (index in offset until end) {
+            val page = index / PAGE_SIZE
+            val held = itemsOf(page)
+            if (held != null) {
+                held.getOrNull(index - page * PAGE_SIZE)?.let { out += it }
+                continue
+            }
+            val fallback = local ?: read().also { local = it }
+            fallback.getOrNull(index)?.let { out += it }
+        }
+        return out
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun itemsOf(page: Int): List<T>? = state.pages[page] as List<T>?
 }
 
 /**
  * The collection as a [LazyList]: the length the server reported, and a row that
  * reads its page the first time something looks at it. A refresh rewrites the
- * cached order and the flow re-emits, so the length and the rows follow it.
+ * cached head and the flow re-emits, so the length and the rows follow it.
  */
 internal fun <T : Any, R : Any> PagedCollection<T>.asLazyList(map: (T) -> R): Flow<LazyList<R>> = flow {
     // Read the version before the list, so a refresh that lands while the first
