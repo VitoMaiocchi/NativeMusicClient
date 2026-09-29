@@ -15,6 +15,8 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
@@ -70,6 +72,18 @@ class TrackListPagingTest {
             flowOf(TestLazyList((1..count).map { PeekedEntry(testTrack(it)) }))
     }
 
+    /** A row that has not been read yet and whose read has not come back. */
+    private class PendingEntry : Entry<Track> {
+        override fun peek(): Track? = null
+        override fun observe(): Flow<Track?> = emptyFlow()
+    }
+
+    /** A library whose tracklist can be re-emitted the way a refresh re-emits it. */
+    private class RefreshableLibrary : FakeMediaLibrary() {
+        val lists = MutableStateFlow<LazyList<Track>>(TestLazyList(emptyList()))
+        override fun getTracks(trackList: TrackList): Flow<LazyList<Track>> = lists
+    }
+
     @Test
     fun `every row of a long tracklist resolves, however far down it sits`() {
         val nav = AppNavigationViewModel()
@@ -101,6 +115,31 @@ class TrackListPagingTest {
         rule.waitForIdle()
 
         // Every row is in hand, so the UI peeks all of them; none may be observed.
+        rule.onNodeWithText("Track 1").assertIsDisplayed()
+        rule.onNodeWithText("Track 3").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a refreshed list does not blank a row it already resolved`() {
+        val nav = AppNavigationViewModel()
+        nav.pushPage(AppPage.Tracks, newStack = true)
+        val library = RefreshableLibrary()
+        rule.setContent {
+            NavidromeClientTheme {
+                HomeScreen(nav, library, FakeImageSource(), FakePlayer())
+            }
+        }
+
+        // First the rows resolve, the way the real loader does it.
+        library.lists.value = TestLazyList((1..3).map { LazyTrackEntry(testTrack(it)) })
+        rule.waitForIdle()
+        rule.onNodeWithText("Track 1").assertIsDisplayed()
+
+        // A refresh re-emits the same rows as fresh entries that peek nothing and
+        // whose read has not come back. The row already knows its track, so it must
+        // keep drawing it: no blink while the new list settles.
+        library.lists.value = TestLazyList((1..3).map { PendingEntry() })
+        rule.waitForIdle()
         rule.onNodeWithText("Track 1").assertIsDisplayed()
         rule.onNodeWithText("Track 3").assertIsDisplayed()
     }

@@ -330,21 +330,31 @@ private fun TrackRow(
 }
 
 /**
- * Resolves one lazy row, or null while its page is still on the way. Keyed on
- * the entry, so a row that keeps its identity across membership writes does not
- * blank out and re-read on every write.
+ * Resolves one lazy row, or null while its page is still on the way.
  *
  * The row is peeked first: a value that is already in hand is used as it is, and
  * only a row that is still unknown is observed.
+ *
+ * The value is remembered as the row's, not the entry's. A refresh re-emits the
+ * list with fresh entries for every row, and keying on the entry would throw the
+ * row away and blank it on every write - the whole list blinks once even when
+ * nothing about it changed. So an entry that peeks the same value leaves the row
+ * exactly as it was, an entry that peeks a different one replaces it at once, and
+ * an entry that peeks nothing leaves the row drawing what it had until it yields
+ * something.
  */
 @Composable
 private fun <T> rememberEntryValue(entry: Entry<T>): T? {
-    var value by remember(entry) { mutableStateOf(entry.peek()) }
+    val resolved = remember { mutableStateOf(entry.peek()) }
     LaunchedEffect(entry) {
-        if (entry.peek() != null) return@LaunchedEffect
-        entry.observe().collect { fetched -> if (fetched != null) value = fetched }
+        val known = entry.peek()
+        if (known != null) {
+            resolved.value = known
+            return@LaunchedEffect
+        }
+        entry.observe().collect { fetched -> if (fetched != null) resolved.value = fetched }
     }
-    return value
+    return resolved.value
 }
 
 /** A page that is there but does nothing yet. */

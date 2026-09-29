@@ -202,11 +202,20 @@ private fun QueueRowTile(
 
     val entry = row.entry ?: return
     // Peek first: a row that is already in hand is drawn now, and only a row that
-    // is still unknown is read.
-    var track by remember(entry) { mutableStateOf(entry.peek()) }
-    LaunchedEffect(entry) { if (track == null) track = rows.resolve(entry) }
+    // is still unknown is read. The track belongs to the row, not the entry: a
+    // rewritten queue that hands out a fresh entry for an unchanged row keeps
+    // drawing what it had instead of blinking.
+    val resolvedTrack = remember { mutableStateOf(entry.peek()) }
+    LaunchedEffect(entry) {
+        val known = entry.peek()
+        if (known != null) {
+            resolvedTrack.value = known
+            return@LaunchedEffect
+        }
+        rows.resolve(entry)?.let { resolvedTrack.value = it }
+    }
 
-    val resolved = track
+    val resolved = resolvedTrack.value
     if (resolved == null) {
         ListItem(
             title = "",
