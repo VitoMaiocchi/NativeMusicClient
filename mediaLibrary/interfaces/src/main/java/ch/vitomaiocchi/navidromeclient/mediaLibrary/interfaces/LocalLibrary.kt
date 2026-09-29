@@ -19,7 +19,7 @@ interface LocalLibrary {
     fun search(query: String): List<LibSearchResult>
 
     fun getPlaylists(): List<LibPlaylist>
-    fun artistAlbums(artistId: String): List<LibArtist>
+    fun artistAlbums(artistId: String): List<LibAlbum>
 
     fun track(id: String): LibTrack?
     fun album(id: String): LibAlbum?
@@ -39,6 +39,8 @@ interface LocalLibrary {
     fun updateAlbum(album: LibAlbum) = updateAlbums(listOf(album))
     fun updateArtist(artist: LibArtist) = updateArtists(listOf(artist))
     fun updatePlaylist(playlist: LibPlaylist) = updatePlaylists(listOf(playlist))
+
+    fun updatePlaylistContent(playlist: LibPlaylist, tracks: List<LibTrack>)
 
     //these will be added later (not relevant for the moment)
 //    suspend fun setRating(trackId: String, rating: Int)
