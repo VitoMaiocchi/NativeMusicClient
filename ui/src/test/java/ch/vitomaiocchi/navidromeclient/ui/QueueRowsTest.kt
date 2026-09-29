@@ -1,9 +1,9 @@
 package ch.vitomaiocchi.navidromeclient.ui
 
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
 import kotlin.time.Duration
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -26,43 +26,47 @@ import org.junit.Test
 class QueueRowsTest {
 
     /** A queue entry that counts how often it was asked for its track. */
-    private class Entry(val track: Track) : TrackListItem {
+    private class FakeEntry(val track: Track) : ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry<Track> {
         var fetches = 0
-        override suspend fun fetch(): Flow<Track?> {
+        override fun observe(): Flow<Track?> {
             fetches++
             return flowOf(track)
         }
     }
 
-    private val current = Entry(track("t1"))
-    private val queued = listOf(Entry(track("t2")), Entry(track("t3")))
-    private val autoplay = listOf(Entry(track("t4")), Entry(track("t5")))
+    private val current = FakeEntry(track("t1"))
+    private val queued = listOf(FakeEntry(track("t2")), FakeEntry(track("t3")))
+    private val autoplay = listOf(FakeEntry(track("t4")), FakeEntry(track("t5")))
 
     private fun track(id: String) =
         Track(id, id, "Artist", "cover$id", "artist$id", "album$id", 0, Duration.ZERO)
 
-    private fun queue(current: Entry?, queued: List<Entry>, autoplay: List<Entry>) = Queue(
-        current = current,
-        activeQueue = queued,
-        passiveQueue = autoplay,
+    private fun queue(current: FakeEntry?, queued: List<FakeEntry>, autoplay: List<FakeEntry>) = Queue(
         trackList = TrackList.Empty,
+        current = current?.track,
+        activeQueue = TestLazyList(queued),
+        passiveQueue = TestLazyList(autoplay),
     )
 
     private fun queued() = queue(current, queued, autoplay)
+
+    /** The track ids of the rows, in the order they are drawn. */
+    private fun ids(rows: QueueRows): List<String> =
+        rows.rows.map { it.track?.id ?: (it.entry as FakeEntry).track.id }
+
+    private fun ids(rows: List<QueueRow>): List<String> =
+        rows.map { it.track?.id ?: (it.entry as FakeEntry).track.id }
 
     @Test
     fun `rows run from the current track through autoplay`() = runBlocking {
         val rows = QueueRows()
         rows.sync(queued())
 
-        assertEquals(
-            listOf(current, queued[0], queued[1], autoplay[0], autoplay[1]),
-            rows.rows.map { it.entry },
-        )
+        assertEquals(listOf("t1", "t2", "t3", "t4", "t5"), ids(rows))
         assertEquals(0, rows.currentIndex)
-        assertEquals(listOf(queued[0], queued[1]), rows.activeRows.map { it.entry })
-        assertEquals(listOf(autoplay[0], autoplay[1]), rows.autoplayRows.map { it.entry })
-        assertEquals(listOf(current), rows.playingRows.map { it.entry })
+        assertEquals(listOf("t2", "t3"), ids(rows.activeRows))
+        assertEquals(listOf("t4", "t5"), ids(rows.autoplayRows))
+        assertEquals(listOf("t1"), ids(rows.playingRows))
         assertEquals(2, rows.activeSize)
         assertTrue(rows.rows.first().current)
     }
@@ -76,49 +80,46 @@ class QueueRowsTest {
 
         // Indices count from the first queued row, which is what the player is told.
         assertEquals(QueueMove(0, 3), move)
-        assertEquals(
-            listOf(current, queued[1], autoplay[0], autoplay[1], queued[0]),
-            rows.rows.map { it.entry },
-        )
+        assertEquals(listOf("t1", "t3", "t4", "t5", "t2"), ids(rows))
         // The row took the queued section's boundary with it.
         assertEquals(1, rows.activeSize)
-        assertEquals(listOf(queued[1]), rows.activeRows.map { it.entry })
-        assertEquals(listOf(autoplay[0], autoplay[1], queued[0]), rows.autoplayRows.map { it.entry })
+        assertEquals(listOf("t3"), ids(rows.activeRows))
+        assertEquals(listOf("t4", "t5", "t2"), ids(rows.autoplayRows))
     }
 
     @Test
     fun `a row carried across the split is drawn on the far side the moment it gets there`() = runBlocking {
         val rows = QueueRows()
         rows.sync(queued())
-        rows.beginDrag(rows.rows[1].entry)
+        rows.beginDrag(rows.rows[1].entry!!)
 
         // Mid-drag move; the drag callback names the row it is over, not the one it
         // carries. The carried row has to be drawn among the autoplay rows now, or
         // the drop lands somewhere other than where the finger is.
         assertEquals(QueueMove(0, 2), rows.move(rows.rows[1].key, rows.rows[3].key))
         assertEquals(1, rows.activeSize)
-        assertEquals(listOf(queued[1]), rows.activeRows.map { it.entry })
-        assertEquals(listOf(autoplay[0], queued[0], autoplay[1]), rows.autoplayRows.map { it.entry })
+        assertEquals(listOf("t3"), ids(rows.activeRows))
+        assertEquals(listOf("t4", "t2", "t5"), ids(rows.autoplayRows))
 
         // It was let go there: it stays there, with nothing about it recomputed.
         rows.dropped()
-        assertEquals(listOf(queued[1]), rows.activeRows.map { it.entry })
-        assertEquals(listOf(autoplay[0], queued[0], autoplay[1]), rows.autoplayRows.map { it.entry })
+        assertEquals(listOf("t3"), ids(rows.activeRows))
+        assertEquals(listOf("t4", "t2", "t5"), ids(rows.autoplayRows))
     }
 
     @Test
     fun `the playing row is still drawn while a row is carried over it`() = runBlocking {
         val rows = QueueRows()
         rows.sync(queued())
-        rows.beginDrag(rows.rows[4].entry)
+        rows.beginDrag(rows.rows[4].entry!!)
 
         assertEquals(QueueMove(3, 0), rows.move(rows.rows[4].key, rows.rows[0].key))
 
         // The carried row is above the playing track in the list now. The track that
         // is playing is still drawn, under its own heading: it is the one row that
         // nothing - not even a row pulled past it - can take off the screen.
-        assertEquals(listOf(current), rows.playingRows.map { it.entry })
-        assertTrue(rows.rows.any { it.entry === current })
+        assertEquals(listOf("t1"), ids(rows.playingRows))
+        assertTrue(rows.rows.any { it.current })
     }
 
     @Test
@@ -157,14 +158,11 @@ class QueueRowsTest {
         // The row is drawn over the playing track, which nothing else below can be
         // told about: the head of the queue is the first index the player has.
         assertEquals(QueueMove(3, 0), rows.move(rows.rows[4].key, rows.rows[0].key))
-        assertEquals(
-            listOf(autoplay[1], current, queued[0], queued[1], autoplay[0]),
-            rows.rows.map { it.entry },
-        )
+        assertEquals(listOf("t5", "t1", "t2", "t3", "t4"), ids(rows))
         assertEquals(1, rows.currentIndex)
         // Now one of the queued rows, so the split moved with it.
         assertEquals(3, rows.activeSize)
-        assertEquals(listOf(autoplay[1], queued[0], queued[1]), rows.activeRows.map { it.entry })
+        assertEquals(listOf("t5", "t2", "t3"), ids(rows.activeRows))
     }
 
     @Test
@@ -176,10 +174,7 @@ class QueueRowsTest {
         // Back down onto the row it started above: from the head of the queue to
         // just past it, which is where it already is.
         assertEquals(QueueMove(0, 1), rows.move(rows.rows[0].key, rows.rows[2].key))
-        assertEquals(
-            listOf(current, queued[0], autoplay[1], queued[1], autoplay[0]),
-            rows.rows.map { it.entry },
-        )
+        assertEquals(listOf("t1", "t2", "t5", "t3", "t4"), ids(rows))
     }
 
     @Test
@@ -195,13 +190,13 @@ class QueueRowsTest {
     fun `the same track twice in the queue is two rows`() = runBlocking {
         val rows = QueueRows()
         val twice = track("t4")
-        val first = Entry(twice)
-        val second = Entry(twice)
+        val first = FakeEntry(twice)
+        val second = FakeEntry(twice)
         rows.sync(queue(current, emptyList(), listOf(first, second)))
 
         // Two entries, so two rows with keys of their own: a key that repeated here
         // would be two rows the list cannot tell apart.
-        assertEquals(listOf(current, first, second), rows.rows.map { it.entry })
+        assertEquals(listOf("t1", "t4", "t4"), ids(rows))
         assertNotEquals(rows.rows[1].key, rows.rows[2].key)
     }
 
@@ -233,14 +228,14 @@ class QueueRowsTest {
         val rows = QueueRows()
         rows.sync(queued())
 
-        // What a screenful costs: the playing row and the one under it, and nothing
-        // else - the autoplay tail behind them is never touched.
-        rows.resolve(rows.rows[0].entry)
-        rows.resolve(rows.rows[1].entry)
+        // What a screenful costs: the two queued rows under the playing one, and
+        // nothing else - the autoplay tail behind them is never touched.
+        rows.resolve(rows.rows[1].entry!!)
+        rows.resolve(rows.rows[2].entry!!)
 
-        assertEquals(1, current.fetches)
+        assertEquals(0, current.fetches)
         assertEquals(1, queued[0].fetches)
-        assertEquals(0, queued[1].fetches)
+        assertEquals(1, queued[1].fetches)
         assertEquals(0, autoplay.sumOf { it.fetches })
     }
 
@@ -248,7 +243,7 @@ class QueueRowsTest {
     fun `a row is read once however often it is resolved`() = runBlocking {
         val rows = QueueRows()
         rows.sync(queued())
-        val entry = rows.rows[1].entry
+        val entry = rows.rows[1].entry!!
 
         assertSame(queued[0].track, rows.resolve(entry))
         assertSame(queued[0].track, rows.resolve(entry))

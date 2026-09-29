@@ -10,8 +10,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
 import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -37,8 +38,8 @@ class TrackListPagingTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     /** Resolves the way the real loader does: nothing at first, then the track. */
-    private class LazyTrackListItem(private val track: Track) : TrackListItem {
-        override suspend fun fetch(): Flow<Track?> = flow {
+    private class LazyTrackEntry(private val track: Track) : Entry<Track> {
+        override fun observe(): Flow<Track?> = flow {
             emit(null)
             emit(track)
         }
@@ -46,8 +47,8 @@ class TrackListPagingTest {
 
     /** A library whose only tracklist is long, and whose rows are not cached. */
     private class LazyLibrary(private val count: Int) : FakeMediaLibrary() {
-        override fun getTracks(trackList: TrackList): Flow<List<TrackListItem>> =
-            flowOf((1..count).map { LazyTrackListItem(testTrack(it)) })
+        override fun getTracks(trackList: TrackList): Flow<LazyList<Track>> =
+            flowOf(TestLazyList((1..count).map { LazyTrackEntry(testTrack(it)) }))
     }
 
     @Test

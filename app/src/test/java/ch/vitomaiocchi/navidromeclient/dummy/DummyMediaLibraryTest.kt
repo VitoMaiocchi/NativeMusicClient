@@ -1,47 +1,50 @@
 package ch.vitomaiocchi.navidromeclient.dummy
 
-import androidx.paging.testing.asSnapshot
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SearchResult
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlin.time.Duration
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-@OptIn(androidx.paging.ExperimentalPagingApi::class)
 class DummyMediaLibraryTest {
 
     private val library = DummyMediaLibrary()
     private val anySort = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING)
 
-    private suspend fun idsOf(tracks: Flow<List<TrackListItem>>) =
-        tracks.first().map { it.fetch().first()?.id }
+    /** Reads every row of a lazy list, which is how its values are checked. */
+    private suspend fun <T> entries(list: LazyList<T>): List<T> =
+        (0 until list.size).map { list[it].observe().first()!! }
+
+    private suspend fun trackIds(tracks: Flow<LazyList<Track>>) =
+        entries(tracks.first()).map { it.id }
 
     @Test
     fun `every tracklist resolves to the tracks it names`() = runTest {
-        assertEquals(DummyData.tracks.map { it.id }, idsOf(library.getTracks(anySort)))
+        assertEquals(DummyData.tracks.map { it.id }, trackIds(library.getTracks(anySort)))
 
         // Albums are handed out round robin, so album1 holds every 24th track.
-        val album1 = idsOf(library.getTracks(TrackList.Album("album1")))
+        val album1 = trackIds(library.getTracks(TrackList.Album("album1")))
         assertEquals(listOf("track1", "track25", "track49", "track73", "track97"), album1)
         assertEquals(
             DummyData.playlistTracks("playlist3").map { it.id },
-            idsOf(library.getTracks(TrackList.Playlist("playlist3"))),
+            trackIds(library.getTracks(TrackList.Playlist("playlist3"))),
         )
-        assertTrue(idsOf(library.getTracks(TrackList.Empty)).isEmpty())
+        assertTrue(trackIds(library.getTracks(TrackList.Empty)).isEmpty())
     }
 
     @Test
-    fun `a row fetches the track it stands for`() = runTest {
-        val row = library.getTracks(anySort).first().first()
-        assertEquals(DummyData.tracks.first(), row.fetch().first())
+    fun `a row observes the track it stands for`() = runTest {
+        val row = library.getTracks(anySort).first()[0]
+        assertEquals(DummyData.tracks.first(), row.observe().first())
     }
 
     @Test
@@ -81,32 +84,32 @@ class DummyMediaLibraryTest {
     }
 
     @Test
-    fun `paged reads deliver the whole list`() = runTest {
-        assertEquals(DummyData.albums, library.getAlbums(SortType.TOP_RATED, SortOrder.DESCENDING).asSnapshot())
-        assertEquals(DummyData.artists, library.getArtists(SortType.TOP_RATED, SortOrder.DESCENDING).asSnapshot())
+    fun `lazy reads deliver the whole list`() = runTest {
+        assertEquals(DummyData.albums, entries(library.getAlbums(SortType.TOP_RATED, SortOrder.DESCENDING).first()))
+        assertEquals(DummyData.artists, entries(library.getArtists(SortType.TOP_RATED, SortOrder.DESCENDING).first()))
     }
 
     @Test
     fun `search matches every kind of thing`() = runTest {
         fun results(query: String) = library.search(query)
 
-        val albums = results("Album 5").asSnapshot()
+        val albums = entries(results("Album 5").first())
         assertEquals(1, albums.size)
         assertEquals("Album 5", (albums.single() as SearchResult.AlbumResult).album.name)
 
-        val artists = results("Artist 3").asSnapshot()
+        val artists = entries(results("Artist 3").first())
         assertEquals(1, artists.size)
         assertEquals("Artist 3", (artists.single() as SearchResult.ArtistResult).artist.name)
 
-        val playlists = results("Recently").asSnapshot()
+        val playlists = entries(results("Recently").first())
         assertEquals(1, playlists.size)
         assertEquals("Recently Added", (playlists.single() as SearchResult.PlaylistResult).playlist.name)
 
-        val tracks = results("Track 42").asSnapshot()
+        val tracks = entries(results("Track 42").first())
         assertEquals(1, tracks.size)
         assertEquals("Track 42", (tracks.single() as SearchResult.TrackResult).track.title)
 
-        assertTrue(results("nothing matches this").asSnapshot().isEmpty())
+        assertTrue(entries(results("nothing matches this").first()).isEmpty())
     }
 
     @Test

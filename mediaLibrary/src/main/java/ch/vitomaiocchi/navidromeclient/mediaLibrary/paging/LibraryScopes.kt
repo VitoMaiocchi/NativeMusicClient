@@ -1,10 +1,13 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.paging
 
 import androidx.room.withTransaction
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.backend.BackendAPI
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.backend.Page
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.lazy.LambdaLazyList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.AlbumEntity
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.AlbumListEntryEntity
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.AlbumListMetaEntity
@@ -14,8 +17,11 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.ArtistListMetaEntity
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.MusicDatabase
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.toEntity
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -229,3 +235,25 @@ private class ArtistPageStore(private val db: MusicDatabase) : PageStore<ArtistE
         db.artistListDao().upsert(items.mapIndexed { i, artist -> ArtistListEntryEntity(scopeKey, i, artist.id) })
     }
 }
+
+/**
+ * The collection as a [LazyList]: the length the server reported, and a row that
+ * reads its page the first time something looks at it. A refresh rewrites the
+ * cached order and the flow re-emits, so the length and the rows follow it.
+ */
+internal fun <T : Any, R : Any> PagedCollection<T>.asLazyList(map: (T) -> R): Flow<LazyList<R>> = flow {
+    emit(lazyListOf(map))
+    changes.collect { emit(lazyListOf(map)) }
+}
+
+private suspend fun <T : Any, R : Any> PagedCollection<T>.lazyListOf(map: (T) -> R): LazyList<R> =
+    LambdaLazyList(total()) { index ->
+        object : Entry<R> {
+            override fun observe(): Flow<R?> = flow {
+                // Nothing cached yet: show a placeholder until the page lands.
+                emit(null)
+                val fetched = runCatching { window(index, 1) }.getOrNull()
+                emit(fetched?.firstOrNull()?.let(map))
+            }.distinctUntilChanged()
+        }
+    }

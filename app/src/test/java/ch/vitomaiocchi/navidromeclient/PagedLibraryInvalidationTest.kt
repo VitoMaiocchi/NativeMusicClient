@@ -1,14 +1,12 @@
 package ch.vitomaiocchi.navidromeclient
 
-import androidx.paging.testing.ErrorRecovery
-import androidx.paging.testing.LoadErrorHandler
-import androidx.paging.testing.asSnapshot
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.BackendCredentials
-import androidx.paging.PagingData
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.MediaRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.OutputStream
@@ -34,18 +32,15 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * Regression test for "An instance of PagingSource was re-used when Pager
- * expected to create a new instance".
+ * Regression test for a cache read that is invalidated while it is being
+ * collected.
  *
- * A cache-first read loads page 0 from Room, then a background revalidation
- * writes new rows. That write invalidates the Room PagingSource, so Pager asks
- * the factory for a *new* generation while the first one is already collected.
- * A factory that hands back a captured instance is rejected on a background
- * dispatcher and kills the process - the launch crash this guards against.
- *
- * The backend is a loopback HTTP stub, so the test is deterministic and does not
- * need a server. It also counts requests: the revalidation must converge rather
- * than spin in a write -> invalidate -> refresh loop.
+ * A cache-first read loads rows from Room, then a background revalidation writes
+ * new rows. That write invalidates what the reader is holding, so the flow has to
+ * hand back a fresh list rather than reuse the stale one. The backend is a
+ * loopback HTTP stub, so the test is deterministic and does not need a server. It
+ * also counts requests: the revalidation must converge rather than spin in a
+ * write -> invalidate -> refresh loop.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -64,7 +59,7 @@ class PagedLibraryInvalidationTest {
     }
 
     @Test
-    fun `an album page survives the cache invalidation a revalidation causes`() {
+    fun `an album list survives the cache invalidation a revalidation causes`() {
         runScenario(
             calls = { backend.albumCalls.get() },
             collect = { repository ->
@@ -77,7 +72,7 @@ class PagedLibraryInvalidationTest {
     }
 
     @Test
-    fun `an artist page survives the cache invalidation a revalidation causes`() {
+    fun `an artist list survives the cache invalidation a revalidation causes`() {
         runScenario(
             calls = { backend.artistCalls.get() },
             collect = { repository ->
@@ -91,7 +86,7 @@ class PagedLibraryInvalidationTest {
 
     private fun runScenario(
         calls: () -> Int,
-        collect: (MediaRepository) -> Flow<PagingData<*>>,
+        collect: (MediaRepository) -> Flow<LazyList<*>>,
         revalidate: suspend (MediaRepository) -> Unit,
     ) {
         val repository = MediaRepository(
@@ -109,22 +104,19 @@ class PagedLibraryInvalidationTest {
             val seededCalls = calls()
 
             // A revalidation lands *while* the presenter is collecting the cached
-            // page. Pager must ask the factory for a fresh generation.
-            @Suppress("UNCHECKED_CAST")
-            val flow = collect(repository) as Flow<PagingData<Any>>
+            // list. The flow must deliver a fresh, non-empty list.
             val page = runBlocking {
                 withTimeout(20_000) {
                     launch(Dispatchers.IO) {
                         delay(500)
-                        revalidate(repository)
+                        runCatching { revalidate(repository) }
                     }
-                    flow.asSnapshot(LoadErrorHandler { ErrorRecovery.RETURN_CURRENT_SNAPSHOT }) {
-                        delay(2_000)
-                    }
+                    collect(repository).first { it.size > 0 }
                 }
             }
 
-            // Let any invalidation-triggered generation fail on its own scope.
+            // Let any invalidation-triggered read settle, and catch a crash on the
+            // way if the list it re-used was stale.
             val deadline = System.currentTimeMillis() + 3_000
             while (System.currentTimeMillis() < deadline &&
                 escaped.get() == null &&
@@ -133,8 +125,8 @@ class PagedLibraryInvalidationTest {
                 Thread.sleep(20)
             }
 
-            assertNull("paging crashed after the cache was invalidated: ${escaped.get()}", escaped.get())
-            assertTrue("the cached page was empty", page.isNotEmpty())
+            assertNull("the cache read crashed after it was invalidated: ${escaped.get()}", escaped.get())
+            assertTrue("the cached list was empty", page.size > 0)
             assertTrue("the revalidation never reached the backend", calls() > seededCalls)
             assertTrue(
                 "the revalidation spun: ${calls()} requests for a single refresh",

@@ -1,7 +1,9 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.tracklist
 import androidx.room.withTransaction
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.lazy.LambdaLazyList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.MusicDatabase
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.TrackListEntryEntity
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.TrackListMetaEntity
@@ -39,13 +41,14 @@ internal class TrackListLoader(
         TrackList.Empty -> null
     }
 
-    fun observe(source: TrackListSource): Flow<List<TrackListItem>> {
+    fun observe(source: TrackListSource): Flow<LazyList<Track>> {
         val dao = db.trackListDao()
+        val loader = this
         return combine(dao.observeMeta(source.key), dao.observeEntries(source.key)) { meta, entries ->
             val byPosition = entries.associate { it.position to it.trackId }
             val size = maxOf(meta?.total ?: 0, (byPosition.keys.maxOrNull() ?: -1) + 1)
-            List(size) { position ->
-                TrackListItemImpl(position, byPosition[position], source, this, db)
+            LambdaLazyList(size) { position ->
+                TrackEntryImpl(position, byPosition[position], source, loader, db)
             }
         }
     }

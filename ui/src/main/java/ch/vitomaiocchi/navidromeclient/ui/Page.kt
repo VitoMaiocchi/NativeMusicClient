@@ -47,9 +47,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.paging.LoadState
-import androidx.paging.compose.LazyPagingItems
-import androidx.paging.compose.collectAsLazyPagingItems
 import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
@@ -57,7 +54,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
@@ -186,16 +183,17 @@ private fun PlaylistsPage(nav: AppNavigationViewModel, library: MediaLibrary, im
 
 @Composable
 private fun AlbumsPage(nav: AppNavigationViewModel, library: MediaLibrary, imageSource: ImageSource) {
-    val albums = rememberFlow(library) { library.getAlbums(SortType.MOST_PLAYED, SortOrder.DESCENDING) }
-        .collectAsLazyPagingItems()
-    if (albums.isFirstLoad) {
+    val loaded by rememberFlow(library) { library.getAlbums(SortType.MOST_PLAYED, SortOrder.DESCENDING) }
+        .collectAsState(initial = null)
+    val albums = loaded
+    if (albums == null || albums.size == 0) {
         LoadingPage()
         return
     }
 
     PageTemplate("Albums", nav, imageSource, columns = AlbumColumns) {
-        items(albums.itemCount) { i ->
-            val album = albums[i]
+        items(albums.size) { i ->
+            val album = rememberEntryValue(albums[i])
             if (album == null) {
                 // A slot whose page is still on the way. It keeps its place and
                 // its size, so the grid never reflows as pages land.
@@ -297,29 +295,21 @@ private fun TrackListPage(
 
 /**
  * One row of a tracklist, resolved on demand. Only the rows the grid actually
- * composes call [TrackListItem.fetch], so a list of thousands reads its first
- * page and nothing else until the user scrolls. The row keeps its place - and
- * the same height - while its page is still on the way, so the list never jumps
- * as pages land.
+ * composes observe their entry, so a list of thousands names its first page and
+ * reads nothing else until the user scrolls. The row keeps its place - and the
+ * same height - while its page is still on the way, so the list never jumps as
+ * pages land.
  */
 @Composable
 private fun TrackRow(
-    item: TrackListItem,
+    item: Entry<Track>,
     position: Int,
     trackList: TrackList,
     imageSource: ImageSource,
     player: Player,
     nav: AppNavigationViewModel,
 ) {
-    // Keyed on the place in the list, not on the item: the item is a fresh
-    // instance every time the membership table changes, and remembering on it
-    // would blank the row on every page write.
-    var track by remember(position, trackList) { mutableStateOf<Track?>(null) }
-    LaunchedEffect(item) {
-        item.fetch().collect { fetched -> if (fetched != null) track = fetched }
-    }
-
-    val resolved = track
+    val resolved = rememberEntryValue(item)
     if (resolved == null) {
         ListItem(title = "", imageSource = imageSource)
     } else {
@@ -333,6 +323,20 @@ private fun TrackRow(
             onSwipeToQueue = { player.queueAdd(resolved) },
         )
     }
+}
+
+/**
+ * Resolves one lazy row, or null while its page is still on the way. Keyed on
+ * the entry, so a row that keeps its identity across membership writes does not
+ * blank out and re-read on every write.
+ */
+@Composable
+private fun <T> rememberEntryValue(entry: Entry<T>): T? {
+    var value by remember(entry) { mutableStateOf<T?>(null) }
+    LaunchedEffect(entry) {
+        entry.observe().collect { fetched -> if (fetched != null) value = fetched }
+    }
+    return value
 }
 
 /** A page that is there but does nothing yet. */
@@ -533,9 +537,6 @@ private fun TitleBar(
 @Composable
 private fun <T> rememberFlow(vararg keys: Any?, producer: () -> Flow<T>): Flow<T> =
     remember(*keys) { producer() }
-
-private val LazyPagingItems<*>.isFirstLoad: Boolean
-    get() = itemCount == 0 && loadState.refresh is LoadState.Loading
 
 /** One full width row out of a grid that is otherwise built for tiles. */
 private fun LazyGridScope.row(content: @Composable () -> Unit) =

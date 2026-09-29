@@ -1,12 +1,13 @@
 package ch.vitomaiocchi.navidromeclient.ui
 
-import androidx.paging.PagingData
 import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
@@ -15,7 +16,6 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.flow.Flow
@@ -36,9 +36,32 @@ internal fun testTrack(i: Int) = Track(
     duration = 3.minutes,
 )
 
-internal class TestTrackListItem(private val track: Track) : TrackListItem {
-    override suspend fun fetch(): Flow<Track?> = flowOf(track)
+/** A row that is already in hand, so its entry resolves on the first read. */
+internal class TestTrackEntry(private val track: Track) : Entry<Track> {
+    override fun observe(): Flow<Track?> = flowOf(track)
 }
+
+/** A [LazyList] over entries that are already made. */
+internal class TestLazyList<T>(private val entries: List<Entry<T>>) : LazyList<T> {
+    override val size: Int get() = entries.size
+    override fun get(index: Int): Entry<T> = entries[index]
+    override fun slice(from: Int, count: Int): LazyList<T> {
+        val start = from.coerceIn(0, entries.size)
+        val end = (start + count.coerceAtLeast(0)).coerceIn(start, entries.size)
+        return TestLazyList(entries.subList(start, end))
+    }
+}
+
+internal fun <T> testLazyList(values: List<T>): LazyList<T> =
+    TestLazyList(values.map { value ->
+        object : Entry<T> {
+            override fun observe(): Flow<T?> = flowOf(value)
+        }
+    })
+
+/** A [LazyList] over fixed tracks, one entry per track. */
+internal fun testTrackList(tracks: List<Track>): LazyList<Track> =
+    TestLazyList(tracks.map { TestTrackEntry(it) })
 
 internal class FakeImageSource : ImageSource {
     override fun coverArt(track: Track, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
@@ -48,16 +71,17 @@ internal class FakeImageSource : ImageSource {
 }
 
 internal open class FakeMediaLibrary(val playlists: List<Playlist> = emptyList()) : MediaLibrary {
-    override fun getTracks(trackList: TrackList): Flow<List<TrackListItem>> =
-        flowOf((1..5).map { TestTrackListItem(testTrack(it)) })
+    override fun getTracks(trackList: TrackList): Flow<LazyList<Track>> =
+        flowOf(testTrackList((1..5).map { testTrack(it) }))
 
-    override fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<PagingData<Album>> =
-        flowOf(PagingData.empty())
+    override fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<LazyList<Album>> =
+        flowOf(testLazyList(emptyList()))
 
-    override fun getArtists(sortType: SortType, sortOrder: SortOrder): Flow<PagingData<Artist>> =
-        flowOf(PagingData.empty())
+    override fun getArtists(sortType: SortType, sortOrder: SortOrder): Flow<LazyList<Artist>> =
+        flowOf(testLazyList(emptyList()))
 
-    override fun search(query: String): Flow<PagingData<SearchResult>> = flowOf(PagingData.empty())
+    override fun search(query: String): Flow<LazyList<SearchResult>> =
+        flowOf(testLazyList(emptyList()))
 
     override fun getPlaylists(): Flow<List<Playlist>> = flowOf(playlists)
     override fun artistAlbums(artistId: String): Flow<List<Album>> = flowOf(emptyList())
@@ -84,7 +108,14 @@ internal class FakePlayer : Player {
     private val stateFlow = MutableStateFlow(PlayerState.PLAYING)
     private val positionFlow = MutableStateFlow(Duration.ZERO)
     val current = MutableStateFlow<Track?>(null)
-    val queueFlow = MutableStateFlow(Queue(null, emptyList(), emptyList(), TrackList.Empty))
+    val queueFlow = MutableStateFlow(
+        Queue(
+            trackList = TrackList.Empty,
+            current = null,
+            activeQueue = testLazyList(emptyList()),
+            passiveQueue = testLazyList(emptyList()),
+        )
+    )
 
     override val state: Flow<PlayerState> = stateFlow
     override val currentTrack: Flow<Track?> = current
@@ -93,13 +124,12 @@ internal class FakePlayer : Player {
     override val queue: Flow<Queue> = queueFlow
 
     fun playQueue(tracks: List<Track>, activeSize: Int = tracks.size - 1) {
-        val items = tracks.map { TestTrackListItem(it) }
         current.value = tracks.firstOrNull()
         queueFlow.value = Queue(
-            current = items.firstOrNull(),
-            activeQueue = items.drop(1).take(activeSize),
-            passiveQueue = items.drop(1 + activeSize),
             trackList = TrackList.Empty,
+            current = tracks.firstOrNull(),
+            activeQueue = testTrackList(tracks.drop(1).take(activeSize)),
+            passiveQueue = testTrackList(tracks.drop(1 + activeSize)),
         )
     }
 
@@ -121,8 +151,8 @@ internal class FakePlayer : Player {
  */
 internal class FakeOrderingPlayer(private val tracks: List<Track>, active: Int) : Player {
 
-    private class Entry(val track: Track) : TrackListItem {
-        override suspend fun fetch(): Flow<Track?> = flowOf(track)
+    private class Entry(val track: Track) : ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry<Track> {
+        override fun observe(): Flow<Track?> = flowOf(track)
     }
 
     private val entries = tracks.map { Entry(it) }
@@ -144,10 +174,10 @@ internal class FakeOrderingPlayer(private val tracks: List<Track>, active: Int) 
     val autoplay: List<String> get() = passiveQueue.map { it.track.id }
 
     private fun queueNow() = Queue(
-        current = entries.first(),
-        activeQueue = activeQueue.toList(),
-        passiveQueue = passiveQueue.toList(),
         trackList = TrackList.Empty,
+        current = entries.first().track,
+        activeQueue = TestLazyList(activeQueue.toList()),
+        passiveQueue = TestLazyList(passiveQueue.toList()),
     )
 
     override val state: Flow<PlayerState> = flowOf(PlayerState.PLAYING)
