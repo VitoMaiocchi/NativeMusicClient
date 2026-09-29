@@ -61,7 +61,7 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
 import kotlinx.coroutines.flow.Flow
 
 /** The backend sorts; the ui just has to ask for something. */
-private val LibrarySort = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING)
+private val LibrarySort = TrackList.Library(SortType.TOP_RATED, SortOrder.DESCENDING)
 
 /** "Liked songs": the library ordered by when tracks were starred, newest first. */
 private val StarredTracksSort = TrackList.Library(SortType.STARRED_DATE, SortOrder.DESCENDING)
@@ -183,7 +183,7 @@ private fun PlaylistsPage(nav: AppNavigationViewModel, library: MediaLibrary, im
 
 @Composable
 private fun AlbumsPage(nav: AppNavigationViewModel, library: MediaLibrary, imageSource: ImageSource) {
-    val loaded by rememberFlow(library) { library.getAlbums(SortType.MOST_PLAYED, SortOrder.DESCENDING) }
+    val loaded by rememberFlow(library) { library.getAlbums(SortType.TOP_RATED, SortOrder.DESCENDING) }
         .collectAsState(initial = null)
     val albums = loaded
     if (albums == null || albums.size == 0) {
