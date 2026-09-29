@@ -1,8 +1,6 @@
 package ch.vitomaiocchi.navidromeclient
 
 import android.content.Context
-import ch.vitomaiocchi.navidromeclient.dummy.DummyImageSource
-import ch.vitomaiocchi.navidromeclient.dummy.DummyMediaLibrary
 import ch.vitomaiocchi.navidromeclient.imageSource.CoilImageSource
 import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
@@ -17,33 +15,23 @@ import kotlinx.coroutines.CoroutineScope
  * only module that may see every implementation, so this is the one place they
  * are constructed and wired to each other.
  *
- * [mediaLibrary] is the real [MediaRepository] as soon as a server is
- * configured - see the credentials :app bakes in from `credentials.env`. On a
- * fresh checkout there are none, so the fake library stands in and the app still
- * runs.
+ * [mediaLibrary] is the real [MediaRepository], built from the credentials :app
+ * bakes in from `credentials.env`.
  *
- * [imageSource] follows that same decision: [CoilImageSource] over the real
- * library, [DummyImageSource] over the fake one. It has to, because the real
- * source fetches the urls the library hands it, and the fake library's urls
- * point at nothing.
+ * [imageSource] is the real [CoilImageSource] over that library, because the
+ * source fetches the urls the library hands it.
  *
- * [player] is the real [PlayerController] over whichever library was chosen. Its
- * stream urls come from that library, so on a fresh checkout - where the fake
- * library's urls point at nothing - playback has nothing to fetch and stays put;
- * elsewhere it streams for real. The queue is real in both cases.
+ * [player] is the real [PlayerController] over that same library, resolving
+ * stream urls through it. The queue is real.
  */
 class AppBackend(
     context: Context,
     scope: CoroutineScope,
     credentials: BackendCredentials = buildCredentials(),
 ) {
-    private val serverConfigured: Boolean = credentials.isConfigured
+    val mediaLibrary: MediaLibrary = MediaRepository(context, credentials)
 
-    val mediaLibrary: MediaLibrary =
-        if (serverConfigured) MediaRepository(context, credentials) else DummyMediaLibrary()
-
-    val imageSource: ImageSource =
-        if (serverConfigured) CoilImageSource(context, mediaLibrary) else DummyImageSource()
+    val imageSource: ImageSource = CoilImageSource(context, mediaLibrary)
 
     val player: Player = PlayerController(context, mediaLibrary, scope)
 }
@@ -54,7 +42,3 @@ internal fun buildCredentials(): BackendCredentials = BackendCredentials(
     username = BuildConfig.SUBSONIC_USER,
     password = BuildConfig.SUBSONIC_PASSWORD,
 )
-
-/** A server needs at least an address and a user; a passwordless server is allowed. */
-internal val BackendCredentials.isConfigured: Boolean
-    get() = baseUrl.isNotBlank() && username.isNotBlank()

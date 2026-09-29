@@ -41,8 +41,8 @@ private const val TAG = "ImageSource"
  * playlist byte-identical, so Coil de-duplicates them, answers the second from its
  * cache and the server is asked only once. One request, one image - and it is
  * always the full-resolution one. 1024 is the widest cover edge the app asks for
- * elsewhere (the [ImageSource] callers and the dummy source both cap at 1024), so
- * it is a full-resolution request here.
+ * elsewhere (the [ImageSource] callers cap at 1024), so it is a full-resolution
+ * request here.
  */
 internal const val PLAYLIST_COVER_PIXELS: Int = 1024
 

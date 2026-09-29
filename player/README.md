@@ -51,9 +51,8 @@ document is the build spec; section 11 records the review decisions.
 | `Scrobbler.kt` | reports a play at `min(50%, 1 minute)`, once per play |
 | `PlayerControllerTest.kt`, `QueueCoreTest.kt`, `MediaControlsTest.kt` | JVM tests against a fake engine |
 
-`:app`'s `AppBackend` builds `PlayerController` over whichever `MediaLibrary` it
-picked, so the real player is what the ui runs against. The dummy player, its
-placeholder tone and the `DummyBackend` it lived in are gone.
+`:app`'s `AppBackend` builds `PlayerController` over the real `MediaLibrary`, so
+the real player is what the ui runs against.
 
 ## 1. Scope
 
@@ -316,11 +315,7 @@ export PATH=/opt/jdk21/bin:/opt/android-sdk/cmdline-tools/latest/bin:/opt/androi
 Kept here deliberately so the deferred pieces are not forgotten.
 
 1. ~~**Wire the real player into `:app`.**~~ **Done.** `AppBackend.player` is
-   `PlayerController(context, mediaLibrary, scope)`; `DummyPlayer`, `DummyBackend`,
-   `PlaceholderAudio`, `Tone` and their tests were deleted. One consequence to
-   keep in mind: without a configured server the fake library's stream urls point
-   at nothing, so playback has nothing to fetch and stays put - the queue is real
-   either way.
+   `PlayerController(context, mediaLibrary, scope)`, over the real library.
 2. **`DownloadManager` + `DownloadBudgetManager`.** Explicit, persistent,
    bounded (~30 GB), priority-tiered; WorkManager periodic + event-triggered
    (debounced); reads priority signals from `:mediaLibrary`, diffs desired vs.
@@ -351,9 +346,8 @@ Kept here deliberately so the deferred pieces are not forgotten.
 1. Scope: playback + queue now; future items listed in section 10.
 2. May touch `:app` manifest for the `MediaSessionService` / permissions.
 3. May add Media3 to `gradle/libs.versions.toml`.
-4. ~~`:app` keeps `DummyPlayer` for now; not wired to the real controller.~~
-   Superseded: the real `PlayerController` is wired into `:app` and the dummy is
-   retired (section 10, item 1).
+4. ~~`:app` does not use the real player controller yet.~~
+   Superseded: the real `PlayerController` is wired into `:app`.
 5. Install local toolchain and compile/test here.
 6. `previous()` walks back internal history; going back re-pins the track that was
    playing so a following `next()` replays it (section 5.1).

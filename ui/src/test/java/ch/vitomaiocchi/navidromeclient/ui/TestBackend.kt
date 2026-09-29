@@ -147,9 +147,9 @@ internal class FakePlayer : Player {
 }
 
 /**
- * A player whose queue is a real list that moves when it is asked to, the way the
- * dummy backend does, and that writes down every move. A test can then tell what a
- * drag asked the player for from what the list chose to draw.
+ * A player whose queue is a real list that moves when it is asked to, and that
+ * writes down every move. A test can then tell what a drag asked the player for
+ * from what the list chose to draw.
  */
 internal class FakeOrderingPlayer(private val tracks: List<Track>, active: Int) : Player {
 

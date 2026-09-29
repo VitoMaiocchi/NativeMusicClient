@@ -7,7 +7,7 @@ classpath, so the import does not resolve.
 ## Layout
 
 ```
-:app            root — composition + scratch (MainActivity.kt, debug.kt, res/)
+:app            root — composition (MainActivity.kt, res/)
 :interfaces     contract hub — MediaLibrary, ImageSource, Player + data types
 :mediaLibrary   implements MediaLibrary  (Subsonic / Navidrome networking)
 :imageSource    implements ImageSource   (image loading + offline cache)
