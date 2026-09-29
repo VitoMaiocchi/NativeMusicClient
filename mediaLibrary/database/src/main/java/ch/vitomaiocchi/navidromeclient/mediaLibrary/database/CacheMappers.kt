@@ -1,15 +1,15 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.database
 
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Album
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Artist
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Playlist
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibAlbum
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibArtist
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPlaylist
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
 import kotlin.time.Duration.Companion.milliseconds
 
 // Domain <-> cache mapping. Durations are stored as milliseconds because SQLite
 // has no Duration; timestamps are already epoch millis so they sort in SQL.
 
-internal fun Track.toEntity(): TrackEntity = TrackEntity(
+internal fun LibTrack.toEntity(): TrackEntity = TrackEntity(
     id = id,
     title = title,
     artist = artist,
@@ -28,7 +28,7 @@ internal fun Track.toEntity(): TrackEntity = TrackEntity(
     size = size,
 )
 
-internal fun TrackEntity.toDomain(): Track = Track(
+internal fun TrackEntity.toDomain(): LibTrack = LibTrack(
     id = id,
     title = title,
     artist = artist,
@@ -47,7 +47,7 @@ internal fun TrackEntity.toDomain(): Track = Track(
     size = size,
 )
 
-internal fun Album.toEntity(): AlbumEntity = AlbumEntity(
+internal fun LibAlbum.toEntity(): AlbumEntity = AlbumEntity(
     id = id,
     name = name,
     artist = artist,
@@ -62,7 +62,7 @@ internal fun Album.toEntity(): AlbumEntity = AlbumEntity(
     year = year,
 )
 
-internal fun AlbumEntity.toDomain(): Album = Album(
+internal fun AlbumEntity.toDomain(): LibAlbum = LibAlbum(
     id = id,
     name = name,
     artist = artist,
@@ -77,7 +77,7 @@ internal fun AlbumEntity.toDomain(): Album = Album(
     year = year,
 )
 
-internal fun Artist.toEntity(): ArtistEntity = ArtistEntity(
+internal fun LibArtist.toEntity(): ArtistEntity = ArtistEntity(
     id = id,
     name = name,
     coverArt = coverArt,
@@ -89,7 +89,7 @@ internal fun Artist.toEntity(): ArtistEntity = ArtistEntity(
     albumCount = albumCount,
 )
 
-internal fun ArtistEntity.toDomain(): Artist = Artist(
+internal fun ArtistEntity.toDomain(): LibArtist = LibArtist(
     id = id,
     name = name,
     coverArt = coverArt,
@@ -101,7 +101,7 @@ internal fun ArtistEntity.toDomain(): Artist = Artist(
     albumCount = albumCount,
 )
 
-internal fun Playlist.toEntity(): PlaylistEntity = PlaylistEntity(
+internal fun LibPlaylist.toEntity(): PlaylistEntity = PlaylistEntity(
     id = id,
     name = name,
     coverArt = coverArt,
@@ -112,7 +112,7 @@ internal fun Playlist.toEntity(): PlaylistEntity = PlaylistEntity(
     ownerName = ownerName,
 )
 
-internal fun PlaylistEntity.toDomain(): Playlist = Playlist(
+internal fun PlaylistEntity.toDomain(): LibPlaylist = LibPlaylist(
     id = id,
     name = name,
     coverArt = coverArt,

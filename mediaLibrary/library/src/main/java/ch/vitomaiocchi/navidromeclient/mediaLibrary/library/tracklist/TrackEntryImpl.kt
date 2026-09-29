@@ -2,7 +2,7 @@ package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.tracklist
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.LocalLibrary
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.paging.PAGE_SIZE
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -22,16 +22,16 @@ internal class TrackEntryImpl(
     private val source: TrackListSource,
     private val loader: TrackListLoader,
     private val local: LocalLibrary,
-) : Entry<Track> {
+) : Entry<LibTrack> {
 
     // Once a row has been read it is known, so a later caller can be handed it
     // without another read: that is what [peek] promises.
     @Volatile
-    private var cached: Track? = null
+    private var cached: LibTrack? = null
 
-    override fun peek(): Track? = cached
+    override fun peek(): LibTrack? = cached
 
-    override fun observe(): Flow<Track?> = flow {
+    override fun observe(): Flow<LibTrack?> = flow {
         emit(load())
         if (cachedTrackId == null && cached == null) {
             loader.ensurePage(source, position / PAGE_SIZE)
@@ -40,9 +40,9 @@ internal class TrackEntryImpl(
     }.distinctUntilChanged()
 
     /** The row, read at most once; never fetches the page it lives on. */
-    private suspend fun load(): Track? = cached ?: read().also { cached = it }
+    private suspend fun load(): LibTrack? = cached ?: read().also { cached = it }
 
-    private suspend fun read(): Track? {
+    private suspend fun read(): LibTrack? {
         val id = cachedTrackId ?: local.trackIdAt(source.key, position) ?: return null
         return local.track(id)
     }

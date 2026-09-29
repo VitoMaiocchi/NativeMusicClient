@@ -1,4 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types
+package ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base
 
 import kotlin.time.Duration
 
@@ -10,7 +10,7 @@ import kotlin.time.Duration
  * which is what the cache needs to order a list without asking the server.
  * Timestamps are milliseconds since the Unix epoch so SQLite can sort them.
  */
-data class Track(
+data class LibTrack(
     val id: String,
     val title: String,
     val artist: String,

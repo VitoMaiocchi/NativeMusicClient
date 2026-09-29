@@ -9,14 +9,14 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.database.RoomLocalLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.AlbumDetail
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.ArtistDetail
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.LocalLibrary
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.Page
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Page
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.PlaylistDetail
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.SearchPage
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Album
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Artist
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Playlist
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibAlbum
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibArtist
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPlaylist
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.tracklist.TrackListLoader
 import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
@@ -109,12 +109,12 @@ class OfflineTrackListTest {
 
         var calls = 0
 
-        override suspend fun songsPage(
+        override suspend fun tracksPage(
             sortType: SortType,
             sortOrder: SortOrder,
             offset: Int,
             size: Int,
-        ): Page<Track> {
+        ): Page<LibTrack> {
             calls++
             if (!online) throw IOException("offline")
             val items = (offset until minOf(offset + size, TOTAL)).map { track(it) }
@@ -126,19 +126,19 @@ class OfflineTrackListTest {
             sortOrder: SortOrder,
             offset: Int,
             size: Int,
-        ): Page<Album> = unsupported()
+        ): Page<LibAlbum> = unsupported()
 
         override suspend fun artistsPage(
             sortType: SortType,
             sortOrder: SortOrder,
             offset: Int,
             size: Int,
-        ): Page<Artist> = unsupported()
+        ): Page<LibArtist> = unsupported()
 
-        override suspend fun song(id: String): Track? = unsupported()
+        override suspend fun track(id: String): LibTrack? = unsupported()
         override suspend fun album(id: String): AlbumDetail = unsupported()
         override suspend fun artist(id: String): ArtistDetail = unsupported()
-        override suspend fun playlists(): List<Playlist> = unsupported()
+        override suspend fun playlists(): List<LibPlaylist> = unsupported()
         override suspend fun playlist(id: String): PlaylistDetail = unsupported()
         override suspend fun search(query: String, offset: Int, size: Int): SearchPage = unsupported()
         override suspend fun setRating(id: String, rating: Int) = unsupported()
@@ -153,7 +153,7 @@ class OfflineTrackListTest {
     private companion object {
         const val TOTAL = 120
 
-        fun track(position: Int) = Track(
+        fun track(position: Int) = LibTrack(
             id = "track-$position",
             title = "Track $position",
             artist = "Artist",

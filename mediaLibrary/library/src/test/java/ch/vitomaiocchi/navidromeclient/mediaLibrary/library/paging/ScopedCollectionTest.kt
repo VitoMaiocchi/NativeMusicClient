@@ -1,7 +1,7 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.paging
 
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.CollectionStore
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.Page
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Page
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Dispatchers

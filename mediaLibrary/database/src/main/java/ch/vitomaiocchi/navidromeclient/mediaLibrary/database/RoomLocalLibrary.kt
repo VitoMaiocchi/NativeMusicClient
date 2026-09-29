@@ -9,10 +9,10 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.CollectionStore
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.LocalLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.TrackListEntry
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Album
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Artist
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Playlist
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibAlbum
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibArtist
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPlaylist
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -24,58 +24,58 @@ class RoomLocalLibrary(private val db: MusicDatabase) : LocalLibrary {
 
     // --- Single rows ---
 
-    override fun observeTrack(id: String): Flow<Track?> =
+    override fun observeTrack(id: String): Flow<LibTrack?> =
         db.trackDao().observe(id).map { it?.toDomain() }
 
-    override fun observeAlbum(id: String): Flow<Album?> =
+    override fun observeAlbum(id: String): Flow<LibAlbum?> =
         db.albumDao().observe(id).map { it?.toDomain() }
 
-    override fun observeArtist(id: String): Flow<Artist?> =
+    override fun observeArtist(id: String): Flow<LibArtist?> =
         db.artistDao().observe(id).map { it?.toDomain() }
 
-    override fun observePlaylist(id: String): Flow<Playlist?> =
+    override fun observePlaylist(id: String): Flow<LibPlaylist?> =
         db.playlistDao().observe(id).map { it?.toDomain() }
 
-    override fun observePlaylists(): Flow<List<Playlist>> =
+    override fun observePlaylists(): Flow<List<LibPlaylist>> =
         db.playlistDao().observeAll().map { list -> list.map { it.toDomain() } }
 
-    override fun observeArtistAlbums(artistId: String): Flow<List<Album>> =
+    override fun observeArtistAlbums(artistId: String): Flow<List<LibAlbum>> =
         db.artistAlbumDao().observe(artistId).map { list -> list.map { it.toDomain() } }
 
-    override suspend fun track(id: String): Track? = db.trackDao().get(id)?.toDomain()
+    override suspend fun track(id: String): LibTrack? = db.trackDao().get(id)?.toDomain()
 
-    override suspend fun album(id: String): Album? = db.albumDao().get(id)?.toDomain()
+    override suspend fun album(id: String): LibAlbum? = db.albumDao().get(id)?.toDomain()
 
-    override suspend fun artist(id: String): Artist? = db.artistDao().get(id)?.toDomain()
+    override suspend fun artist(id: String): LibArtist? = db.artistDao().get(id)?.toDomain()
 
-    override suspend fun playlist(id: String): Playlist? = db.playlistDao().get(id)?.toDomain()
+    override suspend fun playlist(id: String): LibPlaylist? = db.playlistDao().get(id)?.toDomain()
 
     // --- Writes ---
 
-    override suspend fun putTracks(items: List<Track>) {
+    override suspend fun putTracks(items: List<LibTrack>) {
         if (items.isNotEmpty()) db.trackDao().upsert(items.map { it.toEntity() })
     }
 
-    override suspend fun putAlbums(items: List<Album>) {
+    override suspend fun putAlbums(items: List<LibAlbum>) {
         if (items.isNotEmpty()) db.albumDao().upsert(items.map { it.toEntity() })
     }
 
-    override suspend fun putArtists(items: List<Artist>) {
+    override suspend fun putArtists(items: List<LibArtist>) {
         if (items.isNotEmpty()) db.artistDao().upsert(items.map { it.toEntity() })
     }
 
-    override suspend fun putPlaylists(items: List<Playlist>) {
+    override suspend fun putPlaylists(items: List<LibPlaylist>) {
         if (items.isNotEmpty()) db.playlistDao().upsert(items.map { it.toEntity() })
     }
 
-    override suspend fun replacePlaylists(items: List<Playlist>) {
+    override suspend fun replacePlaylists(items: List<LibPlaylist>) {
         val entities = items.map { it.toEntity() }
         db.playlistDao().upsert(entities)
         // An empty response must not wipe the cache: `NOT IN ()` is not valid SQL.
         if (entities.isNotEmpty()) db.playlistDao().deleteMissing(entities.map { it.id })
     }
 
-    override suspend fun putArtistDetail(artistId: String, artist: Artist, albums: List<Album>) =
+    override suspend fun putArtistDetail(artistId: String, artist: LibArtist, albums: List<LibAlbum>) =
         db.withTransaction {
             db.artistDao().upsert(listOf(artist.toEntity()))
             db.albumDao().upsert(albums.map { it.toEntity() })
@@ -90,9 +90,9 @@ class RoomLocalLibrary(private val db: MusicDatabase) : LocalLibrary {
 
     // --- Paged collections ---
 
-    override fun albumStore(): CollectionStore<Album> = AlbumCollectionStore(db)
+    override fun albumStore(): CollectionStore<LibAlbum> = AlbumCollectionStore(db)
 
-    override fun artistStore(): CollectionStore<Artist> = ArtistCollectionStore(db)
+    override fun artistStore(): CollectionStore<LibArtist> = ArtistCollectionStore(db)
 
     // --- Offline sort, covering every SortType ---
 
@@ -101,7 +101,7 @@ class RoomLocalLibrary(private val db: MusicDatabase) : LocalLibrary {
         sortOrder: SortOrder,
         offset: Int,
         limit: Int,
-    ): List<Track> = db.trackDao()
+    ): List<LibTrack> = db.trackDao()
         .sorted(sortQuery("tracks", trackSortColumn(sortType), sortOrder, offset, limit))
         .map { it.toDomain() }
 
@@ -110,7 +110,7 @@ class RoomLocalLibrary(private val db: MusicDatabase) : LocalLibrary {
         sortOrder: SortOrder,
         offset: Int,
         limit: Int,
-    ): List<Album> = db.albumDao()
+    ): List<LibAlbum> = db.albumDao()
         .sorted(sortQuery("albums", albumSortColumn(sortType), sortOrder, offset, limit))
         .map { it.toDomain() }
 
@@ -119,7 +119,7 @@ class RoomLocalLibrary(private val db: MusicDatabase) : LocalLibrary {
         sortOrder: SortOrder,
         offset: Int,
         limit: Int,
-    ): List<Artist> = db.artistDao()
+    ): List<LibArtist> = db.artistDao()
         .sorted(sortQuery("artists", artistSortColumn(sortType), sortOrder, offset, limit))
         .map { it.toDomain() }
 
@@ -138,7 +138,7 @@ class RoomLocalLibrary(private val db: MusicDatabase) : LocalLibrary {
     override suspend fun saveTrackListPage(
         scopeKey: String,
         offset: Int,
-        tracks: List<Track>,
+        tracks: List<LibTrack>,
         serverTotal: Int?,
         replace: Boolean,
     ) = db.withTransaction {
@@ -160,8 +160,8 @@ class RoomLocalLibrary(private val db: MusicDatabase) : LocalLibrary {
     }
 }
 
-private class AlbumCollectionStore(private val db: MusicDatabase) : CollectionStore<Album> {
-    override suspend fun slice(scopeKey: String, offset: Int, size: Int): List<Album> =
+private class AlbumCollectionStore(private val db: MusicDatabase) : CollectionStore<LibAlbum> {
+    override suspend fun slice(scopeKey: String, offset: Int, size: Int): List<LibAlbum> =
         db.albumDao().slice(scopeKey, offset, size).map { it.toDomain() }
 
     override suspend fun cachedCount(scopeKey: String, from: Int, to: Int): Int =
@@ -172,14 +172,14 @@ private class AlbumCollectionStore(private val db: MusicDatabase) : CollectionSt
     override suspend fun setTotal(scopeKey: String, total: Int) =
         db.albumListDao().setTotal(AlbumListMetaEntity(scopeKey, total))
 
-    override suspend fun write(scopeKey: String, offset: Int, items: List<Album>) = db.withTransaction {
+    override suspend fun write(scopeKey: String, offset: Int, items: List<LibAlbum>) = db.withTransaction {
         db.albumDao().upsert(items.map { it.toEntity() })
         db.albumListDao().upsert(
             items.mapIndexed { i, album -> AlbumListEntryEntity(scopeKey, offset + i, album.id) },
         )
     }
 
-    override suspend fun replace(scopeKey: String, items: List<Album>) = db.withTransaction {
+    override suspend fun replace(scopeKey: String, items: List<LibAlbum>) = db.withTransaction {
         if (items.isNotEmpty()) db.albumDao().upsert(items.map { it.toEntity() })
         db.albumListDao().deleteFrom(scopeKey, items.size)
         db.albumListDao().upsert(
@@ -188,8 +188,8 @@ private class AlbumCollectionStore(private val db: MusicDatabase) : CollectionSt
     }
 }
 
-private class ArtistCollectionStore(private val db: MusicDatabase) : CollectionStore<Artist> {
-    override suspend fun slice(scopeKey: String, offset: Int, size: Int): List<Artist> =
+private class ArtistCollectionStore(private val db: MusicDatabase) : CollectionStore<LibArtist> {
+    override suspend fun slice(scopeKey: String, offset: Int, size: Int): List<LibArtist> =
         db.artistDao().slice(scopeKey, offset, size).map { it.toDomain() }
 
     override suspend fun cachedCount(scopeKey: String, from: Int, to: Int): Int =
@@ -200,14 +200,14 @@ private class ArtistCollectionStore(private val db: MusicDatabase) : CollectionS
     override suspend fun setTotal(scopeKey: String, total: Int) =
         db.artistListDao().setTotal(ArtistListMetaEntity(scopeKey, total))
 
-    override suspend fun write(scopeKey: String, offset: Int, items: List<Artist>) = db.withTransaction {
+    override suspend fun write(scopeKey: String, offset: Int, items: List<LibArtist>) = db.withTransaction {
         db.artistDao().upsert(items.map { it.toEntity() })
         db.artistListDao().upsert(
             items.mapIndexed { i, artist -> ArtistListEntryEntity(scopeKey, offset + i, artist.id) },
         )
     }
 
-    override suspend fun replace(scopeKey: String, items: List<Artist>) = db.withTransaction {
+    override suspend fun replace(scopeKey: String, items: List<LibArtist>) = db.withTransaction {
         if (items.isNotEmpty()) db.artistDao().upsert(items.map { it.toEntity() })
         db.artistListDao().deleteFrom(scopeKey, items.size)
         db.artistListDao().upsert(

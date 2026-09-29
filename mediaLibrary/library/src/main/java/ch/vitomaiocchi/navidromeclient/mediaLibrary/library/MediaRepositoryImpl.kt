@@ -13,10 +13,10 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.LocalLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Album as DomainAlbum
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Artist as DomainArtist
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Playlist as DomainPlaylist
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Track as DomainTrack
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibAlbum as DomainAlbum
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibArtist as DomainArtist
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPlaylist as DomainPlaylist
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack as DomainTrack
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.lazy.EagerLazyList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.lazy.emptyLazyList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.paging.PAGE_SIZE
@@ -197,7 +197,7 @@ class MediaRepositoryImpl(
     )
 
     private suspend fun ensureTrack(id: String) {
-        if (local.track(id) == null) remote.song(id)?.let { local.putTracks(listOf(it)) }
+        if (local.track(id) == null) remote.track(id)?.let { local.putTracks(listOf(it)) }
     }
 
     private suspend fun ensureAlbum(id: String) {

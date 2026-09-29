@@ -1,13 +1,13 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.network.subsonic
 
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Album
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Artist
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Playlist
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibAlbum
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibArtist
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPlaylist
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.toEpochMillis
 import kotlin.time.Duration.Companion.seconds
 
-internal fun SubsonicSongDto.toTrack(): Track = Track(
+internal fun SubsonicSongDto.toTrack(): LibTrack = LibTrack(
     id = id,
     title = title ?: path?.substringAfterLast('/') ?: id,
     artist = artist ?: albumArtists.firstOrNull()?.name ?: artists.firstOrNull()?.name ?: "",
@@ -25,7 +25,7 @@ internal fun SubsonicSongDto.toTrack(): Track = Track(
     size = size,
 )
 
-internal fun SubsonicAlbumDto.toAlbum(): Album = Album(
+internal fun SubsonicAlbumDto.toAlbum(): LibAlbum = LibAlbum(
     id = id,
     name = name.ifEmpty { title ?: album ?: id },
     artist = artist ?: artists.firstOrNull()?.name ?: "",
@@ -39,7 +39,7 @@ internal fun SubsonicAlbumDto.toAlbum(): Album = Album(
     year = year,
 )
 
-internal fun SubsonicArtistDto.toArtist(): Artist = Artist(
+internal fun SubsonicArtistDto.toArtist(): LibArtist = LibArtist(
     id = id,
     name = name.ifEmpty { id },
     coverArt = coverArt ?: id,
@@ -48,7 +48,7 @@ internal fun SubsonicArtistDto.toArtist(): Artist = Artist(
     albumCount = albumCount ?: 0,
 )
 
-internal fun SubsonicPlaylistDto.toPlaylist(): Playlist = Playlist(
+internal fun SubsonicPlaylistDto.toPlaylist(): LibPlaylist = LibPlaylist(
     id = id,
     name = name,
     coverArt = coverArt ?: id,

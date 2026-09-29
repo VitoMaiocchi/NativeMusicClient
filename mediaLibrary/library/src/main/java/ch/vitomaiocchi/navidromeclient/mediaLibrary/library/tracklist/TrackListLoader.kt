@@ -4,7 +4,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.LocalLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.lazy.LambdaLazyList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.paging.PAGE_SIZE
 import java.util.concurrent.ConcurrentHashMap
@@ -39,7 +39,7 @@ class TrackListLoader(
         TrackList.Empty -> null
     }
 
-    fun observe(source: TrackListSource): Flow<LazyList<Track>> {
+    fun observe(source: TrackListSource): Flow<LazyList<LibTrack>> {
         val loader = this
         return combine(
             local.observeTrackListMeta(source.key),

@@ -3,10 +3,10 @@ package ch.vitomaiocchi.navidromeclient.mediaLibrary.database
 import androidx.room.Room
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Album
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Artist
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Playlist
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibAlbum
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibArtist
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPlaylist
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -127,7 +127,7 @@ class LocalSortTest {
             (if (order == SortOrder.ASCENDING) ascending else ascending.reversed()).map { it.key }
         }
 
-    private fun track(id: String) = Track(
+    private fun track(id: String) = LibTrack(
         id = id,
         title = id,
         artist = "artist",
@@ -142,7 +142,7 @@ class LocalSortTest {
         starredAt = VALUES.getValue(SortType.STARRED_DATE).getValue(id),
     )
 
-    private fun album(id: String) = Album(
+    private fun album(id: String) = LibAlbum(
         id = id,
         name = id,
         artist = "artist",
@@ -155,7 +155,7 @@ class LocalSortTest {
         starredAt = VALUES.getValue(SortType.STARRED_DATE).getValue(id),
     )
 
-    private fun artist(id: String) = Artist(
+    private fun artist(id: String) = LibArtist(
         id = id,
         name = id,
         coverArt = id,
@@ -166,7 +166,7 @@ class LocalSortTest {
         starredAt = VALUES.getValue(SortType.STARRED_DATE).getValue(id),
     )
 
-    private fun playlist(id: String) = Playlist(
+    private fun playlist(id: String) = LibPlaylist(
         id = id,
         name = id,
         coverArt = id,

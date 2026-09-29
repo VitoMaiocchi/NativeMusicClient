@@ -1,8 +1,8 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome
 
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Album
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Artist
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibAlbum
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibArtist
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.toEpochMillis
 import kotlin.time.Duration.Companion.seconds
 
@@ -17,7 +17,7 @@ private fun NavidromeSongDto.displayArtist(): String =
 private fun NavidromeSongDto.displayArtistId(): String =
     artistId ?: albumArtistId ?: participants?.get("artist")?.firstOrNull()?.id ?: ""
 
-internal fun NavidromeSongDto.toTrack(): Track = Track(
+internal fun NavidromeSongDto.toTrack(): LibTrack = LibTrack(
     id = id,
     title = title ?: path?.substringAfterLast('/') ?: id,
     artist = displayArtist(),
@@ -36,7 +36,7 @@ internal fun NavidromeSongDto.toTrack(): Track = Track(
     size = size,
 )
 
-internal fun NavidromeAlbumDto.toAlbum(): Album = Album(
+internal fun NavidromeAlbumDto.toAlbum(): LibAlbum = LibAlbum(
     id = id,
     name = name ?: id,
     artist = albumArtist ?: "",
@@ -51,7 +51,7 @@ internal fun NavidromeAlbumDto.toAlbum(): Album = Album(
     year = maxYear ?: minYear,
 )
 
-internal fun NavidromeArtistDto.toArtist(): Artist = Artist(
+internal fun NavidromeArtistDto.toArtist(): LibArtist = LibArtist(
     id = id ?: "",
     name = name ?: id ?: "",
     coverArt = "ar-$id",

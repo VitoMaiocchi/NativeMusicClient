@@ -4,14 +4,14 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.AlbumDetail
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.ArtistDetail
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.Page
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Page
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.PlaylistDetail
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.SearchPage
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Album
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Artist
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Playlist
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibAlbum
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibArtist
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPlaylist
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome.AlbumSort
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome.ArtistSort
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome.Navidrome
@@ -49,12 +49,12 @@ class RemoteMediaLibrary(
     private val subsonic = Subsonic(baseUrl, username, password, salt)
     private val navidrome = Navidrome(baseUrl, username, password)
 
-    override suspend fun songsPage(
+    override suspend fun tracksPage(
         sortType: SortType,
         sortOrder: SortOrder,
         offset: Int,
         size: Int,
-    ): Page<Track> {
+    ): Page<LibTrack> {
         if (sortType == SortType.STARRED_DATE) {
             return starredPage(subsonic.getStarred2().songs.map { it.toTrack() }, sortOrder, offset, size)
         }
@@ -67,7 +67,7 @@ class RemoteMediaLibrary(
         sortOrder: SortOrder,
         offset: Int,
         size: Int,
-    ): Page<Album> {
+    ): Page<LibAlbum> {
         if (sortType == SortType.STARRED_DATE) {
             return starredPage(subsonic.getStarred2().albums.map { it.toAlbum() }, sortOrder, offset, size)
         }
@@ -80,7 +80,7 @@ class RemoteMediaLibrary(
         sortOrder: SortOrder,
         offset: Int,
         size: Int,
-    ): Page<Artist> {
+    ): Page<LibArtist> {
         if (sortType == SortType.STARRED_DATE) {
             return starredPage(subsonic.getStarred2().artists.map { it.toArtist() }, sortOrder, offset, size)
         }
@@ -88,7 +88,7 @@ class RemoteMediaLibrary(
         return Page(dtos.map { it.toArtist() }, total)
     }
 
-    override suspend fun song(id: String): Track? = subsonic.getSong(id)?.toTrack()
+    override suspend fun track(id: String): LibTrack? = subsonic.getSong(id)?.toTrack()
 
     override suspend fun album(id: String): AlbumDetail {
         val dto = subsonic.getAlbum(id) ?: throw IOException("album $id not found")
@@ -100,7 +100,7 @@ class RemoteMediaLibrary(
         return ArtistDetail(dto.toArtist(), dto.albums.map { it.toAlbum() })
     }
 
-    override suspend fun playlists(): List<Playlist> =
+    override suspend fun playlists(): List<LibPlaylist> =
         subsonic.getPlaylists().map { it.toPlaylist() }
 
     override suspend fun playlist(id: String): PlaylistDetail {
