@@ -1,7 +1,6 @@
 package ch.vitomaiocchi.navidromeclient.interfaces
 
 import kotlinx.coroutines.flow.Flow
-import androidx.paging.PagingData
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
@@ -9,16 +8,15 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SearchResult
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
 import kotlin.time.Duration
 
 interface MediaLibrary {
-    fun getTracks(trackList: TrackList): Flow<List<TrackListItem>>
-
-    fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<PagingData<Album>>
-    fun getArtists(sortType: SortType, sortOrder: SortOrder): Flow<PagingData<Artist>>
-    fun search(query: String): Flow<PagingData<SearchResult>>
+    fun getTracks(trackList: TrackList): Flow<LazyList<Track>>
+    fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<LazyList<Album>>
+    fun getArtists(sortType: SortType, sortOrder: SortOrder): Flow<LazyList<Artist>>
+    fun search(query: String): Flow<LazyList<SearchResult>>
 
     fun getPlaylists(): Flow<List<Playlist>>
     fun artistAlbums(artistId: String): Flow<List<Album>>

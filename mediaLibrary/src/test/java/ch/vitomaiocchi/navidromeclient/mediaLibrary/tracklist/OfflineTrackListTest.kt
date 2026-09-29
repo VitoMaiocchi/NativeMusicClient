@@ -33,7 +33,7 @@ import org.robolectric.annotation.Config
  * The Tracks screen pages lazily: it renders the full server length, and each row
  * pulls the page it sits in only when it is composed. Offline, that pull must
  * degrade to "this row is not cached" rather than throwing at the collector - the
- * row's `fetch()` is collected from a composable, so an `IOException` there takes
+ * row's `observe()` is collected from a composable, so an `IOException` there takes
  * the whole screen down.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -63,8 +63,8 @@ class OfflineTrackListTest {
 
         // Row 0 is cached; a row in a page that was never fetched must resolve to
         // nothing instead of failing the read.
-        assertEquals("track-0", withTimeout(10_000) { rows[0].fetch().last() }?.id)
-        assertNull(withTimeout(10_000) { rows[TOTAL - 1].fetch().last() })
+        assertEquals("track-0", withTimeout(10_000) { rows[0].observe().last() }?.id)
+        assertNull(withTimeout(10_000) { rows[TOTAL - 1].observe().last() })
     }
 
     @Test
@@ -77,8 +77,8 @@ class OfflineTrackListTest {
 
         val rows = withTimeout(10_000) { loader.observe(loader.source(list)!!).first() }
 
-        assertNull(withTimeout(10_000) { rows[60].fetch().last() })
-        assertNull(withTimeout(10_000) { rows[61].fetch().last() }) // same page, known unreachable
+        assertNull(withTimeout(10_000) { rows[60].observe().last() })
+        assertNull(withTimeout(10_000) { rows[61].observe().last() }) // same page, known unreachable
         assertEquals(callsAfterRefresh + 1, backend.calls)
     }
 
@@ -90,12 +90,12 @@ class OfflineTrackListTest {
 
         backend.online = false
         val rows = withTimeout(10_000) { loader.observe(loader.source(list)!!).first() }
-        assertNull(withTimeout(10_000) { rows[60].fetch().last() })
+        assertNull(withTimeout(10_000) { rows[60].observe().last() })
 
         backend.online = true
         loader.refresh(loader.source(list)!!) // a successful refresh means connectivity is back
 
-        assertEquals("track-60", withTimeout(10_000) { rows[60].fetch().last() }?.id)
+        assertEquals("track-60", withTimeout(10_000) { rows[60].observe().last() }?.id)
     }
 
     private class FakeBackend(var online: Boolean = true) : BackendAPI {

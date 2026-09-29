@@ -1,11 +1,5 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary
 import android.content.Context
-import androidx.paging.Pager
-import androidx.paging.PagingConfig
-import androidx.paging.PagingData
-import androidx.paging.PagingSource
-import androidx.paging.cachedIn
-import androidx.paging.map
 import androidx.room.withTransaction
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
@@ -16,9 +10,11 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.backend.BackendAPI
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.backend.DefaultBackendAPI
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.lazy.EagerLazyList
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.lazy.emptyLazyList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.MusicDatabase
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.toDomain
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.local.toEntity
@@ -27,13 +23,13 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.subsonic.Subsonic
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.paging.AlbumListScope
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.paging.ArtistListScope
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.paging.PAGE_SIZE
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.paging.ScopedPagingSource
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.paging.SearchPagingSource
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.paging.asLazyList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.tracklist.TrackListLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -68,36 +64,52 @@ class MediaRepository(
     private val backend: BackendAPI = DefaultBackendAPI(subsonic, navidrome)
     private val loader = TrackListLoader(backend, db)
 
-    // --- Tracklists (TrackListItem lists) ---
+    // --- Tracklists (lazy track lists) ---
 
-    override fun getTracks(trackList: TrackList): Flow<List<TrackListItem>> {
-        val source = loader.source(trackList) ?: return flowOf(emptyList())
+    override fun getTracks(trackList: TrackList): Flow<LazyList<Track>> {
+        val source = loader.source(trackList) ?: return flowOf(emptyLazyList<Track>())
         return loader.observe(source)
             .onStart { workScope.launch { runCatching { loader.refresh(source) } } }
     }
 
     // --- Paged collections ---
 
-    override fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<PagingData<Album>> {
+    override fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<LazyList<Album>> {
         val collection = AlbumListScope(backend, db, sortType, sortOrder)
-        return pager(enablePlaceholders = true) { ScopedPagingSource(collection) }
+        return collection.asLazyList { it.toDomain() }
             .onStart { workScope.launch { runCatching { collection.refresh() } } }
-            .map { data -> data.map { it.toDomain() } }
-            .cachedIn(workScope)
     }
 
-    override fun getArtists(sortType: SortType, sortOrder: SortOrder): Flow<PagingData<Artist>> {
+    override fun getArtists(sortType: SortType, sortOrder: SortOrder): Flow<LazyList<Artist>> {
         val collection = ArtistListScope(backend, db, sortType, sortOrder)
-        return pager(enablePlaceholders = true) { ScopedPagingSource(collection) }
+        return collection.asLazyList { it.toDomain() }
             .onStart { workScope.launch { runCatching { collection.refresh() } } }
-            .map { data -> data.map { it.toDomain() } }
-            .cachedIn(workScope)
     }
 
-    override fun search(query: String): Flow<PagingData<SearchResult>> {
+    override fun search(query: String): Flow<LazyList<SearchResult>> = flow {
         val trimmed = query.trim()
-        if (trimmed.length < MIN_SEARCH_LENGTH) return flowOf(PagingData.empty())
-        return pager { SearchPagingSource(backend, trimmed) }.cachedIn(workScope)
+        if (trimmed.length < MIN_SEARCH_LENGTH) {
+            emit(emptyLazyList<SearchResult>())
+            return@flow
+        }
+        emit(EagerLazyList(searchAll(trimmed)))
+    }
+
+    private suspend fun searchAll(query: String): List<SearchResult> {
+        val results = mutableListOf<SearchResult>()
+        var offset = 0
+        while (offset <= MAX_SEARCH_RESULTS) {
+            val page = backend.search(query, offset, PAGE_SIZE)
+            results += page.tracks.map { SearchResult.TrackResult(it) }
+            results += page.albums.map { SearchResult.AlbumResult(it) }
+            results += page.artists.map { SearchResult.ArtistResult(it) }
+            val exhausted = page.tracks.size < PAGE_SIZE &&
+                page.albums.size < PAGE_SIZE &&
+                page.artists.size < PAGE_SIZE
+            if (exhausted) break
+            offset += PAGE_SIZE
+        }
+        return results
     }
 
     // --- Whole lists ---
@@ -193,26 +205,6 @@ class MediaRepository(
 
     // --- Helpers ---
 
-    /**
-     * [pagingSourceFactory] is called once per generation - on start, and again
-     * whenever the previous source is invalidated (a Room write, a refresh).
-     * It must build a *new* source each time: returning a captured instance is
-     * rejected by Pager ("was re-used when Pager expected to create a new
-     * instance") and kills the process on the first invalidation, which is what
-     * a cache-first read provokes within seconds of launch.
-     */
-    private fun <T : Any> pager(
-        enablePlaceholders: Boolean = false,
-        pagingSourceFactory: () -> PagingSource<Int, T>,
-    ): Flow<PagingData<T>> = Pager(
-        config = PagingConfig(
-            pageSize = PAGE_SIZE,
-            initialLoadSize = PAGE_SIZE,
-            enablePlaceholders = enablePlaceholders,
-        ),
-        pagingSourceFactory = pagingSourceFactory,
-    ).flow
-
     private suspend fun ensureTrack(id: String) {
         if (db.trackDao().get(id) == null) {
             backend.song(id)?.let { db.trackDao().upsert(listOf(it.toEntity())) }
@@ -239,5 +231,6 @@ class MediaRepository(
 
     private companion object {
         const val MIN_SEARCH_LENGTH = 2
+        const val MAX_SEARCH_RESULTS = 500
     }
 }

@@ -4,7 +4,8 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -32,13 +33,9 @@ class PlayerControllerTest {
 
     private fun tracks(n: Int) = (1..n).map { testTrack(it) }
 
-    private fun ids(items: List<TrackListItem>): List<String> = items.map(::idOf)
-
-    private fun idOf(item: TrackListItem): String = when (item) {
-        is FakeItem -> item.track.id
-        is TrackItem -> item.track.id
-        else -> error("unexpected row: $item")
-    }
+    /** Reads each row's track, which is how a row is named in the assertions. */
+    private suspend fun ids(items: LazyList<Track>): List<String> =
+        (0 until items.size).map { items[it].observe().first()!!.id }
 
     private suspend fun PlayerController.currentId() = currentTrack.first()?.id
 
@@ -301,8 +298,8 @@ class PlayerControllerTest {
         player.queueAdd(testTrack(50))
 
         assertSame(
-            player.queue.first().activeQueue.single(),
-            player.queue.first().activeQueue.single(),
+            player.queue.first().activeQueue[0],
+            player.queue.first().activeQueue[0],
         )
     }
 

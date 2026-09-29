@@ -4,10 +4,11 @@ import android.content.Context
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
 import java.util.IdentityHashMap
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -19,7 +20,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 /**
@@ -27,11 +27,11 @@ import kotlinx.coroutines.launch
  * state the ui watches; everything below it - the actual decoding, buffering and
  * output - is an [AudioEngine].
  *
- * Laziness is the point. A tracklist is handed over as [TrackListItem]s that
- * nobody has read yet; the player reads exactly one of them, the row about to
- * play, and only when it is about to play. Skipping reads one more. The tail of
- * a ten thousand row list is never touched, which is why the queue is a list of
- * rows rather than a list of tracks.
+ * Laziness is the point. A tracklist is handed over as a [LazyList] whose rows
+ * nobody has read yet; the player reads exactly one row, the row about to play,
+ * and only when it is about to play. Skipping reads one more. The tail of a ten
+ * thousand row list is never touched, which is why the queue stores runs of rows
+ * rather than rows, and never a materialized track.
  *
  * Construction is by hand: :app builds it with the real engine, tests build it
  * with a fake. See the secondary constructor.
@@ -58,7 +58,7 @@ class PlayerController internal constructor(
      * when [previous] walks back to it. Identity-keyed: rows are told apart by
      * identity, as the ui tells them apart.
      */
-    private val resolved = IdentityHashMap<TrackListItem, Track>()
+    private val resolved = IdentityHashMap<Entry<Track>, Track>()
 
     private val _state = MutableStateFlow(PlayerState.STOPPED)
     private val _current = MutableStateFlow<Track?>(null)
@@ -99,11 +99,10 @@ class PlayerController internal constructor(
         val gen = ++generation
         scope.launch {
             val items = library.getTracks(trackList).first()
-            if (gen != generation || items.isEmpty()) return@launch
+            if (gen != generation || items.size == 0) return@launch
 
             // The user's own queue outlives the tracklist it was built on.
-            val kept = queueCore.activeQueue
-            val picked = queueCore.start(items, index, kept) ?: return@launch
+            val picked = queueCore.start(items, index) ?: return@launch
             queueCore.setTrackList(trackList)
             emitQueue()
             resolveAndStart(picked, 0, gen)
@@ -113,8 +112,9 @@ class PlayerController internal constructor(
     override fun play() {
         if (!queueCore.hasCurrent) {
             val head = queueCore.playHead() ?: return
+            val gen = ++generation
             emitQueue()
-            resolveAndStart(head, 0, generation)
+            resolveAndStart(head, 0, gen)
             return
         }
         playWhenReady = true
@@ -139,15 +139,18 @@ class PlayerController internal constructor(
             stop()
             return
         }
+        val gen = ++generation
         emitQueue()
-        resolveAndStart(nextItem, 0, generation)
+        resolveAndStart(nextItem, 0, gen)
     }
 
     override fun previous() {
+        generation++
         when (val back = queueCore.back()) {
+            // The track is already in hand, so there is nothing to read.
             is Back.Move -> {
                 emitQueue()
-                resolveAndStart(back.item, 0, generation)
+                beginTrack(back.track, 0)
             }
             // The first track of the tracklist: there is nowhere to go, so play
             // it again from the top.
@@ -189,10 +192,8 @@ class PlayerController internal constructor(
     }
 
     override fun queueAdd(track: Track) {
-        val item = TrackItem(track)
         // The track is in hand, so the row it becomes never has to be read.
-        resolved[item] = track
-        queueCore.add(item)
+        queueCore.add(track)
         emitQueue()
     }
 
@@ -215,27 +216,31 @@ class PlayerController internal constructor(
     }
 
     /** Reads the row and, if it is still the one that should play, starts it. */
-    private fun resolveAndStart(item: TrackListItem, positionMs: Long, gen: Int) {
+    private fun resolveAndStart(item: Entry<Track>, positionMs: Long, gen: Int) {
         scope.launch {
             val track = resolve(item) ?: return@launch
-            if (gen != generation || queueCore.current !== item) return@launch
+            if (gen != generation) return@launch
             beginTrack(track, positionMs)
         }
     }
 
-    private suspend fun resolve(item: TrackListItem): Track? {
+    private suspend fun resolve(item: Entry<Track>): Track? {
         resolved[item]?.let { return it }
-        val track = item.fetch().firstOrNull { it != null } ?: return null
+        // A row something already read comes straight from peek; only a row that
+        // is still unknown is worth a flow.
+        val track = item.peek() ?: item.observe().firstOrNull { it != null } ?: return null
         resolved[item] = track
         return track
     }
 
     private fun beginTrack(track: Track, positionMs: Long) {
         playWhenReady = true
+        queueCore.setCurrent(track)
         _current.value = track
         _duration.value = track.duration
         _position.value = positionMs.milliseconds
         _state.value = PlayerState.BUFFERING
+        emitQueue()
 
         engine.load(
             AudioRequest(
@@ -301,12 +306,4 @@ class PlayerController internal constructor(
     private companion object {
         const val POSITION_POLL_MS = 250L
     }
-}
-
-/**
- * A single track the user queued. It is already resolved, so its [fetch] is
- * immediate - the row never costs a read.
- */
-internal class TrackItem(val track: Track) : TrackListItem {
-    override suspend fun fetch(): Flow<Track?> = flowOf(track)
 }

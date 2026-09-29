@@ -40,7 +40,11 @@ internal class Media3AudioEngine(
         context,
         SessionRoutingPlayer(player, controls),
     )
-        .setId(SESSION_ID)
+        // Media3 requires the id to be unique across every session in the process.
+        // Production builds exactly one engine, but tests build one per composition
+        // root, so the id carries a per-instance suffix. Nothing looks the session up
+        // by id - the service takes it from [SessionRegistry].
+        .setId("$SESSION_ID-${INSTANCE_IDS.incrementAndGet()}")
         .apply {
             launchIntent(appContext)?.let { setSessionActivity(it) }
         }
@@ -137,6 +141,9 @@ internal class Media3AudioEngine(
     private companion object {
         const val SESSION_ID = "navidrome-client"
         const val TAG = "Media3AudioEngine"
+
+        /** Distinguishes the sessions of several engines in one process (tests). */
+        val INSTANCE_IDS = java.util.concurrent.atomic.AtomicLong()
 
         /** Tapping the notification's body opens the app. */
         fun launchIntent(context: Context): PendingIntent? =

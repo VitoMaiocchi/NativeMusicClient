@@ -39,11 +39,11 @@ suspend fun runApiSmokeTest(context: Context): String {
     runCatching {
         val items = withTimeout(TIMEOUT_MS) {
             library.getTracks(TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.DESCENDING))
-                .first { it.isNotEmpty() }
+                .first { it.size > 0 }
         }
         log("\ngetTracks(Library, recently added): ${items.size} rows")
-        items.take(3).forEach { item ->
-            val track = withTimeout(TIMEOUT_MS) { item.fetch().first { it != null } }
+        repeat(minOf(3, items.size)) { i ->
+            val track = withTimeout(TIMEOUT_MS) { items[i].observe().first { it != null } }
             if (sample == null) sample = track
             log("  - ${track?.title} / ${track?.artist}")
         }
@@ -60,7 +60,7 @@ suspend fun runApiSmokeTest(context: Context): String {
     runCatching {
         val albumId = sample?.albumId ?: error("no sample album id")
         val items = withTimeout(TIMEOUT_MS) {
-            library.getTracks(TrackList.Album(albumId)).first { it.isNotEmpty() }
+            library.getTracks(TrackList.Album(albumId)).first { it.size > 0 }
         }
         log("\ngetTracks(Album $albumId): ${items.size} rows")
     }.onFailure { log("getTracks(album) FAILED: $it") }

@@ -1,16 +1,16 @@
 package ch.vitomaiocchi.navidromeclient.player
 
-import androidx.paging.PagingData
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SearchResult
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.channels.BufferOverflow
@@ -30,6 +30,17 @@ internal fun testTrack(index: Int, duration: Duration = 3.minutes): Track = Trac
     duration = duration,
 )
 
+/** A [LazyList] over entries that are already made, so the test does not build one. */
+internal class FakeLazyList<T>(private val entries: List<Entry<T>>) : LazyList<T> {
+    override val size: Int get() = entries.size
+    override fun get(index: Int): Entry<T> = entries[index]
+    override fun slice(from: Int, count: Int): LazyList<T> {
+        val start = from.coerceIn(0, entries.size)
+        val end = (start + count.coerceAtLeast(0)).coerceIn(start, entries.size)
+        return FakeLazyList(entries.subList(start, end))
+    }
+}
+
 /**
  * Hands out rows that count how often they are read. That counter is how the
  * laziness rule is checked: playing a tracklist must read one row, not all of
@@ -42,17 +53,17 @@ internal class FakeLibrary(private val tracks: List<Track>) : MediaLibrary {
 
     val scrobbles = mutableListOf<String>()
 
-    val items: List<TrackListItem> = tracks.map { track -> FakeItem(track) { fetchCount++ } }
+    val items: List<Entry<Track>> = tracks.map { track -> FakeEntry(track) { fetchCount++ } }
 
-    override fun getTracks(trackList: TrackList): Flow<List<TrackListItem>> = flowOf(items)
+    override fun getTracks(trackList: TrackList): Flow<LazyList<Track>> = flowOf(FakeLazyList(items))
 
-    override fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<PagingData<Album>> =
-        flowOf(PagingData.empty())
+    override fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<LazyList<Album>> =
+        flowOf(FakeLazyList(emptyList()))
 
-    override fun getArtists(sortType: SortType, sortOrder: SortOrder): Flow<PagingData<Artist>> =
-        flowOf(PagingData.empty())
+    override fun getArtists(sortType: SortType, sortOrder: SortOrder): Flow<LazyList<Artist>> =
+        flowOf(FakeLazyList(emptyList()))
 
-    override fun search(query: String): Flow<PagingData<SearchResult>> = flowOf(PagingData.empty())
+    override fun search(query: String): Flow<LazyList<SearchResult>> = flowOf(FakeLazyList(emptyList()))
 
     override fun getPlaylists(): Flow<List<Playlist>> = flowOf(emptyList())
 
@@ -89,8 +100,15 @@ internal class FakeLibrary(private val tracks: List<Track>) : MediaLibrary {
     override fun getAudioStreamUrl(trackId: String): String = "stream/$trackId"
 }
 
-internal class FakeItem(val track: Track, private val onFetch: () -> Unit) : TrackListItem {
-    override suspend fun fetch(): Flow<Track?> {
+internal class FakeEntry(val track: Track, private val onFetch: () -> Unit) : Entry<Track> {
+    private var fetched = false
+
+    // A row counts as read only once it has been observed; before that there is
+    // nothing to peek, which is what keeps the fetch count honest.
+    override fun peek(): Track? = if (fetched) track else null
+
+    override fun observe(): Flow<Track?> {
+        fetched = true
         onFetch()
         return flowOf(track)
     }

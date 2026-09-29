@@ -213,7 +213,12 @@ class PlayerSheetTest {
         override val position: Flow<Duration> = flowOf(track.duration / 2)
         override val duration: Flow<Duration> = flowOf(track.duration)
         override val queue: Flow<Queue> = flowOf(
-            Queue(null, emptyList(), emptyList(), TrackList.Empty),
+            Queue(
+                trackList = TrackList.Empty,
+                current = null,
+                activeQueue = testLazyList(emptyList()),
+                passiveQueue = testLazyList(emptyList()),
+            ),
         )
 
         override fun play(trackList: TrackList, index: Int) = Unit

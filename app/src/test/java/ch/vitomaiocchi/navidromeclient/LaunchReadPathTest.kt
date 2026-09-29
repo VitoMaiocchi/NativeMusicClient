@@ -1,8 +1,5 @@
 package ch.vitomaiocchi.navidromeclient
 
-import androidx.paging.testing.ErrorRecovery
-import androidx.paging.testing.LoadErrorHandler
-import androidx.paging.testing.asSnapshot
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
@@ -13,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -39,32 +37,30 @@ class LaunchReadPathTest {
 
         runBlocking {
             withTimeout(30_000) {
-                assertEquals(emptyList<Any>(), repository.getPlaylists().first())
-                assertEquals(emptyList<Any>(), repository.artistAlbums("nope").first())
-                assertEquals(emptyList<Any>(), repository.getTracks(TrackList.Empty).first())
-                assertEquals(
-                    emptyList<Any>(),
-                    repository.getTracks(TrackList.Library(SortType.STARRED_DATE, SortOrder.DESCENDING)).first(),
+                assertTrue(repository.getPlaylists().first().isEmpty())
+                assertTrue(repository.artistAlbums("nope").first().isEmpty())
+                assertTrue(repository.getTracks(TrackList.Empty).first().size == 0)
+                assertTrue(
+                    repository.getTracks(TrackList.Library(SortType.STARRED_DATE, SortOrder.DESCENDING))
+                        .first().size == 0
                 )
-                assertEquals(emptyList<Any>(), repository.getTracks(TrackList.Album("nope")).first())
-                assertEquals(emptyList<Any>(), repository.getTracks(TrackList.Playlist("nope")).first())
+                assertTrue(repository.getTracks(TrackList.Album("nope")).first().size == 0)
+                assertTrue(repository.getTracks(TrackList.Playlist("nope")).first().size == 0)
 
                 assertNull(repository.track("nope").first())
                 assertNull(repository.album("nope").first())
                 assertNull(repository.artist("nope").first())
                 assertNull(repository.playlist("nope").first())
 
-                // Paged reads carry a LoadState.Error their screen can render; the
-                // flow itself must still deliver rather than throw.
-                assertEquals(
-                    emptyList<Any>(),
+                // An unreachable server still delivers an empty list; the flow must
+                // not surface the failure to its collector.
+                assertTrue(
                     repository.getAlbums(SortType.RECENTLY_ADDED, SortOrder.DESCENDING)
-                        .asSnapshot(onError = LoadErrorHandler { ErrorRecovery.RETURN_CURRENT_SNAPSHOT }),
+                        .first().size == 0
                 )
-                assertEquals(
-                    emptyList<Any>(),
+                assertTrue(
                     repository.getArtists(SortType.RECENTLY_ADDED, SortOrder.DESCENDING)
-                        .asSnapshot(onError = LoadErrorHandler { ErrorRecovery.RETURN_CURRENT_SNAPSHOT }),
+                        .first().size == 0
                 )
             }
         }

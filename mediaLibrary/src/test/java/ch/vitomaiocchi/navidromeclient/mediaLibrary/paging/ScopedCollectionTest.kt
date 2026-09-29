@@ -2,9 +2,17 @@ package ch.vitomaiocchi.navidromeclient.mediaLibrary.paging
 
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.backend.Page
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -88,6 +96,58 @@ class ScopedCollectionTest {
 
         assertEquals(emptyList<Int>(), collection.window(TOTAL, PAGE_SIZE))
         assertEquals(emptyList<Int>(), fetches)
+    }
+
+    /**
+     * The cold-cache case: the first list has no length at all, and the refresh
+     * that fills it in lands while the consumer is still busy with that first
+     * list, before it can subscribe for changes. A signal that is only an event
+     * is missed there and the grid stays empty; the version has to be state.
+     */
+    @Test
+    fun `a refresh that lands while the first list is still being collected is not lost`() = runBlocking {
+        val collection = FakeCollection("slow-collector")
+        val lengths = CopyOnWriteArrayList<Int>()
+
+        val job = launch(Dispatchers.Default) {
+            collection.asLazyList { it }.collect { list ->
+                lengths += list.size
+                // Stand in for a slow first frame: the refresh lands in here,
+                // after the list was built but before the collector subscribes.
+                if (lengths.size == 1) delay(300)
+            }
+        }
+
+        val first = withTimeoutOrNull(5_000) {
+            while (lengths.isEmpty()) delay(5)
+            lengths.first()
+        }
+        collection.setTotal(TOTAL)
+        collection.version.value = 1
+        val grew = withTimeoutOrNull(5_000) {
+            while (lengths.size < 2) delay(5)
+            lengths[1]
+        }
+        job.cancel()
+
+        assertEquals(0, first)
+        assertTrue("the list never grew after the refresh", grew == TOTAL)
+    }
+
+    /** Just enough collection to drive [asLazyList]; windows are never read here. */
+    private class FakeCollection(
+        override val key: String,
+        override val version: MutableStateFlow<Long> = MutableStateFlow(0L),
+    ) : PagedCollection<Int> {
+        private var length = 0
+
+        fun setTotal(value: Int) {
+            length = value
+        }
+
+        override suspend fun total(): Int = length
+        override suspend fun window(offset: Int, size: Int): List<Int> = emptyList()
+        override suspend fun refresh() = Unit
     }
 
     private companion object {

@@ -6,12 +6,9 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 
 /** A fixed fake library: the same values on every run, so the ui can be built against it. */
 object DummyData {
@@ -76,8 +73,4 @@ object DummyData {
             if (trackList.sortType == SortType.STARRED_DATE) tracks.filter { it.userRating >= 4 }
             else tracks
     }
-}
-
-internal class DummyTrackListItem(private val track: Track) : TrackListItem {
-    override suspend fun fetch(): Flow<Track?> = flowOf(track)
 }

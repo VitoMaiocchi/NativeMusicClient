@@ -1,6 +1,5 @@
 package ch.vitomaiocchi.navidromeclient.dummy
 
-import androidx.paging.PagingData
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
@@ -10,7 +9,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.TrackListItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import kotlin.time.Duration
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -21,17 +20,17 @@ import kotlinx.coroutines.flow.flowOf
  */
 class DummyMediaLibrary : MediaLibrary {
 
-    override fun getTracks(trackList: TrackList): Flow<List<TrackListItem>> =
-        flowOf(DummyData.tracksFor(trackList).map { DummyTrackListItem(it) })
+    override fun getTracks(trackList: TrackList): Flow<LazyList<Track>> =
+        flowOf(dummyLazyList(DummyData.tracksFor(trackList)))
 
-    override fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<PagingData<Album>> =
-        flowOf(PagingData.from(DummyData.albums))
+    override fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<LazyList<Album>> =
+        flowOf(dummyLazyList(DummyData.albums))
 
-    override fun getArtists(sortType: SortType, sortOrder: SortOrder): Flow<PagingData<Artist>> =
-        flowOf(PagingData.from(DummyData.artists))
+    override fun getArtists(sortType: SortType, sortOrder: SortOrder): Flow<LazyList<Artist>> =
+        flowOf(dummyLazyList(DummyData.artists))
 
-    override fun search(query: String): Flow<PagingData<SearchResult>> = flowOf(
-        PagingData.from(
+    override fun search(query: String): Flow<LazyList<SearchResult>> = flowOf(
+        dummyLazyList(
             buildList {
                 DummyData.albums.filter { it.name.matches(query) }.forEach { add(SearchResult.AlbumResult(it)) }
                 DummyData.artists.filter { it.name.matches(query) }.forEach { add(SearchResult.ArtistResult(it)) }
