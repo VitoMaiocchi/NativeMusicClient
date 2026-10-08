@@ -1,4 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.lazy
+package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.lazy
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList

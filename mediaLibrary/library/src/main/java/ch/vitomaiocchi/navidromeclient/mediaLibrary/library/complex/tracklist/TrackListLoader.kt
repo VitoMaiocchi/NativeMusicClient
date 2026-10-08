@@ -1,4 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.tracklist
+package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.tracklist
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
@@ -8,9 +8,9 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPlaylist
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Page
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.onCache
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.paging.PagedCollection
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.paging.ScopedCollection
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.paging.PagedCollection
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.paging.ScopedCollection
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.onCache
 
 /**
  * Resolves a [TrackList] into the [PagedCollection] the library reads it through.

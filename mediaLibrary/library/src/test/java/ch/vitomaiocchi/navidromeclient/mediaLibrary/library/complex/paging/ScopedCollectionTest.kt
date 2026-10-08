@@ -1,4 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.paging
+package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.paging
 
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Page
 import java.io.IOException

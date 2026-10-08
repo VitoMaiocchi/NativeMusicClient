@@ -199,6 +199,18 @@ Durations are stored as milliseconds because SQLite has no `Duration`.
 
 ## 6. Paging and lazy lists (`:mediaLibrary:library`)
 
+`MediaRepositoryImpl` is the only file in the package root: it implements
+`MediaLibrary` by delegating, and forwards the two URL helpers straight to
+`RemoteLibrary`. The work lives in sibling packages, each of which may depend on
+`interfaces`, `:mediaLibrary:interfaces` and `util`, never on each other:
+
+| Package | Holds |
+| --- | --- |
+| `util` | `toApi` mappings and `onCache { }` |
+| `complex` | every read returning `Flow<LazyList<T>>` + its refresh (`paging`, `lazy`, `tracklist`, `search`) |
+| `simple` | every read returning rows/lists + its refresh |
+| `actions` | `setRating`, `setStarred`, `scrobble` |
+
 `PagedCollection`/`ScopedCollection` mirror a server-sorted collection into the
 cache with `PAGE_SIZE = 50`:
 

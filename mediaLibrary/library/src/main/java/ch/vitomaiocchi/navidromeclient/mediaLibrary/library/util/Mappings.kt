@@ -1,4 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.mediaLibrary.library
+package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
