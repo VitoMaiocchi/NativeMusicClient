@@ -6,7 +6,7 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.LocalLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.lazy.EagerLazyList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.lazy.emptyLazyList
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.paging.PAGE_SIZE
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache.PAGE_SIZE
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.toApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow

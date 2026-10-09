@@ -13,6 +13,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.LocalLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.actions.Actions
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache.MemoryCache
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.Complex
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.simple.Simple
 import kotlinx.coroutines.flow.Flow
@@ -24,16 +25,18 @@ import kotlin.time.Duration
  * It knows only the two seams: it reads and writes through [LocalLibrary] and
  * revalidates through [RemoteLibrary], without ever naming a table, a DAO or a
  * wire protocol. The work lives in three siblings - [Complex] for the lazy
- * lists, [Simple] for the rows, [Actions] for the writes - with everything
- * shared under `util`. This class just wires them together.
+ * lists, [Simple] for the rows, [Actions] for the writes - all sharing one
+ * [MemoryCache], which holds one page per request, filled from disk and from
+ * the wire together. This class just wires them together.
  */
 class MediaRepositoryImpl(
     private val remote: RemoteLibrary,
     private val local: LocalLibrary,
 ) : MediaLibrary {
 
-    private val complex = Complex(remote, local)
-    private val simple = Simple(remote, local)
+    private val cache = MemoryCache()
+    private val complex = Complex(remote, local, cache)
+    private val simple = Simple(remote, local, cache)
     private val actions = Actions(remote, local)
 
     // --- Lazy lists ---
