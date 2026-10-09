@@ -21,7 +21,7 @@ import kotlinx.coroutines.sync.withLock
  * A miss dispatches disk and wire at once and a flag keeps a second reader from
  * dispatching again. The disk answer lands first and fills the slot; the server's
  * answer then replaces it only when it differs and is written through to disk.
- * [refresh] empties the slot.
+ * [refresh] re-reads the value and only disturbs it when it changed.
  */
 internal class SimpleMemory<T : Any>(
     private val scope: CoroutineScope,
@@ -39,14 +39,20 @@ internal class SimpleMemory<T : Any>(
         emitAll(cell.filterNotNull().map { it.items }.distinctUntilChanged())
     }
 
+    /**
+     * Re-reads the whole value. A value that comes back unchanged is not written
+     * back and not re-emitted, so re-entering a screen whose rows are already in
+     * hand costs one call and leaves every reader exactly where it was.
+     */
     suspend fun refresh() {
-        lock.withLock {
-            cell.value = null
-            filling = false
-        }
         val remoteItems = remote()
+        val current = lock.withLock { cell.value }
+        if (current != null && current.items == remoteItems) {
+            lock.withLock { cell.value = current.copy(remote = true) }
+            return
+        }
         cell.value = Page(remoteItems, remote = true)
-        store(remoteItems)
+        runCatching { store(remoteItems) }
     }
 
     private fun fill() {

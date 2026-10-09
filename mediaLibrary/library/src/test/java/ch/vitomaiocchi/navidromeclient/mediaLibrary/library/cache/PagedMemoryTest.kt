@@ -117,29 +117,105 @@ class PagedMemoryTest {
     }
 
     @Test
-    fun `a refresh drops the pages and re-reads the head`() = runBlocking {
+    fun `a refresh that finds a changed head replaces it and re-emits`() = runBlocking {
+        val generation = AtomicInteger()
         val remoteCalls = AtomicInteger()
         val memory = memory(
             key = "refresh",
             localPage = { _, _ -> emptyList() },
             remotePage = { offset, size ->
                 remoteCalls.incrementAndGet()
-                RemotePage((offset until offset + size).map { "r$it" }, 120)
+                RemotePage((offset until offset + size).map { "r${generation.get()}-$it" }, 120)
             },
         )
 
         val before = memory.version.value
-        assertEquals((0 until 10).map { "r$it" }, memory.read(0, 10))
+        assertEquals((0 until 10).map { "r0-$it" }, memory.read(0, 10))
         assertEquals(120, memory.total())
 
+        generation.set(1)
         memory.refresh()
 
         assertEquals("the head is re-read", 2, remoteCalls.get())
         assertEquals(120, memory.total())
-        assertEquals((0 until 10).map { "r$it" }, memory.read(0, 10))
+        assertEquals((0 until 10).map { "r1-$it" }, memory.read(0, 10))
         assertEquals("the refreshed head is served from memory", 2, remoteCalls.get())
         assertTrue("the refresh did not advance the version", memory.version.value > before)
-        delay(150)
+    }
+
+    @Test
+    fun `a refresh that finds the same head keeps the pages and writes nothing`() = runBlocking {
+        val remoteCalls = AtomicInteger()
+        val stores = AtomicInteger()
+        val memory = memory(
+            key = "unchanged",
+            localPage = { offset, size -> ids(offset, size) },
+            remotePage = { offset, size ->
+                remoteCalls.incrementAndGet()
+                RemotePage(ids(offset, size), 200)
+            },
+            storeLocal = { stores.incrementAndGet() },
+        )
+
+        memory.read(0, 1)
+        memory.read(PAGE_SIZE, 1)
+        assertEquals("two pages read", 2, remoteCalls.get())
+        val version = memory.version.value
+
+        memory.refresh()
+
+        assertEquals("the head is re-read", 3, remoteCalls.get())
+        assertEquals("an unchanged head must not be written back", 0, stores.get())
+        assertEquals("an unchanged head must not re-emit", version, memory.version.value)
+        memory.read(PAGE_SIZE, 1)
+        assertEquals("the page below the head survived the refresh", 3, remoteCalls.get())
+    }
+
+    @Test
+    fun `a refresh that comes back without a total keeps the one it knew`() = runBlocking {
+        val calls = AtomicInteger()
+        val memory = memory(
+            key = "total",
+            localPage = { _, _ -> emptyList() },
+            remotePage = { offset, size ->
+                RemotePage(ids(offset, size), if (calls.incrementAndGet() == 1) 100 else null)
+            },
+        )
+
+        memory.read(0, 10)
+        assertEquals(100, memory.total())
+
+        memory.refresh()
+
+        assertEquals("a total-less refresh must not erase the total", 100, memory.total())
+    }
+
+    @Test
+    fun `an empty page left by a failed read is retired by a refresh that finds the same head`() = runBlocking {
+        var online = true
+        val pageOneCalls = AtomicInteger()
+        val memory = memory(
+            key = "recover",
+            localPage = { _, _ -> emptyList() },
+            remotePage = { offset, size ->
+                if (offset == PAGE_SIZE) pageOneCalls.incrementAndGet()
+                if (!online) throw IOException("offline")
+                RemotePage(ids(offset, size), 200)
+            },
+        )
+
+        memory.read(0, 1) // the head lands while the server is up
+        online = false
+        assertTrue(memory.read(PAGE_SIZE, 1).isEmpty())
+        assertEquals("the page is asked once", 1, pageOneCalls.get())
+        assertTrue(memory.read(PAGE_SIZE, 1).isEmpty())
+        assertEquals("a page that failed must not be asked again while it stays down", 1, pageOneCalls.get())
+
+        online = true
+        memory.refresh() // the head is unchanged: the server is simply back
+
+        assertEquals(listOf(PAGE_SIZE), memory.read(PAGE_SIZE, 1))
+        assertEquals("the empty page must be retired once the server answers", 2, pageOneCalls.get())
     }
 
     private fun ids(offset: Int, size: Int): List<Int> = (offset until offset + size).toList()

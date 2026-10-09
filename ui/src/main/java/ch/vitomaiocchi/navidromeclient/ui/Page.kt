@@ -58,6 +58,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 
 /** The backend sorts; the ui just has to ask for something. */
@@ -369,11 +370,36 @@ private fun PagePlaceholder(message: String) {
 
 @Composable
 private fun LoadingPage() {
-    Surface(Modifier.fillMaxSize(), color = AppColors.background) {
+    val backdrop = Modifier.fillMaxSize()
+    if (!rememberSpinnerVisible()) {
+        // Hold still for the first split second. A warm page answers its read in
+        // well under a frame, so it never gets past this and never flashes a
+        // spinner on the way to content it already had.
+        Surface(backdrop, color = AppColors.background) {}
+        return
+    }
+    Surface(backdrop, color = AppColors.background) {
         Box(Modifier.fillMaxSize(), Alignment.Center) {
             CircularProgressIndicator(color = AppColors.progressIndicators)
         }
     }
+}
+
+/**
+ * How long a read may stay outstanding before the spinner is worth showing. A
+ * warm read never reaches the end of it; a cold one shows the spinner promptly.
+ */
+private const val SpinnerDelayMillis = 150L
+
+/** Whether the spinner should be on screen yet, or the page should hold still. */
+@Composable
+private fun rememberSpinnerVisible(): Boolean {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(SpinnerDelayMillis)
+        visible = true
+    }
+    return visible
 }
 
 // ---------- The page shape ----------

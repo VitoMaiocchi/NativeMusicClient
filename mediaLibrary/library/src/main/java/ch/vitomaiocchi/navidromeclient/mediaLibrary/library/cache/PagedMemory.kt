@@ -21,7 +21,8 @@ internal const val PAGE_SIZE = 50
  * A miss dispatches both sources under one in-flight entry, so the same page is
  * never asked for twice. Whichever source answers first wins the empty slot; the
  * server's answer replaces a differing local page and is written through to disk,
- * while an identical one is left alone. [refresh] drops the lot.
+ * while an identical one is left alone. [refresh] re-reads the head and only
+ * disturbs the pages it has to.
  */
 internal class PagedMemory<T : Any>(
     val key: String,
@@ -76,16 +77,46 @@ internal class PagedMemory<T : Any>(
         return out
     }
 
+    /**
+     * Re-reads the head. The pages already held survive when the head comes back
+     * unchanged, which is the common case and the reason a screen re-entered with
+     * a warm cache costs one wire call and nothing else: no page is dropped, no
+     * write is made, and no reader is woken. Only a head that actually moved drops
+     * the pages below it - they have shifted with it - and re-emits. Empty pages
+     * the wire never confirmed are forgotten too, so a read that failed while the
+     * server was away is tried again once it answers.
+     */
     suspend fun refresh() {
         val remote = remotePage(0, PAGE_SIZE)
-        lock.withLock {
-            pages.clear()
+        val changed = lock.withLock {
+            val current = pages[0]
+            val moved = current == null || current.items != remote.items
+            if (moved) {
+                pages.keys.filter { it != 0 }.forEach(pages::remove)
+                pages[0] = Page(remote.items, remote = true)
+            } else {
+                pages[0] = current.copy(remote = true)
+            }
+            // A page the wire never confirmed and that holds nothing is only the
+            // placeholder a failed read left behind: forget it so the next read
+            // retries. A page with rows on disk is real cache, so it stays.
+            pages.keys
+                .filter { page -> !pages.getValue(page).remote && pages.getValue(page).items.isEmpty() }
+                .forEach(pages::remove)
             failed.clear()
-            pages[0] = Page(remote.items, remote = true)
-            knownTotal = remote.total ?: remote.items.size.takeIf { it < PAGE_SIZE }
+            // A server that did not tell us the total must not erase one we already
+            // knew; only a short page is itself proof of the length.
+            val total = remote.total
+            if (total != null) knownTotal = total
+            else if (knownTotal == null && remote.items.size < PAGE_SIZE) {
+                knownTotal = remote.items.size
+            }
+            moved
         }
-        storeLocal(remote.items)
-        signal.update { it + 1 }
+        if (changed) {
+            storeLocal(remote.items)
+            signal.update { it + 1 }
+        }
     }
 
     private suspend fun load(page: Int) {
