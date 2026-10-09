@@ -52,40 +52,44 @@ internal class Simple(
 
     fun album(id: String): Flow<ApiAlbum?> {
         // The detail call yields the album and its tracklist together. Only the
-        // album is cached; the tracklist is written straight to disk, which is
-        // what makes an offline album read possible.
+        // album row is cached; the tracklist is written straight to disk, which is
+        // what makes an offline album read possible. That write must happen even
+        // when the row is one an albums list already cached, so it rides [onRemote].
         var children: List<LibTrack> = emptyList()
         return cache.simple(
             key = "album-row:$id",
             local = { listOfNotNull(local.album(id)) },
             remote = { listOfNotNull(remote.album(id).also { children = it.tracks }.album) },
-            store = { rows ->
-                rows.forEach { local.updateAlbum(it) }
-                local.updateTracks(children)
-            },
+            onRemote = { local.updateTracks(children) },
+            store = { rows -> rows.forEach { local.updateAlbum(it) } },
         ).flow().map { rows -> rows.firstOrNull()?.toApi() }
     }
 
     fun artist(id: String): Flow<ApiArtist?> {
+        // As above: the artist row is cached, the albums the call carries are not.
         var children: List<LibAlbum> = emptyList()
         return cache.simple(
             key = "artist-row:$id",
             local = { listOfNotNull(local.artist(id)) },
             remote = { listOfNotNull(remote.artist(id).also { children = it.albums }.artist) },
-            store = { rows ->
-                rows.forEach { local.updateArtist(it) }
-                local.updateAlbums(children)
-            },
+            onRemote = { local.updateAlbums(children) },
+            store = { rows -> rows.forEach { local.updateArtist(it) } },
         ).flow().map { rows -> rows.firstOrNull()?.toApi() }
     }
 
     fun playlist(id: String): Flow<ApiPlaylist?> {
+        // The playlist and its entries arrive together; the entries are rewritten
+        // on every answered call so a cached row cannot hide a stale tracklist.
+        var row: LibPlaylist? = null
         var children: List<LibTrack> = emptyList()
         return cache.simple(
             key = "playlist-row:$id",
             local = { listOfNotNull(local.playlist(id)) },
-            remote = { listOfNotNull(remote.playlist(id).also { children = it.tracks }.playlist) },
-            store = { rows -> rows.forEach { local.updatePlaylistContent(it, children) } },
+            remote = {
+                listOfNotNull(remote.playlist(id).also { row = it.playlist; children = it.tracks }.playlist)
+            },
+            onRemote = { row?.let { local.updatePlaylistContent(it, children) } },
+            store = {},
         ).flow().map { rows -> rows.firstOrNull()?.toApi() }
     }
 
@@ -98,15 +102,16 @@ internal class Simple(
         )
 
     private fun artistAlbumsMemory(artistId: String): SimpleMemory<LibAlbum> {
+        // The call carries the artist row beside its albums. The albums are written
+        // when they changed; the row rides [onRemote] so it still reaches disk when
+        // the albums are the ones already held and the store would be skipped.
         var artist: LibArtist? = null
         return cache.simple(
             key = "artistAlbums:$artistId",
             local = { local.artistAlbums(artistId) },
             remote = { remote.artist(artistId).also { artist = it.artist }.albums },
-            store = { rows ->
-                local.updateAlbums(rows)
-                artist?.let { local.updateArtist(it) }
-            },
+            onRemote = { artist?.let { local.updateArtist(it) } },
+            store = { rows -> local.updateAlbums(rows) },
         )
     }
 }

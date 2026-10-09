@@ -36,7 +36,10 @@ internal class Search(
     private suspend fun searchRemote(query: String): List<SearchResult> {
         val results = ArrayList<SearchResult>()
         var offset = 0
-        while (offset <= MAX_SEARCH_RESULTS) {
+        // The cap is on the results handed back, not on the offsets asked for: one
+        // page can carry a full page of tracks *and* of albums *and* of artists, so
+        // a loop bounded only by offset could return several times the cap.
+        while (results.size < MAX_SEARCH_RESULTS) {
             val page = remote.search(query, offset, PAGE_SIZE)
             results += page.tracks.map { SearchResult.TrackResult(it.toApi()) }
             results += page.albums.map { SearchResult.AlbumResult(it.toApi()) }
@@ -52,7 +55,7 @@ internal class Search(
             if (exhausted) break
             offset += PAGE_SIZE
         }
-        return results
+        return results.take(MAX_SEARCH_RESULTS)
     }
 
     private suspend fun searchLocal(query: String): List<SearchResult> =

@@ -22,11 +22,17 @@ import kotlinx.coroutines.sync.withLock
  * dispatching again. The disk answer lands first and fills the slot; the server's
  * answer then replaces it only when it differs and is written through to disk.
  * [refresh] re-reads the value and only disturbs it when it changed.
+ *
+ * A single detail call often carries more than the row it names - an album its
+ * tracklist, an artist its albums. [onRemote] runs whenever the wire answered,
+ * whether or not that row changed, so the rest of the detail reaches disk even
+ * when the row an earlier list screen cached still agrees with the server.
  */
 internal class SimpleMemory<T : Any>(
     private val scope: CoroutineScope,
     private val local: suspend () -> List<T>,
     private val remote: suspend () -> List<T>,
+    private val onRemote: suspend () -> Unit = {},
     private val store: suspend (List<T>) -> Unit,
 ) {
 
@@ -45,14 +51,24 @@ internal class SimpleMemory<T : Any>(
      * hand costs one call and leaves every reader exactly where it was.
      */
     suspend fun refresh() {
-        val remoteItems = remote()
-        val current = lock.withLock { cell.value }
-        if (current != null && current.items == remoteItems) {
-            lock.withLock { cell.value = current.copy(remote = true) }
-            return
+        // A refresh is often fired while offline; a call the server could not
+        // answer is a non-event, never an exception the caller must guard. The
+        // value already held stands.
+        val remoteItems = runCatching { remote() }.getOrNull() ?: return
+        val changed = lock.withLock {
+            val current = cell.value
+            if (current != null && current.items == remoteItems) {
+                cell.value = current.copy(remote = true)
+                false
+            } else {
+                cell.value = Page(remoteItems, remote = true)
+                true
+            }
         }
-        cell.value = Page(remoteItems, remote = true)
-        runCatching { store(remoteItems) }
+        if (changed) runCatching { store(remoteItems) }
+        // The row may be unchanged while the rest of the detail is not; the wire
+        // answered, so its whole payload reaches disk either way.
+        runCatching { onRemote() }
     }
 
     private fun fill() {
@@ -81,6 +97,7 @@ internal class SimpleMemory<T : Any>(
                     } else {
                         cell.value = current.copy(remote = true)
                     }
+                    runCatching { onRemote() }
                 }
             } finally {
                 lock.withLock { filling = false }

@@ -52,10 +52,11 @@ internal class TrackListLoader(
             localPage = { offset, size -> local.getTracks(TrackList.Album(albumId), offset, size) },
             localSize = { local.getTracksSize(TrackList.Album(albumId)) },
             remotePage = { offset, _ ->
-                if (offset > 0) RemotePage(emptyList(), null)
+                if (offset > 0) null // the detail call answers only for the whole request
                 else remote.album(albumId).let { RemotePage(it.tracks, it.tracks.size) }
             },
             storeLocal = { local.updateTracks(it) },
+            detail = true,
         )
 
     private fun playlist(playlistId: String): PagedMemory<LibTrack> {
@@ -71,7 +72,7 @@ internal class TrackListLoader(
             },
             localSize = { local.getTracksSize(TrackList.Playlist(playlistId)) },
             remotePage = { offset, _ ->
-                if (offset > 0) RemotePage(emptyList(), null)
+                if (offset > 0) null // the detail call answers only for the whole request
                 else remote.playlist(playlistId).let {
                     fetched = it.playlist
                     RemotePage(it.tracks, it.tracks.size)
@@ -82,6 +83,7 @@ internal class TrackListLoader(
                 if (detail != null) local.updatePlaylistContent(detail, tracks)
                 else local.updateTracks(tracks)
             },
+            detail = true,
         )
     }
 }

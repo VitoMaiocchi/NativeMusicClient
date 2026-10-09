@@ -29,9 +29,13 @@ internal class Actions(
 
     suspend fun setStarred(id: String, starred: Boolean) {
         remote.setStarred(id, starred)
-        val track = local.track(id) ?: return
         val at = if (starred) System.currentTimeMillis() else null
-        local.updateTrack(track.copy(starredAt = at))
+        // The id may name a track, an album or an artist - the server's star call
+        // takes any of them. Mirror the flag on whichever row the cache holds, so a
+        // starred row is not read back unstarred until some later refresh.
+        local.track(id)?.let { return local.updateTrack(it.copy(starredAt = at)) }
+        local.album(id)?.let { return local.updateAlbum(it.copy(starredAt = at)) }
+        local.artist(id)?.let { local.updateArtist(it.copy(starredAt = at)) }
     }
 
     suspend fun scrobble(trackId: String, timestamp: Duration) {

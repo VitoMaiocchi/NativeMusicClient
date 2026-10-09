@@ -1,5 +1,7 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache
 
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.awaitUntil
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,5 +60,98 @@ class SimpleMemoryTest {
 
         assertEquals(listOf("b"), memory.flow().first())
         assertEquals("the new rows must be written through", 1, stores.get())
+    }
+
+    @Test
+    fun `a refresh the server cannot answer is a non-event and keeps the value`() = runBlocking {
+        val memory = SimpleMemory(
+            scope,
+            local = { listOf("a") },
+            remote = { throw IOException("offline") },
+        ) {}
+
+        assertEquals(listOf("a"), memory.flow().first())
+        delay(50)
+
+        // Must not throw; the value the disk gave stands.
+        memory.refresh()
+
+        assertEquals(listOf("a"), memory.flow().first())
+    }
+
+    @Test
+    fun `a refresh the server answered runs the side call even when the value stands`() = runBlocking {
+        val onRemoteCalls = AtomicInteger()
+        val memory = SimpleMemory(
+            scope,
+            local = { listOf("a") },
+            remote = { listOf("a") },
+            onRemote = { onRemoteCalls.incrementAndGet() },
+        ) {}
+
+        assertEquals(listOf("a"), memory.flow().first())
+        delay(50)
+        val afterFill = onRemoteCalls.get()
+
+        memory.refresh()
+
+        assertEquals("the wire answered, so the detail must reach disk", afterFill + 1, onRemoteCalls.get())
+    }
+
+    @Test
+    fun `a refresh the server cannot answer does not run the side call`() = runBlocking {
+        val onRemoteCalls = AtomicInteger()
+        val memory = SimpleMemory(
+            scope,
+            local = { listOf("a") },
+            remote = { throw IOException("offline") },
+            onRemote = { onRemoteCalls.incrementAndGet() },
+        ) {}
+
+        memory.refresh()
+
+        assertEquals("an unanswered call carries no detail to store", 0, onRemoteCalls.get())
+    }
+
+    @Test
+    fun `a fill whose wire answer differs replaces the disk rows and writes them through`() = runBlocking {
+        val stored = AtomicInteger()
+        val memory = SimpleMemory(
+            scope,
+            local = { listOf("a") },
+            remote = { delay(100); listOf("b") },
+        ) { stored.incrementAndGet() }
+
+        assertEquals("the disk answer is handed back first", listOf("a"), memory.flow().first())
+        // The wire answer then supersedes it.
+        delay(200)
+        assertEquals(listOf("b"), memory.flow().first())
+        assertEquals("the server's rows must be written through", 1, stored.get())
+        assertEquals("the disk rows must not be written back", 1, stored.get())
+    }
+
+    @Test
+    fun `a fill the wire cannot answer keeps the disk rows`() = runBlocking {
+        val memory = SimpleMemory(
+            scope,
+            local = { listOf("a") },
+            remote = { throw IOException("offline") },
+        ) {}
+
+        assertEquals(listOf("a"), memory.flow().first())
+        delay(50)
+        assertEquals(listOf("a"), memory.flow().first())
+    }
+
+    @Test
+    fun `a fill the disk cannot answer still lands the server's rows`() = runBlocking {
+        val memory = SimpleMemory(
+            scope,
+            local = { throw IOException("no db") },
+            remote = { listOf("b") },
+        ) {}
+
+        delay(50)
+        assertEquals(listOf("b"), memory.flow().first())
     }
 }
