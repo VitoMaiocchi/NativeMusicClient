@@ -6,7 +6,6 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist as ApiPlay
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track as ApiTrack
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.LocalLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.onCache
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.toApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -24,75 +23,69 @@ internal class Simple(
 ) {
 
     fun getPlaylists(): Flow<List<ApiPlaylist>> = cacheFirst(
-        read = { onCache { local.getPlaylists() }.map { it.toApi() } },
+        read = { local.getPlaylists().map { it.toApi() } },
         refresh = { refreshPlaylists() },
     )
 
     fun artistAlbums(artistId: String): Flow<List<ApiAlbum>> = cacheFirst(
-        read = { onCache { local.artistAlbums(artistId) }.map { it.toApi() } },
+        read = { local.artistAlbums(artistId).map { it.toApi() } },
         refresh = { refreshArtistAlbums(artistId) },
     )
 
     fun track(id: String): Flow<ApiTrack?> = cacheFirst(
-        read = { onCache { local.track(id) }?.toApi() },
+        read = { local.track(id)?.toApi() },
         refresh = { ensureTrack(id) },
     )
 
     fun album(id: String): Flow<ApiAlbum?> = cacheFirst(
-        read = { onCache { local.album(id) }?.toApi() },
+        read = { local.album(id)?.toApi() },
         refresh = { ensureAlbum(id) },
     )
 
     fun artist(id: String): Flow<ApiArtist?> = cacheFirst(
-        read = { onCache { local.artist(id) }?.toApi() },
+        read = { local.artist(id)?.toApi() },
         refresh = { ensureArtist(id) },
     )
 
     fun playlist(id: String): Flow<ApiPlaylist?> = cacheFirst(
-        read = { onCache { local.playlist(id) }?.toApi() },
+        read = { local.playlist(id)?.toApi() },
         refresh = { ensurePlaylist(id) },
     )
 
     suspend fun refreshPlaylists() {
         val playlists = remote.playlists()
-        onCache { local.updatePlaylists(playlists) }
+        local.updatePlaylists(playlists)
     }
 
     suspend fun refreshArtistAlbums(artistId: String) {
         val detail = remote.artist(artistId)
-        onCache {
-            local.updateArtist(detail.artist)
-            local.updateAlbums(detail.albums)
-        }
+        local.updateArtist(detail.artist)
+        local.updateAlbums(detail.albums)
     }
 
     private suspend fun ensureTrack(id: String) {
-        if (onCache { local.track(id) } != null) return
-        remote.track(id)?.let { track -> onCache { local.updateTrack(track) } }
+        if (local.track(id) != null) return
+        remote.track(id)?.let { track -> local.updateTrack(track) }
     }
 
     private suspend fun ensureAlbum(id: String) {
-        if (onCache { local.album(id) } != null) return
+        if (local.album(id) != null) return
         val detail = remote.album(id)
-        onCache {
-            local.updateAlbum(detail.album)
-            local.updateTracks(detail.tracks)
-        }
+        local.updateAlbum(detail.album)
+        local.updateTracks(detail.tracks)
     }
 
     private suspend fun ensureArtist(id: String) {
-        if (onCache { local.artist(id) } != null) return
+        if (local.artist(id) != null) return
         val detail = remote.artist(id)
-        onCache {
-            local.updateArtist(detail.artist)
-            local.updateAlbums(detail.albums)
-        }
+        local.updateArtist(detail.artist)
+        local.updateAlbums(detail.albums)
     }
 
     private suspend fun ensurePlaylist(id: String) {
-        if (onCache { local.playlist(id) } != null) return
+        if (local.playlist(id) != null) return
         val detail = remote.playlist(id)
-        onCache { local.updatePlaylistContent(detail.playlist, detail.tracks) }
+        local.updatePlaylistContent(detail.playlist, detail.tracks)
     }
 
     /**

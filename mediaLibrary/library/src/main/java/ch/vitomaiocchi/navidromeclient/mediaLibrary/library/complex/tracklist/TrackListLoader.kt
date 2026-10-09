@@ -10,7 +10,6 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTra
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Page
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.paging.PagedCollection
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.paging.ScopedCollection
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.onCache
 
 /**
  * Resolves a [TrackList] into the [PagedCollection] the library reads it through.
@@ -34,8 +33,8 @@ internal class TrackListLoader(
     private fun library(sortType: SortType, sortOrder: SortOrder) = ScopedCollection(
         key = "library:$sortType:$sortOrder",
         fetchPage = { offset, size -> remote.tracksPage(sortType, sortOrder, offset, size) },
-        storePage = { page -> onCache { local.updateTracks(page.items) } },
-        read = { onCache { local.getTracks(TrackList.Library(sortType, sortOrder)) } },
+        storePage = { page -> local.updateTracks(page.items) },
+        read = { local.getTracks(TrackList.Library(sortType, sortOrder)) },
     )
 
     private fun album(albumId: String) = ScopedCollection(
@@ -44,8 +43,8 @@ internal class TrackListLoader(
             if (offset > 0) Page(emptyList(), null)
             else remote.album(albumId).let { Page(it.tracks, it.tracks.size) }
         },
-        storePage = { page -> onCache { local.updateTracks(page.items) } },
-        read = { onCache { local.getTracks(TrackList.Album(albumId)) } },
+        storePage = { page -> local.updateTracks(page.items) },
+        read = { local.getTracks(TrackList.Album(albumId)) },
     )
 
     private fun playlist(playlistId: String): ScopedCollection<LibTrack> {
@@ -65,12 +64,10 @@ internal class TrackListLoader(
             },
             storePage = { page ->
                 val detail = fetched
-                onCache {
-                    if (detail != null) local.updatePlaylistContent(detail, page.items)
-                    else local.updateTracks(page.items)
-                }
+                if (detail != null) local.updatePlaylistContent(detail, page.items)
+                else local.updateTracks(page.items)
             },
-            read = { onCache { local.getTracks(TrackList.Playlist(playlistId)) } },
+            read = { local.getTracks(TrackList.Playlist(playlistId)) },
         )
     }
 }

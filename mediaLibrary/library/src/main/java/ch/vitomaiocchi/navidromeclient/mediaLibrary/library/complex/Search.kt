@@ -7,7 +7,6 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.lazy.EagerLazyList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.lazy.emptyLazyList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.paging.PAGE_SIZE
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.onCache
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.toApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -44,11 +43,9 @@ internal class Search(
             results += page.artists.map { SearchResult.ArtistResult(it.toApi()) }
             // Whatever the server returned is worth keeping: the cache answers
             // this same query offline, out of whatever it happens to hold.
-            onCache {
-                local.updateTracks(page.tracks)
-                local.updateAlbums(page.albums)
-                local.updateArtists(page.artists)
-            }
+            local.updateTracks(page.tracks)
+            local.updateAlbums(page.albums)
+            local.updateArtists(page.artists)
             val exhausted = page.tracks.size < PAGE_SIZE &&
                 page.albums.size < PAGE_SIZE &&
                 page.artists.size < PAGE_SIZE
@@ -59,7 +56,7 @@ internal class Search(
     }
 
     private suspend fun searchLocal(query: String): List<SearchResult> =
-        onCache { local.search(query) }.map { it.toApi() }
+        local.search(query).map { it.toApi() }
 
     private companion object {
         const val MIN_SEARCH_LENGTH = 2

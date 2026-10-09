@@ -72,8 +72,8 @@ names only the two seams.
   empty list; results are capped at 500. Whatever the server returns is written
   into the cache so the same query can still be answered offline.
 
-- **All cache calls are synchronous SQLite**, so the library wraps them in
-  `onCache { }` (`Dispatchers.IO`) instead of making every caller remember to.
+- **The cache seam is `suspend`**: `SqliteLocalLibrary` moves its blocking SQLite
+  work to `Dispatchers.IO` itself, so the library just calls it.
 
 ---
 
@@ -96,7 +96,7 @@ fun coverArtUrl(coverArtId, size): String
 fun streamUrl(trackId): String
 ```
 
-`LocalLibrary` is the synchronous cache: `get*`/`track/album/artist/playlist`
+`LocalLibrary` is the cache seam (all `suspend`): `get*`/`track/album/artist/playlist`
 reads, `update*` writes (`CONFLICT_REPLACE` semantics - same id updates, new id
 inserts), and `updatePlaylistContent(playlist, tracks)` which replaces a
 playlist's membership in one transaction. `Page<T>` is `items` plus the server's
@@ -206,7 +206,7 @@ Durations are stored as milliseconds because SQLite has no `Duration`.
 
 | Package | Holds |
 | --- | --- |
-| `util` | `toApi` mappings and `onCache { }` |
+| `util` | `toApi` mappings |
 | `complex` | every read returning `Flow<LazyList<T>>` + its refresh (`paging`, `lazy`, `tracklist`, `search`) |
 | `simple` | every read returning rows/lists + its refresh |
 | `actions` | `setRating`, `setStarred`, `scrobble` |

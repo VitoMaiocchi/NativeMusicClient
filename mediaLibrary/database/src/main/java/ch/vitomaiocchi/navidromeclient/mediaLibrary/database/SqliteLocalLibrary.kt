@@ -18,14 +18,15 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPla
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.LibSearchResult
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
- * The one [LocalLibrary]: a synchronous SQLite cache.
+ * The one [LocalLibrary]: a SQLite cache.
  *
  * It stores rows and answers with queries. A list is only ever a `WHERE` plus an
  * `ORDER BY` over the rows it holds, so there is no second structure to keep in
- * sync with them - and because the whole thing is synchronous, the library can
- * call it straight from a coroutine on the IO dispatcher.
+ * sync with them.
  *
  * The cache is a *fallback*: it holds whatever the network already produced, is
  * read for a fast first paint, and answers alone when the server is unreachable.
@@ -34,43 +35,49 @@ class SqliteLocalLibrary(private val cache: MusicCache) : LocalLibrary {
 
     // --- Reads ---
 
-    override fun getTracks(trackList: TrackList): List<LibTrack> = when (trackList) {
-        TrackList.Empty -> emptyList()
+    override suspend fun getTracks(trackList: TrackList): List<LibTrack> = io {
+        when (trackList) {
+            TrackList.Empty -> emptyList()
 
-        is TrackList.Album -> cache.query(
-            "SELECT * FROM tracks WHERE albumId = ? ORDER BY discNumber, trackNumber, id",
-            arrayOf(trackList.albumId),
-            ::track,
-        )
+            is TrackList.Album -> cache.query(
+                "SELECT * FROM tracks WHERE albumId = ? ORDER BY discNumber, trackNumber, id",
+                arrayOf(trackList.albumId),
+                ::track,
+            )
 
-        is TrackList.Playlist -> cache.query(
-            "SELECT t.* FROM tracks t INNER JOIN playlist_tracks p ON p.trackId = t.id " +
-                "WHERE p.playlistId = ? ORDER BY p.position",
-            arrayOf(trackList.playlistId),
-            ::track,
-        )
+            is TrackList.Playlist -> cache.query(
+                "SELECT t.* FROM tracks t INNER JOIN playlist_tracks p ON p.trackId = t.id " +
+                    "WHERE p.playlistId = ? ORDER BY p.position",
+                arrayOf(trackList.playlistId),
+                ::track,
+            )
 
-        is TrackList.Library -> cache.query(
-            "SELECT * FROM tracks ORDER BY ${orderColumn(trackList.sortType)} " +
-                "${direction(trackList.sortOrder)}, id ASC",
+            is TrackList.Library -> cache.query(
+                "SELECT * FROM tracks ORDER BY ${orderColumn(trackList.sortType)} " +
+                    "${direction(trackList.sortOrder)}, id ASC",
+                null,
+                ::track,
+            )
+        }
+    }
+
+    override suspend fun getAlbums(sortType: SortType, sortOrder: SortOrder): List<LibAlbum> = io {
+        cache.query(
+            "SELECT * FROM albums ORDER BY ${orderColumn(sortType)} ${direction(sortOrder)}, id ASC",
             null,
-            ::track,
+            ::album,
         )
     }
 
-    override fun getAlbums(sortType: SortType, sortOrder: SortOrder): List<LibAlbum> = cache.query(
-        "SELECT * FROM albums ORDER BY ${orderColumn(sortType)} ${direction(sortOrder)}, id ASC",
-        null,
-        ::album,
-    )
+    override suspend fun getArtists(sortType: SortType, sortOrder: SortOrder): List<LibArtist> = io {
+        cache.query(
+            "SELECT * FROM artists ORDER BY ${orderColumn(sortType)} ${direction(sortOrder)}, id ASC",
+            null,
+            ::artist,
+        )
+    }
 
-    override fun getArtists(sortType: SortType, sortOrder: SortOrder): List<LibArtist> = cache.query(
-        "SELECT * FROM artists ORDER BY ${orderColumn(sortType)} ${direction(sortOrder)}, id ASC",
-        null,
-        ::artist,
-    )
-
-    override fun search(query: String): List<LibSearchResult> {
+    override suspend fun search(query: String): List<LibSearchResult> = io {
         val like = "%${likeEscape(query)}%"
         val results = ArrayList<LibSearchResult>()
         cache.query(
@@ -93,45 +100,56 @@ class SqliteLocalLibrary(private val cache: MusicCache) : LocalLibrary {
             arrayOf(like),
             ::playlist,
         ).mapTo(results) { LibSearchResult.PlaylistResult(it.toApi()) }
-        return results
+        results
     }
 
-    override fun getPlaylists(): List<LibPlaylist> =
+    override suspend fun getPlaylists(): List<LibPlaylist> = io {
         cache.query("SELECT * FROM playlists ORDER BY name COLLATE NOCASE", null, ::playlist)
+    }
 
-    override fun artistAlbums(artistId: String): List<LibAlbum> = cache.query(
-        "SELECT * FROM albums WHERE artistId = ? ORDER BY year, name COLLATE NOCASE",
-        arrayOf(artistId),
-        ::album,
-    )
+    override suspend fun artistAlbums(artistId: String): List<LibAlbum> = io {
+        cache.query(
+            "SELECT * FROM albums WHERE artistId = ? ORDER BY year, name COLLATE NOCASE",
+            arrayOf(artistId),
+            ::album,
+        )
+    }
 
-    override fun track(id: String): LibTrack? =
+    override suspend fun track(id: String): LibTrack? = io {
         cache.queryFirst("SELECT * FROM tracks WHERE id = ?", arrayOf(id), ::track)
+    }
 
-    override fun album(id: String): LibAlbum? =
+    override suspend fun album(id: String): LibAlbum? = io {
         cache.queryFirst("SELECT * FROM albums WHERE id = ?", arrayOf(id), ::album)
+    }
 
-    override fun artist(id: String): LibArtist? =
+    override suspend fun artist(id: String): LibArtist? = io {
         cache.queryFirst("SELECT * FROM artists WHERE id = ?", arrayOf(id), ::artist)
+    }
 
-    override fun playlist(id: String): LibPlaylist? =
+    override suspend fun playlist(id: String): LibPlaylist? = io {
         cache.queryFirst("SELECT * FROM playlists WHERE id = ?", arrayOf(id), ::playlist)
+    }
 
     // --- Writes ---
 
-    override fun updateTracks(tracks: List<LibTrack>) =
+    override suspend fun updateTracks(tracks: List<LibTrack>) = io {
         cache.replaceAll("tracks", tracks.map { it.toValues() })
+    }
 
-    override fun updateAlbums(albums: List<LibAlbum>) =
+    override suspend fun updateAlbums(albums: List<LibAlbum>) = io {
         cache.replaceAll("albums", albums.map { it.toValues() })
+    }
 
-    override fun updateArtists(artists: List<LibArtist>) =
+    override suspend fun updateArtists(artists: List<LibArtist>) = io {
         cache.replaceAll("artists", artists.map { it.toValues() })
+    }
 
-    override fun updatePlaylists(playlists: List<LibPlaylist>) =
+    override suspend fun updatePlaylists(playlists: List<LibPlaylist>) = io {
         cache.replaceAll("playlists", playlists.map { it.toValues() })
+    }
 
-    override fun updatePlaylistContent(playlist: LibPlaylist, tracks: List<LibTrack>) =
+    override suspend fun updatePlaylistContent(playlist: LibPlaylist, tracks: List<LibTrack>) = io {
         cache.transaction { db ->
             db.insertWithOnConflict("playlists", null, playlist.toValues(), SQLiteDatabase.CONFLICT_REPLACE)
             tracks.forEach {
@@ -151,6 +169,10 @@ class SqliteLocalLibrary(private val cache: MusicCache) : LocalLibrary {
                 )
             }
         }
+    }
+
+    /** SQLite is blocking, so every call above hops off the caller's thread here. */
+    private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
     companion object {
         fun create(context: Context): SqliteLocalLibrary = SqliteLocalLibrary(MusicCache.open(context))

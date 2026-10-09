@@ -9,6 +9,7 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPla
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.LibSearchResult
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -30,7 +31,7 @@ class LocalSortTest {
     private val library = SqliteLocalLibrary(MusicCache.inMemory(RuntimeEnvironment.getApplication()))
 
     @Test
-    fun `tracks sort by every sort type and order`() {
+    fun `tracks sort by every sort type and order`() = runBlocking {
         library.updateTracks(IDS.map(::track))
 
         for (sort in SortType.entries) {
@@ -42,7 +43,7 @@ class LocalSortTest {
     }
 
     @Test
-    fun `albums sort by every sort type and order`() {
+    fun `albums sort by every sort type and order`() = runBlocking {
         library.updateAlbums(IDS.map(::album))
 
         for (sort in SortType.entries) {
@@ -54,7 +55,7 @@ class LocalSortTest {
     }
 
     @Test
-    fun `artists sort by every sort type and order`() {
+    fun `artists sort by every sort type and order`() = runBlocking {
         library.updateArtists(IDS.map(::artist))
 
         for (sort in SortType.entries) {
@@ -66,7 +67,7 @@ class LocalSortTest {
     }
 
     @Test
-    fun `a playlist reads back its own order and an album filters by albumId`() {
+    fun `a playlist reads back its own order and an album filters by albumId`() = runBlocking {
         val tracks = IDS.map(::track)
         library.updateTracks(tracks)
         library.updatePlaylistContent(playlist("p1"), listOf(tracks[2], tracks[0], tracks[1]))
@@ -78,7 +79,7 @@ class LocalSortTest {
     }
 
     @Test
-    fun `an updated row replaces the one with the same id`() {
+    fun `an updated row replaces the one with the same id`() = runBlocking {
         library.updateTracks(listOf(track("a")))
         library.updateTracks(listOf(track("a").copy(title = "renamed")))
 
@@ -88,7 +89,7 @@ class LocalSortTest {
     }
 
     @Test
-    fun `search reads the cached rows by name`() {
+    fun `search reads the cached rows by name`() = runBlocking {
         library.updateTracks(listOf(track("a").copy(title = "Hello"), track("b").copy(title = "World")))
         library.updateAlbums(listOf(album("a").copy(name = "Hello Album")))
         library.updateArtists(listOf(artist("c").copy(name = "Hello Artist")))
@@ -106,7 +107,7 @@ class LocalSortTest {
     }
 
     @Test
-    fun `artistAlbums returns one artist's albums`() {
+    fun `artistAlbums returns one artist's albums`() = runBlocking {
         library.updateAlbums(
             listOf(
                 album("a").copy(artistId = "artist-x"),
@@ -120,14 +121,14 @@ class LocalSortTest {
     }
 
     @Test
-    fun `playlists read back by name`() {
+    fun `playlists read back by name`() = runBlocking {
         library.updatePlaylists(listOf(playlist("p2").copy(name = "Bravo"), playlist("p1").copy(name = "alpha")))
 
         assertEquals(listOf("p1", "p2"), library.getPlaylists().map { it.id })
     }
 
     @Test
-    fun `a missing row reads as null`() {
+    fun `a missing row reads as null`() = runBlocking {
         assertNull(library.track("nope"))
         assertNull(library.album("nope"))
         assertNull(library.artist("nope"))

@@ -2,8 +2,8 @@ plugins {
     alias(libs.plugins.android.library)
 }
 
-// The persistent cache. Implements LocalLibrary over a plain synchronous SQLite
-// database: no code generation, no coroutine bridge, just tables and ORDER BY.
+// The persistent cache. Implements LocalLibrary over a plain SQLite database:
+// no code generation, just tables and ORDER BY.
 android {
     namespace = "ch.vitomaiocchi.navidromeclient.mediaLibrary.database"
     compileSdk {

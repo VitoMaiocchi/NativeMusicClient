@@ -14,7 +14,6 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.lazy.emptyLa
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.paging.ScopedCollection
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.paging.asLazyList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.tracklist.TrackListLoader
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.onCache
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.toApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -74,14 +73,14 @@ internal class Complex(
     private fun albums(sortType: SortType, sortOrder: SortOrder) = ScopedCollection(
         key = "albums:$sortType:$sortOrder",
         fetchPage = { offset, size -> remote.albumsPage(sortType, sortOrder, offset, size) },
-        storePage = { page -> onCache { local.updateAlbums(page.items) } },
-        read = { onCache { local.getAlbums(sortType, sortOrder) } },
+        storePage = { page -> local.updateAlbums(page.items) },
+        read = { local.getAlbums(sortType, sortOrder) },
     )
 
     private fun artists(sortType: SortType, sortOrder: SortOrder) = ScopedCollection(
         key = "artists:$sortType:$sortOrder",
         fetchPage = { offset, size -> remote.artistsPage(sortType, sortOrder, offset, size) },
-        storePage = { page -> onCache { local.updateArtists(page.items) } },
-        read = { onCache { local.getArtists(sortType, sortOrder) } },
+        storePage = { page -> local.updateArtists(page.items) },
+        read = { local.getArtists(sortType, sortOrder) },
     )
 }

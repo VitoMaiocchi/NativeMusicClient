@@ -12,7 +12,7 @@ import android.database.sqlite.SQLiteOpenHelper
  * It only ever stores rows: there is no table for a list's order or its length,
  * because every list the library asks for is *derived* from the rows with an
  * `ORDER BY`. That is what keeps the store small - a list is a query, not a
- * thing to maintain - and it is why the seam is synchronous.
+ * thing to maintain.
  *
  * The cache is disposable: it mirrors what the server already has, so a schema
  * change simply drops it and starts again.
