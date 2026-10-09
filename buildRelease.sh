@@ -1,0 +1,1 @@
+./gradlew assembleRelease && APK=$(find app/build/outputs/apk/release -name '*unsigned.apk' -print -quit) && BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)" && "$BT/apksigner" sign --ks ~/.android/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey "$APK" && adb install -r "$APK"
