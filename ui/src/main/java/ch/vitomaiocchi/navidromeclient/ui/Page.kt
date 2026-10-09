@@ -104,7 +104,7 @@ internal fun AppPageWidget(
             player = player,
         )
 
-        AppPage.Search -> PagePlaceholder("Page not implemented: Search")
+        AppPage.Search -> SearchPage(nav, library, imageSource, player)
 
         AppPage.StarredTracks -> TrackListPage(
             title = "Liked Songs",
@@ -356,16 +356,6 @@ private fun <T> rememberEntryValue(entry: Entry<T>): T? {
         entry.observe().collect { fetched -> if (fetched != null) resolved.value = fetched }
     }
     return resolved.value
-}
-
-/** A page that is there but does nothing yet. */
-@Composable
-private fun PagePlaceholder(message: String) {
-    Surface(Modifier.fillMaxSize(), color = AppColors.background) {
-        Box(Modifier.fillMaxSize(), Alignment.Center) {
-            Text(message, style = AppTextStyles.listTitle)
-        }
-    }
 }
 
 @Composable

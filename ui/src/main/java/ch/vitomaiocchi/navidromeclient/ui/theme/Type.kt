@@ -45,4 +45,11 @@ object AppTextStyles {
         fontWeight = FontWeight.Normal,
         color = AppColors.textSecondary,
     )
+
+    /** A group heading in a list of mixed hits, e.g. the "Albums" over search. */
+    val sectionTitle = TextStyle(
+        fontSize = 20.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = AppColors.textPrimary,
+    )
 }
