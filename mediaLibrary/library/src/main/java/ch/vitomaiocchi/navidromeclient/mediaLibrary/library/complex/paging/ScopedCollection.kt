@@ -6,21 +6,23 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * A [PagedCollection] that fetches through [fetchPage] and stores through
- * [storePage], neither of which knows about the other. [read] answers from the
- * cache: the collection never keeps rows of its own.
+ * [storePage], neither of which knows about the other. [readPage] answers from the
+ * cache a page at a time, so a read that the network cannot cover costs one page
+ * of disk rather than the whole list.
  */
 internal class ScopedCollection<T : Any>(
     override val key: String,
     private val fetchPage: suspend (offset: Int, size: Int) -> Page<T>,
     private val storePage: suspend (Page<T>) -> Unit,
-    private val read: suspend () -> List<T>,
+    private val readPage: suspend (offset: Int, size: Int) -> List<T>,
+    private val readSize: suspend () -> Int,
 ) : PagedCollection<T> {
 
     private val state = ScopeSignals.of(key)
 
     override val version: StateFlow<Long> get() = state.version
 
-    override suspend fun total(): Int = state.lock.withLock { state.total ?: read().size }
+    override suspend fun total(): Int = state.lock.withLock { state.total ?: readSize() }
 
     override suspend fun window(offset: Int, size: Int): List<T> {
         if (offset < 0 || size <= 0) return emptyList()
@@ -44,8 +46,8 @@ internal class ScopedCollection<T : Any>(
             storePage(page)
             val total = page.total
                 ?: state.total
-                ?: if (page.items.size < PAGE_SIZE) page.items.size else null
-            if (total != null) state.total = total
+                ?: if (page.items.size < PAGE_SIZE) page.items.size else readSize()
+            state.total = total
             // The cached order was rewritten, so every page behind the head is
             // stale: forget them and let a later read fetch them again.
             state.pages.clear()
@@ -87,8 +89,8 @@ internal class ScopedCollection<T : Any>(
     /**
      * The rows at [offset, end). A page the server handed over is read straight
      * from what it sent, in its order. A page it could not answer falls back to
-     * the cached rows by their own order, so an offline scroll still shows what
-     * had already been fetched rather than nothing.
+     * the cached rows, read from disk a page at a time, so an offline scroll
+     * still shows what the cache holds rather than nothing.
      */
     private suspend fun slice(offset: Int, end: Int): List<T> {
         val out = ArrayList<T>(end - offset)
@@ -100,8 +102,8 @@ internal class ScopedCollection<T : Any>(
                 held.getOrNull(index - page * PAGE_SIZE)?.let { out += it }
                 continue
             }
-            val fallback = local ?: read().also { local = it }
-            fallback.getOrNull(index)?.let { out += it }
+            val fallback = local ?: readPage(offset, end - offset).also { local = it }
+            fallback.getOrNull(index - offset)?.let { out += it }
         }
         return out
     }

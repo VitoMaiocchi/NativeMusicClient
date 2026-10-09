@@ -66,7 +66,8 @@ class ScopedCollectionTest {
             key = "offline",
             fetchPage = { _, _ -> throw IOException("offline") },
             storePage = { cache.write(it.items) },
-            read = { cache.read() },
+            readPage = { offset, size -> cache.read(offset, size) },
+            readSize = { cache.size() },
         )
 
         assertThrows(IOException::class.java) { runBlocking { collection.window(0, PAGE_SIZE) } }
@@ -147,7 +148,9 @@ class ScopedCollectionTest {
             rows += items
         }
 
-        fun read(): List<T> = rows.toList()
+        fun read(offset: Int, size: Int): List<T> = rows.toList().drop(offset).take(size)
+
+        fun size(): Int = rows.size
     }
 
     private fun collection(
@@ -161,7 +164,8 @@ class ScopedCollectionTest {
             Page((offset until minOf(offset + size, TOTAL)).toList(), TOTAL)
         },
         storePage = { cache.write(it.items) },
-        read = { cache.read() },
+        readPage = { offset, size -> cache.read(offset, size) },
+        readSize = { cache.size() },
     )
 
     private companion object {

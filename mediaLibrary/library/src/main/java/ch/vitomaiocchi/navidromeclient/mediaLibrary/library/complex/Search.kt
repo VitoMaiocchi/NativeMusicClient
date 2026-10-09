@@ -56,7 +56,7 @@ internal class Search(
     }
 
     private suspend fun searchLocal(query: String): List<SearchResult> =
-        local.search(query).map { it.toApi() }
+        local.search(query, 0, MAX_SEARCH_RESULTS).map { it.toApi() }
 
     private companion object {
         const val MIN_SEARCH_LENGTH = 2

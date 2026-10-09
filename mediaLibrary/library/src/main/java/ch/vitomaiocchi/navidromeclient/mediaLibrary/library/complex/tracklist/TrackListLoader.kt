@@ -34,7 +34,10 @@ internal class TrackListLoader(
         key = "library:$sortType:$sortOrder",
         fetchPage = { offset, size -> remote.tracksPage(sortType, sortOrder, offset, size) },
         storePage = { page -> local.updateTracks(page.items) },
-        read = { local.getTracks(TrackList.Library(sortType, sortOrder)) },
+        readPage = { offset, size ->
+            local.getTracks(TrackList.Library(sortType, sortOrder), offset, size)
+        },
+        readSize = { local.getTracksSize(TrackList.Library(sortType, sortOrder)) },
     )
 
     private fun album(albumId: String) = ScopedCollection(
@@ -44,7 +47,8 @@ internal class TrackListLoader(
             else remote.album(albumId).let { Page(it.tracks, it.tracks.size) }
         },
         storePage = { page -> local.updateTracks(page.items) },
-        read = { local.getTracks(TrackList.Album(albumId)) },
+        readPage = { offset, size -> local.getTracks(TrackList.Album(albumId), offset, size) },
+        readSize = { local.getTracksSize(TrackList.Album(albumId)) },
     )
 
     private fun playlist(playlistId: String): ScopedCollection<LibTrack> {
@@ -67,7 +71,10 @@ internal class TrackListLoader(
                 if (detail != null) local.updatePlaylistContent(detail, page.items)
                 else local.updateTracks(page.items)
             },
-            read = { local.getTracks(TrackList.Playlist(playlistId)) },
+            readPage = { offset, size ->
+                local.getTracks(TrackList.Playlist(playlistId), offset, size)
+            },
+            readSize = { local.getTracksSize(TrackList.Playlist(playlistId)) },
         )
     }
 }

@@ -36,7 +36,7 @@ class LocalSortTest {
 
         for (sort in SortType.entries) {
             for (order in SortOrder.entries) {
-                val ids = library.getTracks(TrackList.Library(sort, order)).map { it.id }
+                val ids = library.getTracks(TrackList.Library(sort, order), 0, IDS.size).map { it.id }
                 assertEquals("$sort/$order", expected(sort, order), ids)
             }
         }
@@ -48,7 +48,7 @@ class LocalSortTest {
 
         for (sort in SortType.entries) {
             for (order in SortOrder.entries) {
-                val ids = library.getAlbums(sort, order).map { it.id }
+                val ids = library.getAlbums(sort, order, 0, IDS.size).map { it.id }
                 assertEquals("$sort/$order", expected(sort, order), ids)
             }
         }
@@ -60,7 +60,7 @@ class LocalSortTest {
 
         for (sort in SortType.entries) {
             for (order in SortOrder.entries) {
-                val ids = library.getArtists(sort, order).map { it.id }
+                val ids = library.getArtists(sort, order, 0, IDS.size).map { it.id }
                 assertEquals("$sort/$order", expected(sort, order), ids)
             }
         }
@@ -72,10 +72,10 @@ class LocalSortTest {
         library.updateTracks(tracks)
         library.updatePlaylistContent(playlist("p1"), listOf(tracks[2], tracks[0], tracks[1]))
 
-        assertEquals(listOf("c", "a", "b"), library.getTracks(TrackList.Playlist("p1")).map { it.id })
+        assertEquals(listOf("c", "a", "b"), library.getTracks(TrackList.Playlist("p1"), 0, IDS.size).map { it.id })
         // The album list is a filter, not the whole cache.
-        assertEquals(IDS, library.getTracks(TrackList.Album("album")).map { it.id })
-        assertEquals(emptyList<String>(), library.getTracks(TrackList.Album("nope")).map { it.id })
+        assertEquals(IDS, library.getTracks(TrackList.Album("album"), 0, IDS.size).map { it.id })
+        assertEquals(emptyList<String>(), library.getTracks(TrackList.Album("nope"), 0, IDS.size).map { it.id })
     }
 
     @Test
@@ -83,7 +83,7 @@ class LocalSortTest {
         library.updateTracks(listOf(track("a")))
         library.updateTracks(listOf(track("a").copy(title = "renamed")))
 
-        val tracks = library.getTracks(TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.ASCENDING))
+        val tracks = library.getTracks(TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.ASCENDING), 0, IDS.size)
         assertEquals(1, tracks.size)
         assertEquals("renamed", tracks.single().title)
     }
@@ -95,7 +95,7 @@ class LocalSortTest {
         library.updateArtists(listOf(artist("c").copy(name = "Hello Artist")))
         library.updatePlaylists(listOf(playlist("p1").copy(name = "Hello Mix")))
 
-        val results = library.search("Hello")
+        val results = library.search("Hello", 0, 100)
 
         assertEquals(listOf("a"), results.filterIsInstance<LibSearchResult.TrackResult>().map { it.track.id })
         assertEquals(listOf("a"), results.filterIsInstance<LibSearchResult.AlbumResult>().map { it.album.id })
@@ -133,6 +133,45 @@ class LocalSortTest {
         assertNull(library.album("nope"))
         assertNull(library.artist("nope"))
         assertNull(library.playlist("nope"))
+    }
+
+    @Test
+    fun `a page slices the list a whole read would give`() = runBlocking {
+        library.updateTracks(IDS.map(::track))
+        library.updateAlbums(IDS.map(::album))
+        library.updateArtists(IDS.map(::artist))
+
+        val sort = SortType.STARRED_DATE
+        val order = SortOrder.DESCENDING
+        val whole = library.getTracks(TrackList.Library(sort, order), 0, IDS.size).map { it.id }
+
+        assertEquals(whole.take(2), library.getTracks(TrackList.Library(sort, order), 0, 2).map { it.id })
+        assertEquals(whole.drop(2), library.getTracks(TrackList.Library(sort, order), 2, 2).map { it.id })
+        assertEquals(
+            library.getAlbums(sort, order, 0, IDS.size).map { it.id }.drop(1),
+            library.getAlbums(sort, order, 1, 2).map { it.id },
+        )
+        assertEquals(
+            library.getArtists(sort, order, 0, IDS.size).map { it.id }.drop(1),
+            library.getArtists(sort, order, 1, 2).map { it.id },
+        )
+    }
+
+    @Test
+    fun `the size is the length of the list`() = runBlocking {
+        library.updateTracks(IDS.map(::track))
+        library.updateAlbums(IDS.map(::album).map { if (it.id == "a") it.copy(name = "Hello Album") else it })
+        library.updateArtists(IDS.map(::artist))
+        library.updatePlaylistContent(playlist("p1"), listOf(track("c"), track("a")))
+
+        assertEquals(0, library.getTracksSize(TrackList.Empty))
+        assertEquals(IDS.size, library.getTracksSize(TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.ASCENDING)))
+        assertEquals(IDS.size, library.getTracksSize(TrackList.Album("album")))
+        assertEquals(0, library.getTracksSize(TrackList.Album("nope")))
+        assertEquals(2, library.getTracksSize(TrackList.Playlist("p1")))
+        assertEquals(IDS.size, library.getAlbumsSize())
+        assertEquals(IDS.size, library.getArtistsSize())
+        assertEquals(1, library.getSearchSize("Hello"))
     }
 
     // --- Fixture ---

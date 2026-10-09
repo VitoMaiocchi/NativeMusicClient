@@ -74,13 +74,15 @@ internal class Complex(
         key = "albums:$sortType:$sortOrder",
         fetchPage = { offset, size -> remote.albumsPage(sortType, sortOrder, offset, size) },
         storePage = { page -> local.updateAlbums(page.items) },
-        read = { local.getAlbums(sortType, sortOrder) },
+        readPage = { offset, size -> local.getAlbums(sortType, sortOrder, offset, size) },
+        readSize = { local.getAlbumsSize() },
     )
 
     private fun artists(sortType: SortType, sortOrder: SortOrder) = ScopedCollection(
         key = "artists:$sortType:$sortOrder",
         fetchPage = { offset, size -> remote.artistsPage(sortType, sortOrder, offset, size) },
         storePage = { page -> local.updateArtists(page.items) },
-        read = { local.getArtists(sortType, sortOrder) },
+        readPage = { offset, size -> local.getArtists(sortType, sortOrder, offset, size) },
+        readSize = { local.getArtistsSize() },
     )
 }

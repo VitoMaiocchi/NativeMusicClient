@@ -33,74 +33,138 @@ import kotlinx.coroutines.withContext
  */
 class SqliteLocalLibrary(private val cache: MusicCache) : LocalLibrary {
 
-    // --- Reads ---
+    // --- Reads. Each one walks its sort index with LIMIT/OFFSET, so a page costs
+    // the page rather than the whole table. The sizes are counts: cheap to ask. ---
 
-    override suspend fun getTracks(trackList: TrackList): List<LibTrack> = io {
+    override suspend fun getTracks(trackList: TrackList, offset: Int, size: Int): List<LibTrack> = io {
+        if (size <= 0 || offset < 0) return@io emptyList()
+        val page = arrayOf("$size", "$offset")
         when (trackList) {
             TrackList.Empty -> emptyList()
 
             is TrackList.Album -> cache.query(
-                "SELECT * FROM tracks WHERE albumId = ? ORDER BY discNumber, trackNumber, id",
-                arrayOf(trackList.albumId),
+                "SELECT * FROM tracks WHERE albumId = ? ORDER BY discNumber, trackNumber, id " +
+                    "LIMIT ? OFFSET ?",
+                arrayOf(trackList.albumId, *page),
                 ::track,
             )
 
             is TrackList.Playlist -> cache.query(
                 "SELECT t.* FROM tracks t INNER JOIN playlist_tracks p ON p.trackId = t.id " +
-                    "WHERE p.playlistId = ? ORDER BY p.position",
-                arrayOf(trackList.playlistId),
+                    "WHERE p.playlistId = ? ORDER BY p.position LIMIT ? OFFSET ?",
+                arrayOf(trackList.playlistId, *page),
                 ::track,
             )
 
             is TrackList.Library -> cache.query(
                 "SELECT * FROM tracks ORDER BY ${orderColumn(trackList.sortType)} " +
-                    "${direction(trackList.sortOrder)}, id ASC",
-                null,
+                    "${direction(trackList.sortOrder)}, id ASC LIMIT ? OFFSET ?",
+                page,
                 ::track,
             )
         }
     }
 
-    override suspend fun getAlbums(sortType: SortType, sortOrder: SortOrder): List<LibAlbum> = io {
+    override suspend fun getAlbums(
+        sortType: SortType,
+        sortOrder: SortOrder,
+        offset: Int,
+        size: Int,
+    ): List<LibAlbum> = io {
+        if (size <= 0 || offset < 0) return@io emptyList()
         cache.query(
-            "SELECT * FROM albums ORDER BY ${orderColumn(sortType)} ${direction(sortOrder)}, id ASC",
-            null,
+            "SELECT * FROM albums ORDER BY ${orderColumn(sortType)} ${direction(sortOrder)}, " +
+                "id ASC LIMIT ? OFFSET ?",
+            arrayOf("$size", "$offset"),
             ::album,
         )
     }
 
-    override suspend fun getArtists(sortType: SortType, sortOrder: SortOrder): List<LibArtist> = io {
+    override suspend fun getArtists(
+        sortType: SortType,
+        sortOrder: SortOrder,
+        offset: Int,
+        size: Int,
+    ): List<LibArtist> = io {
+        if (size <= 0 || offset < 0) return@io emptyList()
         cache.query(
-            "SELECT * FROM artists ORDER BY ${orderColumn(sortType)} ${direction(sortOrder)}, id ASC",
-            null,
+            "SELECT * FROM artists ORDER BY ${orderColumn(sortType)} ${direction(sortOrder)}, " +
+                "id ASC LIMIT ? OFFSET ?",
+            arrayOf("$size", "$offset"),
             ::artist,
         )
     }
 
-    override suspend fun search(query: String): List<LibSearchResult> = io {
+    override suspend fun search(query: String, offset: Int, size: Int): List<LibSearchResult> = io {
+        if (size <= 0 || offset < 0) return@io emptyList()
+        // One page across the four kinds: tracks, then albums, then artists, then
+        // playlists, contiguous and in that order, so the count below matches it.
         val like = "%${likeEscape(query)}%"
-        val results = ArrayList<LibSearchResult>()
-        cache.query(
-            "SELECT * FROM tracks WHERE title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\' LIMIT 50",
-            arrayOf(like, like),
-            ::track,
-        ).mapTo(results) { LibSearchResult.TrackResult(it.toApi()) }
-        cache.query(
-            "SELECT * FROM albums WHERE name LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\' LIMIT 50",
-            arrayOf(like, like),
-            ::album,
-        ).mapTo(results) { LibSearchResult.AlbumResult(it.toApi()) }
-        cache.query(
-            "SELECT * FROM artists WHERE name LIKE ? ESCAPE '\\' LIMIT 50",
-            arrayOf(like),
-            ::artist,
-        ).mapTo(results) { LibSearchResult.ArtistResult(it.toApi()) }
-        cache.query(
-            "SELECT * FROM playlists WHERE name LIKE ? ESCAPE '\\' LIMIT 50",
-            arrayOf(like),
-            ::playlist,
-        ).mapTo(results) { LibSearchResult.PlaylistResult(it.toApi()) }
+        val counts = listOf(
+            count("SELECT COUNT(*) FROM tracks WHERE title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\'", arrayOf(like, like)),
+            count("SELECT COUNT(*) FROM albums WHERE name LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\'", arrayOf(like, like)),
+            count("SELECT COUNT(*) FROM artists WHERE name LIKE ? ESCAPE '\\'", arrayOf(like)),
+            count("SELECT COUNT(*) FROM playlists WHERE name LIKE ? ESCAPE '\\'", arrayOf(like)),
+        )
+        val starts = runningStart(counts)
+        val end = offset + size
+        val results = ArrayList<LibSearchResult>(size)
+        if (end > offset) {
+            slice(counts[0], starts[0], offset, end) { limit, skip ->
+                cache.query(
+                    "SELECT * FROM tracks WHERE title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\' " +
+                        "LIMIT ? OFFSET ?",
+                    arrayOf(like, like, "$limit", "$skip"),
+                    ::track,
+                )
+            }.mapTo(results) { LibSearchResult.TrackResult(it.toApi()) }
+            slice(counts[1], starts[1], offset, end) { limit, skip ->
+                cache.query(
+                    "SELECT * FROM albums WHERE name LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\' " +
+                        "LIMIT ? OFFSET ?",
+                    arrayOf(like, like, "$limit", "$skip"),
+                    ::album,
+                )
+            }.mapTo(results) { LibSearchResult.AlbumResult(it.toApi()) }
+            slice(counts[2], starts[2], offset, end) { limit, skip ->
+                cache.query(
+                    "SELECT * FROM artists WHERE name LIKE ? ESCAPE '\\' LIMIT ? OFFSET ?",
+                    arrayOf(like, "$limit", "$skip"),
+                    ::artist,
+                )
+            }.mapTo(results) { LibSearchResult.ArtistResult(it.toApi()) }
+            slice(counts[3], starts[3], offset, end) { limit, skip ->
+                cache.query(
+                    "SELECT * FROM playlists WHERE name LIKE ? ESCAPE '\\' LIMIT ? OFFSET ?",
+                    arrayOf(like, "$limit", "$skip"),
+                    ::playlist,
+                )
+            }.mapTo(results) { LibSearchResult.PlaylistResult(it.toApi()) }
+        }
         results
+    }
+
+    override suspend fun getTracksSize(trackList: TrackList): Int = io {
+        when (trackList) {
+            TrackList.Empty -> 0
+            is TrackList.Album ->
+                count("SELECT COUNT(*) FROM tracks WHERE albumId = ?", arrayOf(trackList.albumId))
+            is TrackList.Playlist ->
+                count("SELECT COUNT(*) FROM playlist_tracks WHERE playlistId = ?", arrayOf(trackList.playlistId))
+            is TrackList.Library -> count("SELECT COUNT(*) FROM tracks")
+        }
+    }
+
+    override suspend fun getAlbumsSize(): Int = io { count("SELECT COUNT(*) FROM albums") }
+
+    override suspend fun getArtistsSize(): Int = io { count("SELECT COUNT(*) FROM artists") }
+
+    override suspend fun getSearchSize(query: String): Int = io {
+        val like = "%${likeEscape(query)}%"
+        count("SELECT COUNT(*) FROM tracks WHERE title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\'", arrayOf(like, like)) +
+            count("SELECT COUNT(*) FROM albums WHERE name LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\'", arrayOf(like, like)) +
+            count("SELECT COUNT(*) FROM artists WHERE name LIKE ? ESCAPE '\\'", arrayOf(like)) +
+            count("SELECT COUNT(*) FROM playlists WHERE name LIKE ? ESCAPE '\\'", arrayOf(like))
     }
 
     override suspend fun getPlaylists(): List<LibPlaylist> = io {
@@ -174,9 +238,30 @@ class SqliteLocalLibrary(private val cache: MusicCache) : LocalLibrary {
     /** SQLite is blocking, so every call above hops off the caller's thread here. */
     private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
+    private fun count(sql: String, args: Array<String>? = null): Int =
+        cache.queryFirst(sql, args) { it.getInt(0) } ?: 0
+
     companion object {
         fun create(context: Context): SqliteLocalLibrary = SqliteLocalLibrary(MusicCache.open(context))
     }
+}
+
+/** The offset each of [counts] starts at, when laid out one after the other. */
+private fun runningStart(counts: List<Int>): List<Int> {
+    var at = 0
+    return counts.map { val start = at; at += it; start }
+}
+
+/**
+ * The part of a kind's rows that falls in `[offset, end)`, as `(limit, skip)`, or
+ * null when the kind lies entirely outside that window. Lets one page span the
+ * concatenation of several kinds without reading a whole kind.
+ */
+private fun <T> slice(count: Int, start: Int, offset: Int, end: Int, read: (limit: Int, skip: Int) -> List<T>): List<T> {
+    if (count <= 0 || start >= end || start + count <= offset) return emptyList()
+    val from = maxOf(offset, start) - start
+    val to = minOf(end, start + count) - start
+    return read(to - from, from)
 }
 
 // --- SQL bits. A column or a direction cannot be bound, so they come from fixed

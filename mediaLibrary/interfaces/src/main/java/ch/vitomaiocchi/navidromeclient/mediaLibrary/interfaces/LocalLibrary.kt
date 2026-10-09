@@ -6,17 +6,22 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibAlbum
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibArtist
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPlaylist
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.LibSearchResult
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.LibSearchResult
 
 
 interface LocalLibrary {
     //fetch data from the local persistent database
     //the database should implement some efficient mechanism for resolving these queries
-    suspend fun getTracks(trackList: TrackList): List<LibTrack>
-    suspend fun getAlbums(sortType: SortType, sortOrder: SortOrder): List<LibAlbum>
-    suspend fun getArtists(sortType: SortType, sortOrder: SortOrder): List<LibArtist>
-    suspend fun search(query: String): List<LibSearchResult>
+    suspend fun getTracks(trackList: TrackList, offset: Int, size: Int): List<LibTrack>
+    suspend fun getAlbums(sortType: SortType, sortOrder: SortOrder, offset: Int, size: Int): List<LibAlbum>
+    suspend fun getArtists(sortType: SortType, sortOrder: SortOrder, offset: Int, size: Int): List<LibArtist>
+    suspend fun search(query: String, offset: Int, size: Int): List<LibSearchResult>
+
+    suspend fun getTracksSize(trackList: TrackList): Int
+    suspend fun getAlbumsSize(): Int
+    suspend fun getArtistsSize(): Int
+    suspend fun getSearchSize(query: String): Int
 
     suspend fun getPlaylists(): List<LibPlaylist>
     suspend fun artistAlbums(artistId: String): List<LibAlbum>

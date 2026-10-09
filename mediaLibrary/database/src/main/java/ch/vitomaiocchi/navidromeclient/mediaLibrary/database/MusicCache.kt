@@ -90,7 +90,7 @@ private class InMemoryDbHelper(context: Context) : SQLiteOpenHelper(
  * this schema does not have. The file name stays the same on purpose: the old
  * cache *is* this cache's predecessor, and replacing it is the whole point.
  */
-private const val SCHEMA_VERSION = 2
+private const val SCHEMA_VERSION = 3
 
 private class CacheDbHelper(context: Context) : SQLiteOpenHelper(
     context.applicationContext,
@@ -203,4 +203,20 @@ private fun createSchema(db: SQLiteDatabase) {
     )
     db.execSQL("CREATE INDEX tracks_albumId ON tracks(albumId)")
     db.execSQL("CREATE INDEX albums_artistId ON albums(artistId)")
+
+    // One index per sort column and direction, always carrying the `id` tiebreak
+    // the reads append. A page read can then walk the index in order and stop at
+    // its slice, instead of sorting the whole table just to drop all but 50 rows.
+    for (column in listOf("createdAt", "playDate", "userRating", "starredAt", "playCount")) {
+        db.execSQL("CREATE INDEX tracks_${column}_asc ON tracks($column ASC, id ASC)")
+        db.execSQL("CREATE INDEX tracks_${column}_desc ON tracks($column DESC, id ASC)")
+        db.execSQL("CREATE INDEX albums_${column}_asc ON albums($column ASC, id ASC)")
+        db.execSQL("CREATE INDEX albums_${column}_desc ON albums($column DESC, id ASC)")
+        db.execSQL("CREATE INDEX artists_${column}_asc ON artists($column ASC, id ASC)")
+        db.execSQL("CREATE INDEX artists_${column}_desc ON artists($column DESC, id ASC)")
+    }
+
+    // The two fixed orders the detail reads use.
+    db.execSQL("CREATE INDEX tracks_album_order ON tracks(albumId, discNumber, trackNumber, id)")
+    db.execSQL("CREATE INDEX albums_artist_order ON albums(artistId, year, name)")
 }
