@@ -420,6 +420,11 @@ private fun PageTemplate(
     val opacity = remember {
         derivedStateOf { ((barBottom - titleBottom) / fadeSpan).coerceIn(0f, 1f) }
     }
+    // Once the bar's title has taken over from the header's, the connectivity
+    // mark belongs beside *it*: at the top of the page the header's own title is
+    // the one on screen, and the mark beside the (still invisible) bar title
+    // would sit on top of it. Exactly one of the two is composed at a time.
+    val barTitleShowing by remember { derivedStateOf { opacity.value > 0.5f } }
 
     Surface(Modifier.fillMaxSize(), color = AppColors.background) {
         Box {
@@ -436,12 +441,13 @@ private fun PageTemplate(
                         library = library,
                         cover = cover,
                         topInset = topInset,
+                        offline = offline && !barTitleShowing,
                         onTitleBottom = { titleBottom = it },
                     )
                 }
                 content()
             }
-            TitleBar(title, nav, topInset, barHeight, offline) { opacity.value }
+            TitleBar(title, nav, topInset, barHeight, offline && barTitleShowing) { opacity.value }
         }
     }
 }
@@ -452,6 +458,7 @@ private fun PageHeader(
     library: MediaLibrary,
     cover: CoverModel?,
     topInset: Dp,
+    offline: Boolean,
     onTitleBottom: (Float) -> Unit,
 ) {
     Box(Modifier.fillMaxWidth()) {
@@ -473,6 +480,7 @@ private fun PageHeader(
                     style = AppTextStyles.pageTitleBig,
                     padding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp + topInset, bottom = 16.dp),
                     textAlign = TextAlign.Start,
+                    offline = offline,
                     onTitleBottom = onTitleBottom,
                 )
             } else {
@@ -491,6 +499,7 @@ private fun PageHeader(
                     style = AppTextStyles.fullTitle,
                     padding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
                     textAlign = TextAlign.Center,
+                    offline = offline,
                     onTitleBottom = onTitleBottom,
                 )
             }
@@ -498,16 +507,21 @@ private fun PageHeader(
     }
 }
 
+/**
+ * The page's own, big title. The connectivity indicator travels with it, so at
+ * the top of the page the mark sits beside the title the user is actually
+ * looking at, and scrolls away with it as the bar's copy fades in.
+ */
 @Composable
 private fun HeaderTitle(
     title: String,
     style: TextStyle,
     padding: PaddingValues,
     textAlign: TextAlign,
+    offline: Boolean,
     onTitleBottom: (Float) -> Unit,
 ) {
-    Text(
-        title,
+    Row(
         Modifier
             .fillMaxWidth()
             // Measured with the padding still inside it, so the bottom handed back
@@ -518,9 +532,25 @@ private fun HeaderTitle(
             // big one before the page is even scrolled.
             .onGloballyPositioned { onTitleBottom(it.positionInRoot().y + it.size.height) }
             .padding(padding),
-        style = style,
-        textAlign = textAlign,
-    )
+        horizontalArrangement = if (textAlign == TextAlign.Center) Arrangement.Center else Arrangement.Start,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            Modifier.weight(1f, fill = false),
+            style = style,
+            textAlign = textAlign,
+        )
+        if (offline) {
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                AppIcons.CloudOff,
+                contentDescription = "Offline",
+                tint = AppColors.textSecondary,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
 }
 
 @Composable
@@ -558,13 +588,14 @@ private fun TitleBar(
             overflow = TextOverflow.Ellipsis,
         )
         if (offline) {
-            // Drawn at full strength, not with the title: the page is offline
-            // whether or not the bar's title has faded in over the header yet.
+            // Faded in with the title: until the header's own title has scrolled
+            // under the bar, the mark that belongs beside a title is the one in
+            // the header, and this one would otherwise sit on top of it.
             Icon(
                 AppIcons.CloudOff,
                 contentDescription = "Offline",
                 tint = AppColors.textSecondary,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(16.dp).graphicsLayer { alpha = opacity() },
             )
             Spacer(Modifier.width(16.dp))
         }
