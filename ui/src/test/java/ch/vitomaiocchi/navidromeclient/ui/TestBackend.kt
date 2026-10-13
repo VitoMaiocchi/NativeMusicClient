@@ -34,6 +34,7 @@ internal fun testTrack(i: Int) = Track(
     albumId = "album$i",
     userRating = i % 6,
     duration = 3.minutes,
+    offline = false,
 )
 
 /** A row that is already in hand, so its entry resolves on the first read. */
@@ -66,6 +67,8 @@ internal fun testTrackList(tracks: List<Track>): LazyList<Track> =
     TestLazyList(tracks.map { TestTrackEntry(it) })
 
 internal open class FakeMediaLibrary(val playlists: List<Playlist> = emptyList()) : MediaLibrary {
+    override fun offline(): Flow<Boolean> = flowOf(false)
+
     override fun getTracks(trackList: TrackList): Flow<LazyList<Track>> =
         flowOf(testTrackList((1..5).map { testTrack(it) }))
 

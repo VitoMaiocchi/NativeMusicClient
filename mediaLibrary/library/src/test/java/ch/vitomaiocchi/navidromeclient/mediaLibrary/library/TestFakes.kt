@@ -409,6 +409,10 @@ internal class FakeRemoteLibrary : RemoteLibrary {
         scrobbles += id to timestampMillis
     }
 
+    override suspend fun ping() {
+        gate()
+    }
+
     override fun coverArtUrl(coverArtId: String, size: Int): String = "cover://$coverArtId/$size"
 
     override fun streamUrl(trackId: String): String = "stream://$trackId"

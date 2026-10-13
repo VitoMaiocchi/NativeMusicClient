@@ -74,6 +74,15 @@ object AppIcons {
 
     val DragHandle = icon("DragHandle", "M20 9H4v2h16V9zM4 15h16v-2H4v2z")
 
+    val CloudOff = icon(
+        "CloudOff",
+        "M19.35 10.04C18.67 6.59 15.64 4 12 4c-1.48 0-2.85.43-4.01 1.17l1.46 1.46C10.21 6.23 11.08 6 12 6" +
+            "c2.76 0 5 2.24 5 5 0 .11-.01.22-.02.33l1.99 1.99c.02-.44.03-.88.03-1.32 0-1.34-1.09-2.43-2.43-2.43z" +
+            "M3.27 2.5 2 3.77l2.66 2.66C3.05 7.07 2 8.9 2 11c0 2.76 2.24 5 5 5h9.73l2 2L20 16.73 3.27 2.5z" +
+            "M6 14c-1.66 0-3-1.34-3-3 0-1.05.54-1.97 1.35-2.5L8.5 14H6zm3.73 0L6.5 10.77C6.83 10.32 7 9.68 7 9" +
+            "c0-.36-.06-.7-.16-1.02L9.5 10.5V14h.23z",
+    )
+
     /** [Icon] tints whatever it is given, so the fill here is only a default. */
     private fun icon(name: String, path: String): ImageVector = ImageVector.Builder(
         name = name,

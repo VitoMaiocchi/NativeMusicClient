@@ -119,6 +119,8 @@ class RemoteMediaLibrary(
 
     override suspend fun setRating(id: String, rating: Int) = subsonic.setRating(id, rating)
 
+    override suspend fun ping() = subsonic.ping()
+
     override suspend fun setStarred(id: String, starred: Boolean) {
         if (starred) subsonic.star(id) else subsonic.unstar(id)
     }

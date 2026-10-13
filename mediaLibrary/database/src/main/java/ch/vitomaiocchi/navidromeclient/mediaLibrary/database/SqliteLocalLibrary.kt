@@ -422,6 +422,8 @@ private fun LibTrack.toApi(): Track = Track(
     albumId = albumId,
     userRating = userRating,
     duration = duration,
+    // Nothing tracks on-disk audio yet, so every row is reported as stream-only.
+    offline = false,
 )
 
 private fun LibAlbum.toApi(): Album = Album(

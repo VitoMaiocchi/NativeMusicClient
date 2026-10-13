@@ -35,6 +35,7 @@ class CoilMediaSourcesTest {
         albumId = "al1",
         userRating = 0,
         duration = Duration.ZERO,
+        offline = false,
     )
 
     /** Uses the internal seam, so no network or real Coil loader is involved. */

@@ -19,6 +19,7 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.actions.Actions
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache.MemoryCache
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.Complex
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.simple.Simple
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.ConnectivityMonitor
 import kotlinx.coroutines.flow.Flow
 import kotlin.time.Duration
 
@@ -43,6 +44,11 @@ class MediaRepositoryImpl(
     private val complex = Complex(remote, local, cache)
     private val simple = Simple(remote, local, cache)
     private val actions = Actions(remote, local)
+    private val monitor = ConnectivityMonitor(remote)
+
+    // --- Connectivity ---
+
+    override fun offline(): Flow<Boolean> = monitor.offline
 
     // --- Lazy lists ---
 

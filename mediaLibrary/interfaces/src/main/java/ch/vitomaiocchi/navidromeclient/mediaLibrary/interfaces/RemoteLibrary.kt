@@ -25,6 +25,9 @@ interface RemoteLibrary {
 
     suspend fun search(query: String, offset: Int, size: Int): SearchPage
 
+    /** Reachability probe: returns normally if the server answers, throws otherwise. */
+    suspend fun ping()
+
     suspend fun setRating(id: String, rating: Int)
     suspend fun setStarred(id: String, starred: Boolean)
     suspend fun scrobble(id: String, timestampMillis: Long)

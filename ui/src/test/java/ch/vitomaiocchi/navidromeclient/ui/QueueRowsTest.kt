@@ -44,7 +44,7 @@ class QueueRowsTest {
     private val autoplay = listOf(FakeEntry(track("t4")), FakeEntry(track("t5")))
 
     private fun track(id: String) =
-        Track(id, id, "Artist", "cover$id", "artist$id", "album$id", 0, Duration.ZERO)
+        Track(id, id, "Artist", "cover$id", "artist$id", "album$id", 0, Duration.ZERO, false)
 
     private fun queue(current: FakeEntry?, queued: List<FakeEntry>, autoplay: List<FakeEntry>) = Queue(
         trackList = TrackList.Empty,

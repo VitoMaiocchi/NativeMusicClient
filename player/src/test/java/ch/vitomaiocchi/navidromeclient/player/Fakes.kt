@@ -30,6 +30,7 @@ internal fun testTrack(index: Int, duration: Duration = 3.minutes): Track = Trac
     albumId = "album",
     userRating = 0,
     duration = duration,
+    offline = false,
 )
 
 /** A [LazyList] over entries that are already made, so the test does not build one. */
@@ -56,6 +57,8 @@ internal class FakeLibrary(private val tracks: List<Track>) : MediaLibrary {
     val scrobbles = mutableListOf<String>()
 
     val items: List<Entry<Track>> = tracks.map { track -> FakeEntry(track) { fetchCount++ } }
+
+    override fun offline(): Flow<Boolean> = flowOf(false)
 
     override fun getTracks(trackList: TrackList): Flow<LazyList<Track>> = flowOf(FakeLazyList(items))
 

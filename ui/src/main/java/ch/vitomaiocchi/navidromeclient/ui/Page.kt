@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -404,6 +405,9 @@ private fun PageTemplate(
 ) {
     val gridState = rememberLazyGridState()
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    // The page chrome watches connectivity for its own title; the library pings
+    // the server on a timer behind this, so the indicator comes and goes live.
+    val offline by rememberFlow(library) { library.offline() }.collectAsState(initial = false)
     val barHeight = topInset + TopBarHeight
     val density = LocalDensity.current
     val barBottom = with(density) { barHeight.toPx() }
@@ -437,7 +441,7 @@ private fun PageTemplate(
                 }
                 content()
             }
-            TitleBar(title, nav, topInset, barHeight) { opacity.value }
+            TitleBar(title, nav, topInset, barHeight, offline) { opacity.value }
         }
     }
 }
@@ -525,6 +529,7 @@ private fun TitleBar(
     nav: AppNavigationViewModel,
     topInset: Dp,
     barHeight: Dp,
+    offline: Boolean,
     opacity: () -> Float,
 ) {
     Row(
@@ -545,12 +550,24 @@ private fun TitleBar(
         Text(
             title,
             Modifier
+                .weight(1f, fill = false)
                 .graphicsLayer { alpha = opacity() }
-                .padding(start = 8.dp, end = 16.dp),
+                .padding(start = 8.dp, end = if (offline) 8.dp else 16.dp),
             style = AppTextStyles.pageTitle,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (offline) {
+            // Drawn at full strength, not with the title: the page is offline
+            // whether or not the bar's title has faded in over the header yet.
+            Icon(
+                AppIcons.CloudOff,
+                contentDescription = "Offline",
+                tint = AppColors.textSecondary,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(16.dp))
+        }
     }
 }
 

@@ -155,6 +155,9 @@ class OfflineTrackListTest {
         override suspend fun setRating(id: String, rating: Int) = unsupported()
         override suspend fun setStarred(id: String, starred: Boolean) = unsupported()
         override suspend fun scrobble(id: String, timestampMillis: Long) = unsupported()
+        override suspend fun ping() {
+            if (!online) throw IOException("offline")
+        }
         override fun coverArtUrl(coverArtId: String, size: Int): String = unsupported()
         override fun streamUrl(trackId: String): String = unsupported()
 
