@@ -3,22 +3,25 @@
 Implements `interfaces.MediaLibrary`. Read it before touching anything in this
 tree.
 
-The module is a Gradle composite of five projects, so no single project has to
+The module is a Gradle composite of six projects, so no single project has to
 know both a wire protocol and a table:
 
 ```
-:mediaLibrary              public MediaRepository; builds the two halves and wires them
-:mediaLibrary:interfaces   domain rows (LibTrack/LibAlbum/LibArtist/LibPlaylist) and the two seams
+:mediaLibrary              public MediaRepository; builds the three collaborators and wires them
+:mediaLibrary:interfaces   domain rows (LibTrack/LibAlbum/LibArtist/LibPlaylist) and the three seams
 :mediaLibrary:network      RemoteLibrary over Subsonic + Navidrome's native REST API
 :mediaLibrary:database     LocalLibrary over a synchronous SQLite cache
-:mediaLibrary:library      MediaLibrary over the two seams; paging and lazy-list logic
+:mediaLibrary:library      MediaLibrary over the seams; paging and lazy-list logic
+:mediaLibrary:mediaSources MediaSources over Coil (covers) + a stream url (audio)
 ```
 
-Edges: `:mediaLibrary` sees all four; `:mediaLibrary:library` sees `:interfaces`
-and `:mediaLibrary:interfaces`; `network` and `database` see
-`:mediaLibrary:interfaces`; `:mediaLibrary:interfaces` sees only `:interfaces`.
-Nothing outside `:mediaLibrary` can see the subprojects at all - `:app` gets a
-`MediaLibrary` and nothing more.
+Edges: `:mediaLibrary` sees all five subprojects; `:mediaLibrary:library` sees
+`:interfaces` and `:mediaLibrary:interfaces`; `network`, `database` and
+`mediaSources` see `:mediaLibrary:interfaces` (and `:interfaces`);
+`:mediaLibrary:interfaces` sees only `:interfaces`. `mediaSources` deliberately
+does **not** see `:mediaLibrary:network` or `:mediaLibrary:library` - it is handed
+the two url builders as plain functions. Nothing outside `:mediaLibrary` can see
+the subprojects at all - `:app` gets a `MediaLibrary` and nothing more.
 
 ---
 
@@ -34,10 +37,11 @@ data class BackendCredentials(val baseUrl: String, val username: String, val pas
 ```
 
 `MediaRepository` is the only public class in the tree. It builds
-`RemoteMediaLibrary(baseUrl, username, password, salt = SaltStore(context).get())`
-and `SqliteLocalLibrary.create(context)`, hands both to `MediaRepositoryImpl`
-and delegates every call. Which protocol is spoken, which tables exist and how a
-page is assembled never leave the subtree.
+`RemoteMediaLibrary(baseUrl, username, password, salt = SaltStore(context).get())`,
+`SqliteLocalLibrary.create(context)` and `CoilMediaSources(context,
+remote::coverArtUrl, remote::streamUrl)`, hands all three to `MediaRepositoryImpl`
+and delegates every call. Which protocol is spoken, which tables exist, where a
+cover comes from and how a page is assembled never leave the subtree.
 
 `SaltStore` persists one per-install Subsonic salt in `SharedPreferences`
 (`media_library` / `subsonic_salt`); the password itself is never persisted.
@@ -47,7 +51,7 @@ page is assembled never leave the subtree.
 ## 2. Read strategy
 
 The cache is a read-through fallback, not the source of truth. `MediaRepositoryImpl`
-names only the two seams.
+names only the three seams.
 
 - **Cache-first, then revalidate** for whole lists and single rows
   (`getPlaylists`, `artistAlbums`, `track/album/artist/playlist`):
@@ -77,7 +81,7 @@ names only the two seams.
 
 ---
 
-## 3. The two seams
+## 3. The three seams
 
 `RemoteLibrary` (`:mediaLibrary:interfaces`) hides which protocol answered:
 
@@ -101,6 +105,24 @@ reads, `update*` writes (`CONFLICT_REPLACE` semantics - same id updates, new id
 inserts), and `updatePlaylistContent(playlist, tracks)` which replaces a
 playlist's membership in one transaction. `Page<T>` is `items` plus the server's
 own `total` when it told us; `Detail` types pair an entity with its children.
+
+`MediaSources` (`:mediaLibrary:interfaces`) is the third seam, the one the
+library uses to turn a row into something drawable or playable:
+
+```kotlin
+fun coverArt(track: Track, size: Int): Flow<CoverArt>
+fun coverArt(album: Album, size: Int): Flow<CoverArt>
+fun coverArt(artist: Artist, size: Int): Flow<CoverArt>
+fun coverArt(playlist: Playlist, size: Int): Flow<CoverArt>
+fun audioSource(track: Track): AudioSource
+```
+
+`MediaRepositoryImpl` forwards `MediaLibrary.coverArt`/`audioSource` straight to
+it, so the library logic only ever sees the seam - not Coil, not a url.
+`:mediaLibrary:mediaSources` implements it over `CoilMediaSources`, whose two url
+builders are supplied by the composition root as `remote::coverArtUrl` and
+`remote::streamUrl`; `mediaSources` therefore never depends on `:network` or
+`:library`.
 
 ---
 
@@ -200,9 +222,10 @@ Durations are stored as milliseconds because SQLite has no `Duration`.
 ## 6. Paging and lazy lists (`:mediaLibrary:library`)
 
 `MediaRepositoryImpl` is the only file in the package root: it implements
-`MediaLibrary` by delegating, and forwards the two URL helpers straight to
-`RemoteLibrary`. The work lives in sibling packages, each of which may depend on
-`interfaces`, `:mediaLibrary:interfaces` and `util`, never on each other:
+`MediaLibrary` by delegating, and forwards the four `coverArt` overloads and
+`audioSource` straight to the `MediaSources` seam. The work lives in sibling
+packages, each of which may depend on `interfaces`, `:mediaLibrary:interfaces`
+and `util`, never on each other:
 
 | Package | Holds |
 | --- | --- |
@@ -270,10 +293,17 @@ search is not cached as a list, so there is nothing to refresh.
 
 ## 9. URLs and mapping
 
-`getImageUrl(coverArtId, size)` and `getAudioStreamUrl(trackId)` are synchronous
-string builders (no network) using the salted Subsonic auth, so the password
-never appears and the stable salt keeps the urls cacheable. An empty/unknown
-`coverArtId` still yields a loadable url - Navidrome returns a placeholder.
+`coverArtUrl(coverArtId, size)` and `streamUrl(trackId)` are synchronous string
+builders on `RemoteLibrary` (no network) using the salted Subsonic auth, so the
+password never appears and the stable salt keeps the urls cacheable. An
+empty/unknown `coverArtId` still yields a loadable url - Navidrome returns a
+placeholder.
+
+They are consumed by `:mediaLibrary:mediaSources`: `CoilMediaSources` is built
+with `remote::coverArtUrl` and `remote::streamUrl`, so the library logic never
+handles a url. `coverArt(entity, size)` produces a `Flow<CoverArt>` (`Loading`
+then `Ready`/`Missing`) and `audioSource(track)` always returns
+`AudioSource.Network(streamUrl(track.id))`.
 
 The `Lib*` domain rows carry more fields than the public rows (play counts,
 timestamps, track/disc numbers, sizes). `toApi()` maps them to the smaller
@@ -343,6 +373,9 @@ one scrobble on a test track.
   real SQLite cache (`LocalSortTest`, `OfflineTrackListTest`) - the offline,
   sorting and stale-cache paths.
 - `:mediaLibrary:library` covers paging/invalidation (`ScopedCollectionTest`).
+- `:mediaLibrary:mediaSources` runs `CoilMediaSourcesTest`, 8 Robolectric tests
+  of the `CoverLoader` seam: the `Loading`/`Ready`/`Missing` contract, blank ids,
+  size clamping, playlist pinning, the per-entity overloads and the audio source.
 - `:mediaLibrary:network` has `BackendIntegrationTest`, which talks to a real
   server; credentials are read from Gradle properties so nothing secret is
   committed:

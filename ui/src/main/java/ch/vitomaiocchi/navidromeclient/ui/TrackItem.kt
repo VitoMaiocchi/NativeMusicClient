@@ -17,7 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
+import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
@@ -37,7 +37,7 @@ internal val FaintInk = Color(0x61FFFFFF)
 @Composable
 internal fun ListItem(
     title: String,
-    imageSource: ImageSource,
+    library: MediaLibrary,
     modifier: Modifier = Modifier,
     subtitle: String = "",
     cover: CoverModel = CoverModel.None,
@@ -53,7 +53,7 @@ internal fun ListItem(
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AlbumArt(cover, imageSource, Modifier.size(artSize), corner = corner)
+        AlbumArt(cover, library, Modifier.size(artSize), corner = corner)
         Spacer(Modifier.width(8.dp))
         // The subtitle is drawn even when there is nothing to put in it: rows in
         // a list keep the same height whether or not they carry one.
@@ -85,16 +85,16 @@ internal fun ListItem(
 @Composable
 internal fun TrackTile(
     track: Track,
-    imageSource: ImageSource,
+    library: MediaLibrary,
     onClick: () -> Unit,
     onSwipeToQueue: () -> Unit,
 ) {
-    val accent = rememberAccentColor(track.cover, imageSource) ?: AppColors.accentFallback
+    val accent = rememberAccentColor(track.cover, library) ?: AppColors.accentFallback
     SwipeableTile(onSwipe = onSwipeToQueue, color = accent) {
         ListItem(
             title = track.title,
             subtitle = track.artist,
-            imageSource = imageSource,
+            library = library,
             cover = track.cover,
             onClick = onClick,
         )
@@ -103,11 +103,11 @@ internal fun TrackTile(
 
 /** The one row in the queue that is playing: it cannot be dragged or tapped. */
 @Composable
-internal fun QueueCurrentTrackTile(track: Track, imageSource: ImageSource) {
+internal fun QueueCurrentTrackTile(track: Track, library: MediaLibrary) {
     ListItem(
         title = track.title,
         subtitle = track.artist,
-        imageSource = imageSource,
+        library = library,
         cover = track.cover,
         trailing = { Icon(AppIcons.VolumeUp, contentDescription = null, Modifier.size(18.dp), tint = MutedInk) },
     )
@@ -117,14 +117,14 @@ internal fun QueueCurrentTrackTile(track: Track, imageSource: ImageSource) {
 @Composable
 internal fun QueueTrackTile(
     track: Track,
-    imageSource: ImageSource,
+    library: MediaLibrary,
     modifier: Modifier = Modifier,
     handle: @Composable () -> Unit,
 ) {
     ListItem(
         title = track.title,
         subtitle = track.artist,
-        imageSource = imageSource,
+        library = library,
         cover = track.cover,
         modifier = modifier,
         trailing = handle,

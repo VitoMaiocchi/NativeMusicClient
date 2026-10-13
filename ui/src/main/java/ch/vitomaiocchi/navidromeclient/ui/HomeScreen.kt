@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
-import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
@@ -58,7 +57,6 @@ import kotlin.math.roundToInt
 fun HomeScreen(
     nav: AppNavigationViewModel,
     library: MediaLibrary,
-    imageSource: ImageSource,
     player: Player,
     miniPlayerHeight: Dp = 60.dp,
     navigationHeight: Dp = 80.dp,
@@ -140,7 +138,7 @@ fun HomeScreen(
                 .height(screenHeight - navigationHeight - if (playerActive) miniPlayerHeight else 0.dp)
                 .graphicsLayer { alpha = if (factor() >= 1f) 0f else 1f },
         ) {
-            AppPageWidget(nav.pageStack.last(), nav, library, imageSource, player)
+            AppPageWidget(nav.pageStack.last(), nav, library, player)
         }
 
         Column(Modifier.align(Alignment.BottomCenter)) {
@@ -148,7 +146,7 @@ fun HomeScreen(
                 PlayerWidget(
                     player = player,
                     nav = nav,
-                    imageSource = imageSource,
+                    library = library,
                     miniHeight = miniPlayerHeight,
                     fullHeight = screenHeight,
                     factor = { factor() },
@@ -178,7 +176,7 @@ fun HomeScreen(
         }
         QueueWidget(
             player = player,
-            imageSource = imageSource,
+            library = library,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxSize()

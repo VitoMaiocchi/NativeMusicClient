@@ -17,7 +17,7 @@ import org.junit.Test
  */
 class SearchTest {
 
-    private fun repo(local: FakeLocalLibrary, remote: FakeRemoteLibrary) = MediaRepositoryImpl(remote, local)
+    private fun repo(local: FakeLocalLibrary, remote: FakeRemoteLibrary) = MediaRepositoryImpl(remote, local, FakeMediaSources())
 
     private suspend fun LazyList<SearchResult>.items(): List<SearchResult> =
         (0 until size).map { this[it].observe().last()!! }

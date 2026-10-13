@@ -1,21 +1,22 @@
 # Architecture
 
-The build is a composite: five top-level modules plus four subprojects under
-`:mediaLibrary`. The dependency rule is enforced by the compiler, not by
-convention: a module that is not declared as a dependency is not on the
-classpath, so the import does not resolve.
+The build is a composite: five top-level modules (`:app`, `:interfaces`,
+`:mediaLibrary`, `:player`, `:ui`) plus five subprojects under `:mediaLibrary`.
+The dependency rule is enforced by the compiler, not by convention: a module
+that is not declared as a dependency is not on the classpath, so the import does
+not resolve.
 
 ## Layout
 
 ```
 :app                          root — composition (AppBackend, NavidromeApplication, MainActivity, res/)
-:interfaces                   contract hub — MediaLibrary, ImageSource, Player + data types
+:interfaces                   contract hub — MediaLibrary, Player + data types
 :mediaLibrary                 implements MediaLibrary (composition root of the subtree)
-  :mediaLibrary:interfaces      domain rows + LocalLibrary/RemoteLibrary seams
+  :mediaLibrary:interfaces      domain rows + LocalLibrary/RemoteLibrary/MediaSources seams
   :mediaLibrary:network         RemoteLibrary over Subsonic + Navidrome
   :mediaLibrary:database        LocalLibrary over a synchronous SQLite cache
-  :mediaLibrary:library         MediaLibrary over the two seams; paging + lazy lists
-:imageSource                  implements ImageSource   (Coil + disk cache)
+  :mediaLibrary:library         MediaLibrary over the seams; paging + lazy lists
+  :mediaLibrary:mediaSources    MediaSources over Coil (covers) + stream url (audio)
 :player                       implements Player        (Media3 / ExoPlayer + queue)
 :ui                           display only             (Compose screens)
 ```
@@ -32,8 +33,8 @@ implementation. `:ui` has none.
 | `:mediaLibrary:network` | `:mediaLibrary:interfaces` |
 | `:mediaLibrary:database` | `:mediaLibrary:interfaces` |
 | `:mediaLibrary:library` | `:interfaces`, `:mediaLibrary:interfaces` |
-| `:mediaLibrary` | `:interfaces` + the four `:mediaLibrary:*` subprojects |
-| `:imageSource` | `:interfaces` |
+| `:mediaLibrary:mediaSources` | `:interfaces`, `:mediaLibrary:interfaces` |
+| `:mediaLibrary` | `:interfaces` + the five `:mediaLibrary:*` subprojects |
 | `:player` | `:interfaces` |
 | `:ui` | `:interfaces` |
 | `:app` | everything |
@@ -55,22 +56,26 @@ e: Forbidden.kt:3:40 Unresolved reference 'mediaLibrary'.
 
 ```
 mediaLibrary -> (nothing)
-imageSource  -> mediaLibrary
 player       -> mediaLibrary
-ui           -> the three interfaces
-app          -> mediaLibrary + imageSource + player + ui
+ui           -> the interfaces
+app          -> mediaLibrary + player + ui
 ```
 
+`:mediaLibrary:mediaSources` is not wired from `:app`: the `MediaRepository`
+composition root builds `CoilMediaSources` itself, passing the remote's url
+builders as plain functions, so the module never imports `:network` or
+`:library`.
+
 These are *runtime* links, not compile-time ones. Each implementation receives
-the others as opaque `:interfaces` types (constructor parameters), so an
-`ImageSource` is handed a `MediaLibrary` without ever importing the module that
-implements it. All three are constructed once in `:app` and wired together there;
+the others as opaque `:interfaces` types (constructor parameters), so a
+`PlayerController` is handed a `MediaLibrary` without ever importing the module
+that implements it. Both are constructed once in `:app` and wired together there;
 nothing constructs its own dependencies. `NavidromeApplication` holds the
 resulting `AppBackend` for the whole process, so the queue and playback outlive
 an activity recreation.
 
-`ui` talks only to `MediaLibrary`, `ImageSource` and `Player` - it never does
-network I/O and never sees a cache, a protocol or a playback internal.
+`ui` talks only to `MediaLibrary` and `Player` - it never does network I/O and
+never sees a cache, a protocol or a playback internal.
 
 ## IDE note
 

@@ -61,7 +61,7 @@ class LoadingFlashTest {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             NavidromeClientTheme {
-                HomeScreen(nav, library, FakeImageSource(), FakePlayer())
+                HomeScreen(nav, library, FakePlayer())
             }
         }
     }

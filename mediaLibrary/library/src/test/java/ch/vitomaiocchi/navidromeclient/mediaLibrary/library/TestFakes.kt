@@ -1,9 +1,16 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library
 
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.LocalLibrary
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.MediaSources
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibAlbum
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibArtist
@@ -23,6 +30,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withTimeout
@@ -460,4 +468,29 @@ internal suspend fun awaitUntil(
     block: () -> Boolean,
 ): Unit = withTimeout(timeoutMillis) {
     while (!block()) delay(5)
+}
+
+/**
+ * The source seam, faked: it records what the library asked for and answers
+ * deterministically, so a test can tell that the library forwards rather than
+ * computing covers or urls itself.
+ */
+internal class FakeMediaSources : MediaSources {
+    val covers = mutableListOf<String>()
+    val audios = mutableListOf<String>()
+
+    private fun cover(id: String, size: Int): Flow<CoverArt> {
+        covers += "$id:$size"
+        return flowOf(CoverArt.Missing)
+    }
+
+    override fun coverArt(track: Track, size: Int): Flow<CoverArt> = cover(track.coverArt, size)
+    override fun coverArt(album: Album, size: Int): Flow<CoverArt> = cover(album.coverArt, size)
+    override fun coverArt(artist: Artist, size: Int): Flow<CoverArt> = cover(artist.coverArt, size)
+    override fun coverArt(playlist: Playlist, size: Int): Flow<CoverArt> = cover(playlist.coverArt, size)
+
+    override fun audioSource(track: Track): AudioSource {
+        audios += track.id
+        return AudioSource.Network("stream://${track.id}")
+    }
 }

@@ -26,7 +26,7 @@ class NetworkContractTest {
     // Ascending by age, so t0 is the first row and expectations read in order.
     private val library = TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.ASCENDING)
 
-    private fun repo(local: FakeLocalLibrary, remote: FakeRemoteLibrary) = MediaRepositoryImpl(remote, local)
+    private fun repo(local: FakeLocalLibrary, remote: FakeRemoteLibrary) = MediaRepositoryImpl(remote, local, FakeMediaSources())
 
     private fun tracks(total: Int): List<LibTrack> =
         (0 until total).map { libTrack("t$it", createdAt = it.toLong()) }

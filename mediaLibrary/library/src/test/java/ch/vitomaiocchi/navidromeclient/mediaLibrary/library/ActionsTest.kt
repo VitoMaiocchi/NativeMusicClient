@@ -15,7 +15,7 @@ import org.junit.Test
  */
 class ActionsTest {
 
-    private fun repo(local: FakeLocalLibrary, remote: FakeRemoteLibrary) = MediaRepositoryImpl(remote, local)
+    private fun repo(local: FakeLocalLibrary, remote: FakeRemoteLibrary) = MediaRepositoryImpl(remote, local, FakeMediaSources())
 
     // --- Rating ---
 

@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
@@ -61,7 +60,7 @@ class AlbumGridPlaceholderTest {
     }
 
     /** Always "still loading", so nothing but the placeholder can be drawn. */
-    private class LoadingImageSource : ImageSource {
+    private class LoadingLibrary : FakeMediaLibrary() {
         override fun coverArt(track: Track, size: Int): Flow<CoverArt> = flowOf(CoverArt.Loading)
         override fun coverArt(album: Album, size: Int): Flow<CoverArt> = flowOf(CoverArt.Loading)
         override fun coverArt(artist: Artist, size: Int): Flow<CoverArt> = flowOf(CoverArt.Loading)
@@ -86,7 +85,7 @@ class AlbumGridPlaceholderTest {
         nav.pushPage(AppPage.Albums, newStack = true)
         rule.setContent {
             NavidromeClientTheme {
-                HomeScreen(nav, PendingAlbumLibrary(), FakeImageSource(), FakePlayer())
+                HomeScreen(nav, PendingAlbumLibrary(), FakePlayer())
             }
         }
         rule.waitForIdle()
@@ -107,7 +106,7 @@ class AlbumGridPlaceholderTest {
         rule.setContent {
             NavidromeClientTheme {
                 Box(Modifier.fillMaxSize().background(Color.Red)) {
-                    AlbumArt(album.cover, LoadingImageSource(), Modifier.size(120.dp))
+                    AlbumArt(album.cover, LoadingLibrary(), Modifier.size(120.dp))
                 }
             }
         }

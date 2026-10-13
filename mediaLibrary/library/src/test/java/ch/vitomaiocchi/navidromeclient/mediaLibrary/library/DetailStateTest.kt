@@ -57,7 +57,7 @@ class DetailStateTest {
             // album ordering an album screen needs.
             local.seedAlbums(libAlbum("al", name = "Album"))
             local.seedTracks(*guessedTracks().toTypedArray())
-            val repository = MediaRepositoryImpl(remote, local)
+            val repository = MediaRepositoryImpl(remote, local, FakeMediaSources())
 
             // 1. the screen opens on the row it already has; the detail must still
             //    be fetched because the row was never network-confirmed.
@@ -87,7 +87,7 @@ class DetailStateTest {
             playlistsById["pl"] = libPlaylist("pl", name = "Mix", songCount = 3)
             seedPlaylistDetail(PlaylistDetail(libPlaylist("pl", name = "Mix", songCount = 3), entries))
         }
-        val repository = MediaRepositoryImpl(remote, local)
+        val repository = MediaRepositoryImpl(remote, local, FakeMediaSources())
 
         repository.getPlaylists().firstWhere { it.size == 1 }
         assertEquals("Mix", repository.playlist("pl").first()?.name)
@@ -107,7 +107,7 @@ class DetailStateTest {
             artistsById["ar"] = libArtist("ar", name = "Band")
             seedArtistDetail(ArtistDetail(libArtist("ar", name = "Band"), albums))
         }
-        val repository = MediaRepositoryImpl(remote, local)
+        val repository = MediaRepositoryImpl(remote, local, FakeMediaSources())
 
         repository.artistAlbums("ar").firstWhere { it.size == 2 }
         assertEquals("Band", repository.artist("ar").first()?.name)
@@ -128,7 +128,7 @@ class DetailStateTest {
         val remote = FakeRemoteLibrary().apply {
             seedAlbumDetail(AlbumDetail(libAlbum("al"), listOf(libTrack("x", albumId = "al", title = "Right", trackNumber = 1))))
         }
-        val repository = MediaRepositoryImpl(remote, local)
+        val repository = MediaRepositoryImpl(remote, local, FakeMediaSources())
 
         val rows = repository.getTracks(TrackList.Album("al")).firstWhere { it.size == 1 }
 
@@ -147,7 +147,7 @@ class DetailStateTest {
         }
         // The disk only knows the guessed rows a list screen left behind.
         local.seedTracks(*guessedTracks().toTypedArray())
-        val repository = MediaRepositoryImpl(remote, local)
+        val repository = MediaRepositoryImpl(remote, local, FakeMediaSources())
 
         assertEquals(listOf("Real 0", "Real 1", "Real 2", "Real 3"), trackTitles(repository, "al"))
         val callsAfterFirstOpen = remote.albumDetailCalls

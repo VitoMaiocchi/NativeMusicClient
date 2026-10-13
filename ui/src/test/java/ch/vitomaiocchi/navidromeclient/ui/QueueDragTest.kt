@@ -34,7 +34,7 @@ class QueueDragTest {
 
     private fun queue(player: FakeOrderingPlayer) {
         rule.setContent {
-            NavidromeClientTheme { QueueWidget(player, FakeImageSource(), Modifier.fillMaxSize()) }
+            NavidromeClientTheme { QueueWidget(player, FakeMediaLibrary(), Modifier.fillMaxSize()) }
         }
         rule.waitForIdle()
     }

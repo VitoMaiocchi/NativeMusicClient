@@ -48,7 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
+import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
@@ -67,7 +67,7 @@ import kotlin.time.Duration
 internal fun PlayerWidget(
     player: Player,
     nav: AppNavigationViewModel,
-    imageSource: ImageSource,
+    library: MediaLibrary,
     miniHeight: Dp,
     fullHeight: Dp,
     factor: () -> Float,
@@ -82,7 +82,7 @@ internal fun PlayerWidget(
     val playing = playback == PlayerState.PLAYING
 
     val cover = track?.cover
-    val accent = rememberAccentColor(cover, imageSource)
+    val accent = rememberAccentColor(cover, library)
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     val expand = { (factor() / ExpandFade).coerceIn(0f, 1f) }
@@ -107,7 +107,7 @@ internal fun PlayerWidget(
             // an invisible row would still take taps off the top of the sheet.
             if (showFull) ExpandedPlayer(
                 track = track,
-                imageSource = imageSource,
+                library = library,
                 playing = playing,
                 position = position,
                 duration = duration,
@@ -135,7 +135,7 @@ internal fun PlayerWidget(
             )
             if (showMini) MiniPlayer(
                 track = track,
-                imageSource = imageSource,
+                library = library,
                 playing = playing,
                 progress = progressOf(position, duration),
                 accent = accent,
@@ -172,7 +172,7 @@ private val SeekTouchHeight = 40.dp
 @Composable
 private fun MiniPlayer(
     track: Track?,
-    imageSource: ImageSource,
+    library: MediaLibrary,
     playing: Boolean,
     progress: Float,
     accent: Color?,
@@ -203,7 +203,7 @@ private fun MiniPlayer(
         ) {
             AlbumArt(
                 track?.cover ?: CoverModel.None,
-                imageSource,
+                library,
                 Modifier.size(MiniCoverSize),
                 corner = AppSizes.trackArtCorner,
             )
@@ -238,7 +238,7 @@ private fun MiniPlayer(
 @Composable
 private fun ExpandedPlayer(
     track: Track?,
-    imageSource: ImageSource,
+    library: MediaLibrary,
     playing: Boolean,
     position: Duration,
     duration: Duration,
@@ -262,7 +262,7 @@ private fun ExpandedPlayer(
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 AlbumArtBlurred(
                     track?.cover ?: CoverModel.None,
-                    imageSource,
+                    library,
                     Modifier.requiredWidth(backdrop).aspectRatio(1f),
                     opacity = 0.42f,
                     fade = true,
@@ -278,7 +278,7 @@ private fun ExpandedPlayer(
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 AlbumArt(
                     track?.cover ?: CoverModel.None,
-                    imageSource,
+                    library,
                     Modifier.fillMaxWidth().padding(FullCoverInset).aspectRatio(1f),
                     corner = AppSizes.fullArtCorner,
                     contentDescription = track?.title,

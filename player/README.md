@@ -83,9 +83,9 @@ resurrect the track the user already skipped past.
   no `stop()` - stopping is not something the UI asks for. When the queue runs out
   the core is cleared and `currentTrack` emits `null`; the UI hides the sheet on
   that.
-- Cover art comes from `ImageSource`, audio urls from `MediaLibrary`. Both arrive
-  as `:interfaces` types, so this module never imports the modules implementing
-  them.
+- Cover art comes from `MediaLibrary.coverArt`, audio from
+  `MediaLibrary.audioSource`. Both arrive as `:interfaces` types, so this module
+  never imports the modules implementing them.
 
 ## Architecture
 
@@ -113,10 +113,11 @@ resurrect the track the user already skipped past.
 ## Playback, session, media controls
 
 - `Media3AudioEngine` creates one `ExoPlayer` and loads **one `MediaItem` at a
-  time**: `mediaId = track.id`, `uri = library.getAudioStreamUrl(track.id)`,
-  `MediaMetadata(title, artist)`. The ExoPlayer playlist is never used, so the
-  laziness above holds. A track ending emits `Ended`, which the controller turns
-  into `next()` (manual advance).
+  time**: `mediaId = track.id`, `uri = (library.audioSource(track) as?
+  AudioSource.Network)?.url.orEmpty()`, `MediaMetadata(title, artist)`. Only the
+  network case is handled: the source is always a url. The ExoPlayer playlist is
+  never used, so the laziness above holds. A track ending emits `Ended`, which the
+  controller turns into `next()` (manual advance).
 - The engine owns a `MediaSession` built over a `SessionRoutingPlayer`, a
   `ForwardingPlayer` that forwards everything to the ExoPlayer except the
   transport. `play()` / `pause()` / `seekTo()` / `seekToNext()` /
@@ -180,11 +181,12 @@ routing is checked through the `MediaControls` seam instead.
 
 ## Not built yet
 
-- **Notification artwork.** `ImageSource` is to be used here and nowhere else:
-  when the current track changes, take `imageSource.coverArt(track, size).first
-  Ready`, compress to JPEG bytes and set them as the notification's
-  `MediaMetadata` artwork. A missing/loading cover leaves the artwork unset; it
-  never blocks playback. Until then the notification carries no cover.
+- **Notification artwork.** `MediaLibrary.coverArt` is to be used here and
+  nowhere else: when the current track changes, take
+  `library.coverArt(track, size).first { it is CoverArt.Ready }`, compress to
+  JPEG bytes and set them as the notification's `MediaMetadata` artwork. A
+  missing/loading cover leaves the artwork unset; it never blocks playback. Until
+  then the notification carries no cover.
 - **Streaming cache.** `SimpleCache` + `CacheDataSource` over the engine's data
   source (~256 MB opportunistic LRU) so scrubbing back replays from disk. The
   `media3-datasource` dependency and the cache directory still have to be added.

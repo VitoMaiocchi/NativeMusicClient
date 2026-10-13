@@ -53,6 +53,7 @@ dependencies {
     implementation(project(":mediaLibrary:interfaces"))
     implementation(project(":mediaLibrary:network"))
     implementation(project(":mediaLibrary:database"))
+    implementation(project(":mediaLibrary:mediaSources"))
     implementation(project(":mediaLibrary:library"))
 
     testImplementation(libs.junit)

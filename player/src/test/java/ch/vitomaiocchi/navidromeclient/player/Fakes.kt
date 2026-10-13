@@ -4,6 +4,8 @@ import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SearchResult
@@ -95,9 +97,15 @@ internal class FakeLibrary(private val tracks: List<Track>) : MediaLibrary {
 
     override suspend fun refreshArtistAlbums(artistId: String) = Unit
 
-    override fun getImageUrl(coverArtId: String, size: Int): String = "cover/$coverArtId?$size"
+    override fun coverArt(track: Track, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
 
-    override fun getAudioStreamUrl(trackId: String): String = "stream/$trackId"
+    override fun coverArt(album: Album, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
+
+    override fun coverArt(artist: Artist, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
+
+    override fun coverArt(playlist: Playlist, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
+
+    override fun audioSource(track: Track): AudioSource = AudioSource.Network("stream/${track.id}")
 }
 
 internal class FakeEntry(val track: Track, private val onFetch: () -> Unit) : Entry<Track> {

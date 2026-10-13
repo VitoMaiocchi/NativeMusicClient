@@ -1,10 +1,17 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary
 
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.database.MusicCache
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.database.SqliteLocalLibrary
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.MediaSources
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibAlbum
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibArtist
@@ -19,7 +26,9 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.MediaRepositoryImpl
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -51,6 +60,7 @@ class OfflineTrackListTest {
         MediaRepositoryImpl(
             remote,
             SqliteLocalLibrary(MusicCache.inMemory(RuntimeEnvironment.getApplication())),
+            NoSources,
         )
 
     @Test
@@ -168,4 +178,13 @@ class OfflineTrackListTest {
             playCount = (TOTAL - position).toLong(),
         )
     }
+}
+
+/** The source seam, stubbed: this test is about the read paths, not covers or audio. */
+private object NoSources : MediaSources {
+    override fun coverArt(track: Track, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
+    override fun coverArt(album: Album, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
+    override fun coverArt(artist: Artist, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
+    override fun coverArt(playlist: Playlist, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
+    override fun audioSource(track: Track): AudioSource = AudioSource.Network("stream://${track.id}")
 }

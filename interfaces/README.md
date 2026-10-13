@@ -2,14 +2,19 @@
 
 The contract hub. Depends on nothing, and every other module depends on it.
 
-Everything in here is a declaration: the three interfaces (`MediaLibrary`,
-`ImageSource`, `Player`) and the types they exchange, under `types/`. No
-implementations, no networking, no UI.
+Everything in here is a declaration: the two interfaces (`MediaLibrary`,
+`Player`) and the types they exchange, under `types/`. No implementations, no
+networking, no UI.
+
+The source half of `MediaLibrary` — the `MediaSources` seam that turns an entity
+into a `CoverArt` or a track into an `AudioSource` — lives next to its
+implementation in `:mediaLibrary:interfaces`, not here, so it can be wired inside
+the `:mediaLibrary` subtree without becoming part of the app-facing contract.
 
 ## Types
 
 - `types/base` — the four domain rows: `Track`, `Album`, `Artist`, `Playlist`.
-- `types/opaque` — `LazyList`/`Entry`, `Queue`, `CoverArt`.
+- `types/opaque` — `LazyList`/`Entry`, `Queue`, `CoverArt`, `AudioSource`.
 - `types/variants` — `TrackList`, `SortType`, `SortOrder`, `SearchResult`,
   `PlayerState`.
 

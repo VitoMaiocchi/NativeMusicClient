@@ -1,7 +1,6 @@
 package ch.vitomaiocchi.navidromeclient
 
 import android.content.Context
-import ch.vitomaiocchi.navidromeclient.imageSource.CoilImageSource
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.BackendCredentials
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.MediaRepository
 import ch.vitomaiocchi.navidromeclient.player.PlayerController
@@ -17,7 +16,7 @@ import org.robolectric.annotation.Config
 /**
  * The composition root wires the real implementations. Everything it builds is
  * constructed without touching the network - [MediaRepository] talks to nothing
- * until it is read from, and [CoilImageSource] only sets up its caches - so a
+ * until it is read from, and its media sources only set up their caches - so a
  * backend is safe to construct here.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -36,14 +35,6 @@ class AppBackendTest {
     @Test
     fun `a configured server selects the real media library`() {
         assertTrue(backend("https://nd.example", "listener").mediaLibrary is MediaRepository)
-    }
-
-    @Test
-    fun `a configured server wires the real image source over the real library`() {
-        val backend = backend("https://nd.example", "listener")
-
-        assertTrue(backend.mediaLibrary is MediaRepository)
-        assertTrue(backend.imageSource is CoilImageSource)
     }
 
     @Test

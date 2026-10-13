@@ -1,6 +1,8 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
@@ -8,6 +10,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.AlbumDetail
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.PlaylistDetail
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.toApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.runBlocking
@@ -25,7 +28,7 @@ class MediaRepositoryFlowTest {
     private val library = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING)
 
     private fun repo(local: FakeLocalLibrary, remote: FakeRemoteLibrary) =
-        MediaRepositoryImpl(remote, local)
+        MediaRepositoryImpl(remote, local, FakeMediaSources())
 
     private fun tracks(total: Int, albumId: String = "album"): List<LibTrack> =
         (0 until total).map { libTrack("t$it", albumId = albumId, playCount = (total - it).toLong()) }
@@ -187,14 +190,18 @@ class MediaRepositoryFlowTest {
         assertEquals(listOf("a", "c", "b"), byAdded.ids())
     }
 
-    // --- URLs ---
+    // --- Media sources ---
 
     @Test
-    fun `image and stream urls are handed straight to the server seam`() = runBlocking {
-        val repository = repo(FakeLocalLibrary(), FakeRemoteLibrary())
+    fun `covers and audio are handed straight to the sources seam`() = runBlocking {
+        val sources = FakeMediaSources()
+        val repository = MediaRepositoryImpl(FakeRemoteLibrary(), FakeLocalLibrary(), sources)
+        val track = libTrack("track-1").toApi()
 
-        assertEquals("cover://art/64", repository.getImageUrl("art", 64))
-        assertEquals("stream://track-1", repository.getAudioStreamUrl("track-1"))
+        assertEquals(CoverArt.Missing, repository.coverArt(track, 64).last())
+        assertEquals(AudioSource.Network("stream://track-1"), repository.audioSource(track))
+        assertEquals(listOf("art-track-1:64"), sources.covers)
+        assertEquals(listOf("track-1"), sources.audios)
     }
 
     // --- Playlists ---

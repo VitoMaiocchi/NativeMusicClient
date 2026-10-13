@@ -9,7 +9,6 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
@@ -45,9 +44,7 @@ class PlayerSheetTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private fun playlists() = FakeMediaLibrary(
-        playlists = listOf(Playlist("p1", "Recently Added", "p1", 5, Duration.ZERO)),
-    )
+    private fun playlistRows() = listOf(Playlist("p1", "Recently Added", "p1", 5, Duration.ZERO))
 
     private fun render(content: @Composable () -> Unit) {
         rule.setContent { NavidromeClientTheme { content() } }
@@ -86,7 +83,7 @@ class PlayerSheetTest {
 
     @Test
     fun `the page is black behind its content`() {
-        render { HomeScreen(AppNavigationViewModel(), playlists(), FakeImageSource(), FakePlayer()) }
+        render { HomeScreen(AppNavigationViewModel(), FakeMediaLibrary(playlistRows()), FakePlayer()) }
 
         val (pixels, width) = painted()
         // Clear of the column of content and of the bar at the bottom.
@@ -101,8 +98,7 @@ class PlayerSheetTest {
         render {
             HomeScreen(
                 AppNavigationViewModel(),
-                playlists(),
-                FlatImageSource(android.graphics.Color.BLUE),
+                FlatLibrary(android.graphics.Color.BLUE, playlistRows()),
                 HalfPlayedPlayer(track),
             )
         }
@@ -122,8 +118,7 @@ class PlayerSheetTest {
         render {
             HomeScreen(
                 nav,
-                playlists(),
-                FlatImageSource(android.graphics.Color.BLUE),
+                FlatLibrary(android.graphics.Color.BLUE, playlistRows()),
                 HalfPlayedPlayer(testTrack(1)),
             )
         }
@@ -145,8 +140,7 @@ class PlayerSheetTest {
         render {
             HomeScreen(
                 nav,
-                playlists(),
-                FlatImageSource(android.graphics.Color.BLUE),
+                FlatLibrary(android.graphics.Color.BLUE, playlistRows()),
                 HalfPlayedPlayer(testTrack(1)),
             )
         }
@@ -170,8 +164,7 @@ class PlayerSheetTest {
         render {
             HomeScreen(
                 AppNavigationViewModel(),
-                playlists(),
-                FlatImageSource(android.graphics.Color.BLUE),
+                FlatLibrary(android.graphics.Color.BLUE, playlistRows()),
                 HalfPlayedPlayer(testTrack(1)),
             )
         }
@@ -192,7 +185,7 @@ class PlayerSheetTest {
     private val StatusBarPx = 72
 
     /** Cover art that is one flat colour, so the palette has nothing to choose between. */
-    private class FlatImageSource(private val colour: Int) : ImageSource {
+    private class FlatLibrary(private val colour: Int, playlists: List<Playlist>) : FakeMediaLibrary(playlists) {
         private fun art(size: Int) = flowOf(
             CoverArt.Ready(
                 Bitmap.createBitmap(size.coerceAtLeast(1), size.coerceAtLeast(1), Bitmap.Config.ARGB_8888)

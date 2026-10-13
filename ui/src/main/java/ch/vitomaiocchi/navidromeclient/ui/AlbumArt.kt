@@ -30,7 +30,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
+import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
@@ -51,38 +51,38 @@ import kotlinx.coroutines.flow.flowOf
 internal sealed interface CoverModel {
     val id: String
 
-    fun flow(imageSource: ImageSource, sizePx: Int): Flow<CoverArt>
+    fun flow(library: MediaLibrary, sizePx: Int): Flow<CoverArt>
 
     data class OfTrack(val track: Track) : CoverModel {
         override val id get() = track.coverArt
-        override fun flow(imageSource: ImageSource, sizePx: Int) = imageSource.coverArt(track, sizePx)
+        override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(track, sizePx)
     }
 
     data class OfAlbum(val album: Album) : CoverModel {
         override val id get() = album.coverArt
-        override fun flow(imageSource: ImageSource, sizePx: Int) = imageSource.coverArt(album, sizePx)
+        override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(album, sizePx)
     }
 
     data class OfArtist(val artist: Artist) : CoverModel {
         override val id get() = artist.coverArt
-        override fun flow(imageSource: ImageSource, sizePx: Int) = imageSource.coverArt(artist, sizePx)
+        override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(artist, sizePx)
     }
 
     data class OfPlaylist(val playlist: Playlist) : CoverModel {
         override val id get() = playlist.coverArt
-        override fun flow(imageSource: ImageSource, sizePx: Int) = imageSource.coverArt(playlist, sizePx)
+        override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(playlist, sizePx)
     }
 
     /** Liked Songs. The ui draws this one itself: see [StarArt]. */
     data object Star : CoverModel {
         override val id = StarArtId
-        override fun flow(imageSource: ImageSource, sizePx: Int) = flowOf(CoverArt.Missing)
+        override fun flow(library: MediaLibrary, sizePx: Int) = flowOf(CoverArt.Missing)
     }
 
     /** Nothing to show. */
     data object None : CoverModel {
         override val id = ""
-        override fun flow(imageSource: ImageSource, sizePx: Int) = flowOf(CoverArt.Missing)
+        override fun flow(library: MediaLibrary, sizePx: Int) = flowOf(CoverArt.Missing)
     }
 }
 
@@ -109,7 +109,7 @@ private const val CoverBlurSigma = 15f
 @Composable
 internal fun AlbumArt(
     model: CoverModel,
-    imageSource: ImageSource,
+    library: MediaLibrary,
     modifier: Modifier = Modifier,
     corner: Dp = 0.dp,
     contentDescription: String? = null,
@@ -119,13 +119,13 @@ internal fun AlbumArt(
         if (side <= 0.dp || side == Dp.Infinity) {
             PlaceholderArt(Modifier.fillMaxSize())
         } else {
-            SizedArt(model, imageSource, side, contentDescription)
+            SizedArt(model, library, side, contentDescription)
         }
     }
 }
 
 @Composable
-private fun SizedArt(model: CoverModel, imageSource: ImageSource, side: Dp, contentDescription: String?) {
+private fun SizedArt(model: CoverModel, library: MediaLibrary, side: Dp, contentDescription: String?) {
     if (model.id == StarArtId) {
         StarArt()
         return
@@ -135,10 +135,10 @@ private fun SizedArt(model: CoverModel, imageSource: ImageSource, side: Dp, cont
         return
     }
 
-    val low = rememberCoverArt(imageSource, model, AppSizes.trackAlbumArt)
+    val low = rememberCoverArt(library, model, AppSizes.trackAlbumArt)
         .collectAsState(CoverArt.Loading).value
     val small = side <= AppSizes.trackAlbumArt
-    val high = (if (small) null else rememberCoverArt(imageSource, model, side))
+    val high = (if (small) null else rememberCoverArt(library, model, side))
         ?.collectAsState(CoverArt.Loading)?.value
 
     val lowBitmap = (low as? CoverArt.Ready)?.bitmap
@@ -193,12 +193,12 @@ internal fun PlaceholderArt(modifier: Modifier = Modifier, corner: Dp = 0.dp) {
 @Composable
 internal fun AlbumArtBlurred(
     model: CoverModel,
-    imageSource: ImageSource,
+    library: MediaLibrary,
     modifier: Modifier = Modifier,
     opacity: Float = 1f,
     fade: Boolean = false,
 ) {
-    val art = rememberCoverArt(imageSource, model, AppSizes.trackAlbumArt)
+    val art = rememberCoverArt(library, model, AppSizes.trackAlbumArt)
         .collectAsState(CoverArt.Loading).value
     val bitmap = (art as? CoverArt.Ready)?.bitmap
 
@@ -219,8 +219,8 @@ internal fun AlbumArtBlurred(
  * from: the brightest colour it has, falling back to the most common one.
  */
 @Composable
-internal fun rememberAccentColor(model: CoverModel?, imageSource: ImageSource): Color? {
-    val palette = rememberPalette(model, imageSource) ?: return null
+internal fun rememberAccentColor(model: CoverModel?, library: MediaLibrary): Color? {
+    val palette = rememberPalette(model, library) ?: return null
     val swatch = palette.vibrant
         ?: palette.dominant
         ?: palette.lightVibrant
@@ -230,11 +230,11 @@ internal fun rememberAccentColor(model: CoverModel?, imageSource: ImageSource): 
 }
 
 @Composable
-private fun rememberPalette(model: CoverModel?, imageSource: ImageSource): Palette? {
+private fun rememberPalette(model: CoverModel?, library: MediaLibrary): Palette? {
     val flow = if (model == null || model.id.isBlank() || model.id == StarArtId) {
         flowOf(CoverArt.Missing)
     } else {
-        rememberCoverArt(imageSource, model, AppSizes.trackAlbumArt)
+        rememberCoverArt(library, model, AppSizes.trackAlbumArt)
     }
     val art = flow.collectAsState(CoverArt.Loading).value
     val bitmap = (art as? CoverArt.Ready)?.bitmap
@@ -282,9 +282,9 @@ private fun Modifier.blurred(sigma: Float): Modifier = graphicsLayer {
 }
 
 @Composable
-private fun rememberCoverArt(imageSource: ImageSource, model: CoverModel, size: Dp): Flow<CoverArt> {
+private fun rememberCoverArt(library: MediaLibrary, model: CoverModel, size: Dp): Flow<CoverArt> {
     val pixels = with(LocalDensity.current) { size.roundToPx() }
-    return remember(imageSource, model, pixels) { model.flow(imageSource, pixels) }
+    return remember(library, model, pixels) { model.flow(library, pixels) }
 }
 
 /** Fades the bottom half out, the way the header art meets the page. */

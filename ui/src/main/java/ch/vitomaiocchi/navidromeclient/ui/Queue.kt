@@ -37,7 +37,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
+import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
@@ -80,7 +80,7 @@ private const val CurrentRowKey = "row-current"
 @Composable
 internal fun QueueWidget(
     player: Player,
-    imageSource: ImageSource,
+    library: MediaLibrary,
     modifier: Modifier = Modifier,
     onReorderingChange: (Boolean) -> Unit = {},
 ) {
@@ -125,7 +125,7 @@ internal fun QueueWidget(
             contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()),
         ) {
             item(key = NowPlayingHeading) { SectionHeader("Now Playing") }
-            Section(rows.playingRows, rows, imageSource, reorderState)
+            Section(rows.playingRows, rows, library, reorderState)
 
             // The queued rows and the autoplay rows are the same kind of row in the
             // same list; only the heading between them says which is which. A drag
@@ -133,11 +133,11 @@ internal fun QueueWidget(
             // row across it, and the row is redrawn under the other heading.
             if (rows.activeRows.isNotEmpty()) {
                 item(key = NextUpHeading) { SectionHeader("Next Up") }
-                Section(rows.activeRows, rows, imageSource, reorderState)
+                Section(rows.activeRows, rows, library, reorderState)
             }
             if (rows.autoplayRows.isNotEmpty()) {
                 item(key = AutoplayHeading) { SectionHeader("Autoplay", AppIcons.AllInclusive) }
-                Section(rows.autoplayRows, rows, imageSource, reorderState)
+                Section(rows.autoplayRows, rows, library, reorderState)
             }
         }
     }
@@ -150,7 +150,7 @@ internal fun QueueWidget(
 private fun LazyListScope.Section(
     rows: List<QueueRow>,
     queueRows: QueueRows,
-    imageSource: ImageSource,
+    library: MediaLibrary,
     reorderState: ReorderableLazyListState,
 ) {
     // The key of the row and the key the list is built with have to be the same
@@ -165,7 +165,7 @@ private fun LazyListScope.Section(
             QueueRowTile(
                 row = row,
                 rows = queueRows,
-                imageSource = imageSource,
+                library = library,
                 // The row in the air is lifted onto its own colour. Without it the
                 // row is drawn over whatever it passes and the two rows' art and
                 // text land on top of each other.
@@ -190,13 +190,13 @@ private fun LazyListScope.Section(
 private fun QueueRowTile(
     row: QueueRow,
     rows: QueueRows,
-    imageSource: ImageSource,
+    library: MediaLibrary,
     modifier: Modifier = Modifier,
     handle: (@Composable () -> Unit)? = null,
 ) {
     val current = row.track
     if (row.current && current != null) {
-        QueueCurrentTrackTile(current, imageSource)
+        QueueCurrentTrackTile(current, library)
         return
     }
 
@@ -219,12 +219,12 @@ private fun QueueRowTile(
     if (resolved == null) {
         ListItem(
             title = "",
-            imageSource = imageSource,
+            library = library,
             modifier = modifier,
             trailing = handle,
         )
     } else {
-        QueueTrackTile(resolved, imageSource, modifier = modifier, handle = handle ?: {})
+        QueueTrackTile(resolved, library, modifier = modifier, handle = handle ?: {})
     }
 }
 

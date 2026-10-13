@@ -1,12 +1,12 @@
-package ch.vitomaiocchi.navidromeclient.imageSource
+package ch.vitomaiocchi.navidromeclient.mediaSources
 
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
-import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
-import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.MediaSources
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
@@ -25,7 +25,7 @@ import kotlinx.coroutines.flow.flow
 const val DEFAULT_DISK_CACHE_BYTES: Long = 1024L * 1024 * 1024 // 1 GiB
 
 private const val CACHE_DIRECTORY = "image_cache"
-private const val TAG = "ImageSource"
+private const val TAG = "MediaSources"
 
 /**
  * The size every playlist cover is fetched at, whatever the caller asked for.
@@ -41,7 +41,7 @@ private const val TAG = "ImageSource"
  * playlist byte-identical, so Coil de-duplicates them, answers the second from its
  * cache and the server is asked only once. One request, one image - and it is
  * always the full-resolution one. 1024 is the widest cover edge the app asks for
- * elsewhere (the [ImageSource] callers cap at 1024), so it is a full-resolution
+ * elsewhere (the [MediaSources] callers cap at 1024), so it is a full-resolution
  * request here.
  */
 internal const val PLAYLIST_COVER_PIXELS: Int = 1024
@@ -49,37 +49,42 @@ internal const val PLAYLIST_COVER_PIXELS: Int = 1024
 /**
  * Loads the pixels behind an URL, or `null` when the request cannot be answered.
  *
- * This is the seam that lets [CoilImageSource]'s contract be tested on the JVM
+ * This is the seam that lets [CoilMediaSources]'s contract be tested on the JVM
  * without a network or a real [ImageLoader].
  */
 internal typealias CoverLoader = suspend (url: String, size: Int) -> Bitmap?
 
 /**
- * The real [ImageSource]. Coil owns the memory and disk caches, downsampling,
+ * The real [MediaSources]. Coil owns the memory and disk caches, downsampling,
  * request de-duplication and cancellation; the UI only ever sees a [CoverArt].
+ * Audio is not cached here at all: a track is a url the player streams.
  *
- * The URLs come from [MediaLibrary.getImageUrl], so this module never learns the
- * URL scheme and never depends on `:mediaLibrary`. `:app` builds it with the
- * same [MediaLibrary] it hands to the rest of the app.
+ * The urls come from the `RemoteLibrary` seam (passed in as plain functions), so
+ * this module never learns the URL scheme and never depends on a protocol. The
+ * `:mediaLibrary` composition root builds it with the same remote it hands to the
+ * rest of the library.
  *
  * The disk cache sits under [Context.getFilesDir] - not `cacheDir`, which the
  * system may evict at any moment - and is capped at [diskCacheBytes] so caching
  * a large library stays bounded. The cap is a constructor parameter with a
  * default, so it can be changed without editing this file.
  */
-class CoilImageSource internal constructor(
+class CoilMediaSources internal constructor(
     private val context: Context,
-    private val imageUrl: (coverArtId: String, size: Int) -> String,
+    private val coverArtUrl: (coverArtId: String, size: Int) -> String,
+    private val streamUrl: (trackId: String) -> String,
     private val loader: CoverLoader,
-) : ImageSource {
+) : MediaSources {
 
     constructor(
         context: Context,
-        library: MediaLibrary,
+        coverArtUrl: (coverArtId: String, size: Int) -> String,
+        streamUrl: (trackId: String) -> String,
         diskCacheBytes: Long = DEFAULT_DISK_CACHE_BYTES,
     ) : this(
         context = context.applicationContext,
-        imageUrl = library::getImageUrl,
+        coverArtUrl = coverArtUrl,
+        streamUrl = streamUrl,
         loader = coilCoverLoader(context.applicationContext, diskCacheBytes),
     )
 
@@ -99,6 +104,13 @@ class CoilImageSource internal constructor(
         coverArt(playlist.coverArt, PLAYLIST_COVER_PIXELS)
 
     /**
+     * The stream url for a track, wrapped as a network source. Primitive on purpose:
+     * there is only ever one answer, and it is always a url - no probing, no local
+     * files, no failure state. The url carries the request's auth.
+     */
+    override fun audioSource(track: Track): AudioSource = AudioSource.Network(streamUrl(track.id))
+
+    /**
      * Emits [CoverArt.Loading] and then exactly one result - for every id, including
      * a blank one. A cover that cannot be drawn - no id, a failed request, or a decode
      * error - is [CoverArt.Missing], never an exception: the UI collects this flow for
@@ -114,7 +126,7 @@ class CoilImageSource internal constructor(
             return@flow
         }
         val pixels = size.coerceAtLeast(1)
-        val bitmap = loader(imageUrl(coverArtId, pixels), pixels)
+        val bitmap = loader(coverArtUrl(coverArtId, pixels), pixels)
         emit(if (bitmap == null) CoverArt.Missing else CoverArt.Ready(bitmap))
     }
 }

@@ -2,8 +2,8 @@ plugins {
     alias(libs.plugins.android.library)
 }
 
-// Implements Player. Wired to MediaLibrary and ImageSource at runtime via the
-// interfaces handed to it by :app - it never imports those modules.
+// Implements Player. Wired to MediaLibrary at runtime via the interface handed
+// to it by :app - it never imports that module.
 android {
     namespace = "ch.vitomaiocchi.navidromeclient.player"
     compileSdk {

@@ -1,9 +1,10 @@
-package ch.vitomaiocchi.navidromeclient.imageSource
+package ch.vitomaiocchi.navidromeclient.mediaSources
 
 import android.content.Context
 import android.graphics.Bitmap
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
@@ -21,7 +22,7 @@ import kotlin.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
-class CoilImageSourceTest {
+class CoilMediaSourcesTest {
 
     private val context: Context = RuntimeEnvironment.getApplication()
 
@@ -38,9 +39,10 @@ class CoilImageSourceTest {
 
     /** Uses the internal seam, so no network or real Coil loader is involved. */
     private fun source(
-        imageUrl: (String, Int) -> String = { id, size -> "http://test/$id/$size" },
+        coverArtUrl: (String, Int) -> String = { id, size -> "http://test/$id/$size" },
+        streamUrl: (String) -> String = { id -> "http://test/stream/$id" },
         loader: CoverLoader,
-    ) = CoilImageSource(context, imageUrl, loader)
+    ) = CoilMediaSources(context, coverArtUrl, streamUrl, loader)
 
     private fun bitmap() = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
 
@@ -81,7 +83,7 @@ class CoilImageSourceTest {
     fun `the url gets the cover id and the requested pixel size`() = runTest {
         val loaded = ArrayList<String>()
         val source = source(
-            imageUrl = { id, size -> "http://test/$id/$size" },
+            coverArtUrl = { id, size -> "http://test/$id/$size" },
             loader = { url, _ -> loaded += url; bitmap() },
         )
 
@@ -94,7 +96,7 @@ class CoilImageSourceTest {
     fun `a non-positive size is clamped so a request can still be built`() = runTest {
         val loaded = ArrayList<Pair<String, Int>>()
         val source = source(
-            imageUrl = { id, size -> "http://test/$id/$size" },
+            coverArtUrl = { id, size -> "http://test/$id/$size" },
             loader = { url, size -> loaded += url to size; bitmap() },
         )
 
@@ -110,7 +112,7 @@ class CoilImageSourceTest {
         // identical or they come back as two different pictures.
         val loaded = ArrayList<Pair<String, Int>>()
         val source = source(
-            imageUrl = { id, size -> "http://test/$id/$size" },
+            coverArtUrl = { id, size -> "http://test/$id/$size" },
             loader = { url, size -> loaded += url to size; bitmap() },
         )
         val playlist = Playlist("pl1", "Playlist", "playlist-cover", 3, Duration.ZERO)
@@ -147,5 +149,12 @@ class CoilImageSourceTest {
             ),
             loaded,
         )
+    }
+
+    @Test
+    fun `audio is always the track's stream url`() {
+        val source = source(streamUrl = { id -> "http://test/stream/$id" }, loader = { _, _ -> null })
+
+        assertEquals(AudioSource.Network("http://test/stream/t1"), source.audioSource(track("al-1")))
     }
 }

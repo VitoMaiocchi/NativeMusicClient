@@ -60,7 +60,7 @@ class SearchPageTest {
         nav.pushPage(AppPage.Search, newStack = true)
         rule.setContent {
             NavidromeClientTheme {
-                HomeScreen(nav, library, FakeImageSource(), FakePlayer())
+                HomeScreen(nav, library, FakePlayer())
             }
         }
         return nav

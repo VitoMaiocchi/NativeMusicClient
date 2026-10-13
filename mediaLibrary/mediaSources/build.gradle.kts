@@ -2,10 +2,12 @@ plugins {
     alias(libs.plugins.android.library)
 }
 
-// Implements ImageSource. Wired to MediaLibrary at runtime via the interface
-// handed to it by :app - it never imports the :mediaLibrary module.
+// Implements MediaSources (the source half of MediaLibrary): Coil for cover art,
+// and a stream url for audio. Wired to the rest of the library by the
+// :mediaLibrary composition root - it never imports :mediaLibrary:network or
+// :mediaLibrary:library, only the seam in :mediaLibrary:interfaces.
 android {
-    namespace = "ch.vitomaiocchi.navidromeclient.imageSource"
+    namespace = "ch.vitomaiocchi.navidromeclient.mediaSources"
     compileSdk {
         version = release(36) {
             minorApiLevel = 1
@@ -45,6 +47,7 @@ android {
 
 dependencies {
     api(project(":interfaces"))
+    implementation(project(":mediaLibrary:interfaces"))
 
     // Coil owns the image caches. The network fetcher auto-registers through
     // coil-network-okhttp, so no OkHttp type appears in this module's code.

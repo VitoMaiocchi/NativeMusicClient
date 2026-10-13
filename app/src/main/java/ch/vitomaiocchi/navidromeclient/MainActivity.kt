@@ -23,7 +23,6 @@ class MainActivity : ComponentActivity() {
                 HomeScreen(
                     nav = nav,
                     library = backend.mediaLibrary,
-                    imageSource = backend.imageSource,
                     player = backend.player,
                 )
             }

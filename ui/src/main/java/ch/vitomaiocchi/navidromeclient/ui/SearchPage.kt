@@ -29,7 +29,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
@@ -66,7 +65,6 @@ private const val SearchDebounceMillis = 250L
 internal fun SearchPage(
     nav: AppNavigationViewModel,
     library: MediaLibrary,
-    imageSource: ImageSource,
     player: Player,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -97,7 +95,7 @@ internal fun SearchPage(
                 // Still waiting on the first read: hold the space, show no message.
                 results == null -> Box(Modifier.fillMaxSize())
                 rows.isEmpty() -> SearchMessage("No results for \"${query.trim()}\"")
-                else -> SearchResults(rows, nav, imageSource, player)
+                else -> SearchResults(rows, nav, library, player)
             }
         }
     }
@@ -142,7 +140,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, topInset
 private fun SearchResults(
     rows: List<SearchRow>,
     nav: AppNavigationViewModel,
-    imageSource: ImageSource,
+    library: MediaLibrary,
     player: Player,
 ) {
     LazyColumn(
@@ -155,7 +153,7 @@ private fun SearchResults(
 
                 is SearchRow.TrackRow -> TrackTile(
                     track = row.track,
-                    imageSource = imageSource,
+                    library = library,
                     // There is no tracklist a lone search hit belongs to, so the
                     // tap opens the album it sits on, where it can be played from.
                     onClick = { nav.pushPage(AppPage.Album(row.track.albumId)) },
@@ -165,14 +163,14 @@ private fun SearchResults(
                 is SearchRow.AlbumRow -> ListItem(
                     title = row.album.name,
                     subtitle = row.album.artist,
-                    imageSource = imageSource,
+                    library = library,
                     cover = row.album.cover,
                     onClick = { nav.pushPage(AppPage.Album(row.album.id)) },
                 )
 
                 is SearchRow.ArtistRow -> ListItem(
                     title = row.artist.name,
-                    imageSource = imageSource,
+                    library = library,
                     cover = row.artist.cover,
                     onClick = { nav.pushPage(AppPage.Artist(row.artist.id)) },
                 )
@@ -180,7 +178,7 @@ private fun SearchResults(
                 is SearchRow.PlaylistRow -> ListItem(
                     title = row.playlist.name,
                     subtitle = "${row.playlist.songCount} songs",
-                    imageSource = imageSource,
+                    library = library,
                     cover = row.playlist.cover,
                     onClick = { nav.pushPage(AppPage.Playlist(row.playlist.id)) },
                 )

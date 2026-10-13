@@ -4,6 +4,7 @@ import android.content.Context
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
@@ -245,7 +246,8 @@ class PlayerController internal constructor(
         engine.load(
             AudioRequest(
                 mediaId = track.id,
-                uri = library.getAudioStreamUrl(track.id),
+                // Only the network case is handled for now: audioSource is always a url.
+                uri = (library.audioSource(track) as? AudioSource.Network)?.url.orEmpty(),
                 title = track.title,
                 artist = track.artist,
                 durationMs = track.duration.inWholeMilliseconds,

@@ -47,7 +47,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
@@ -87,24 +86,22 @@ internal fun AppPageWidget(
     page: AppPage,
     nav: AppNavigationViewModel,
     library: MediaLibrary,
-    imageSource: ImageSource,
     player: Player,
 ) {
     when (page) {
-        AppPage.Playlists -> PlaylistsPage(nav, library, imageSource)
+        AppPage.Playlists -> PlaylistsPage(nav, library)
 
-        AppPage.Albums -> AlbumsPage(nav, library, imageSource)
+        AppPage.Albums -> AlbumsPage(nav, library)
 
         AppPage.Tracks -> TrackListPage(
             title = "Top Tracks",
             trackList = LibrarySort,
             nav = nav,
             library = library,
-            imageSource = imageSource,
             player = player,
         )
 
-        AppPage.Search -> SearchPage(nav, library, imageSource, player)
+        AppPage.Search -> SearchPage(nav, library, player)
 
         AppPage.StarredTracks -> TrackListPage(
             title = "Liked Songs",
@@ -112,7 +109,6 @@ internal fun AppPageWidget(
             cover = CoverModel.Star,
             nav = nav,
             library = library,
-            imageSource = imageSource,
             player = player,
         )
 
@@ -126,7 +122,6 @@ internal fun AppPageWidget(
                 placeholder = album == null,
                 nav = nav,
                 library = library,
-                imageSource = imageSource,
                 player = player,
             )
         }
@@ -141,28 +136,27 @@ internal fun AppPageWidget(
                 placeholder = playlist == null,
                 nav = nav,
                 library = library,
-                imageSource = imageSource,
                 player = player,
             )
         }
 
-        is AppPage.Artist -> ArtistPage(page.artistId, nav, library, imageSource)
+        is AppPage.Artist -> ArtistPage(page.artistId, nav, library)
     }
 }
 
 @Composable
-private fun PlaylistsPage(nav: AppNavigationViewModel, library: MediaLibrary, imageSource: ImageSource) {
+private fun PlaylistsPage(nav: AppNavigationViewModel, library: MediaLibrary) {
     val loaded by rememberFlow(library) { library.getPlaylists() }.collectAsState(initial = null)
     val playlists = loaded ?: run {
         LoadingPage()
         return
     }
 
-    PageTemplate("Playlists", nav, imageSource) {
+    PageTemplate("Playlists", nav, library) {
         row {
             ListItem(
                 title = "Liked Songs",
-                imageSource = imageSource,
+                library = library,
                 cover = CoverModel.Star,
                 artSize = AppSizes.playlistAlbumArt,
                 corner = AppSizes.playlistArtCorner,
@@ -173,7 +167,7 @@ private fun PlaylistsPage(nav: AppNavigationViewModel, library: MediaLibrary, im
             ListItem(
                 title = playlist.name,
                 subtitle = "${playlist.songCount} songs",
-                imageSource = imageSource,
+                library = library,
                 cover = playlist.cover,
                 artSize = AppSizes.playlistAlbumArt,
                 corner = AppSizes.playlistArtCorner,
@@ -183,7 +177,7 @@ private fun PlaylistsPage(nav: AppNavigationViewModel, library: MediaLibrary, im
 }
 
 @Composable
-private fun AlbumsPage(nav: AppNavigationViewModel, library: MediaLibrary, imageSource: ImageSource) {
+private fun AlbumsPage(nav: AppNavigationViewModel, library: MediaLibrary) {
     val loaded by rememberFlow(library) { library.getAlbums(SortType.TOP_RATED, SortOrder.DESCENDING) }
         .collectAsState(initial = null)
     val albums = loaded
@@ -192,7 +186,7 @@ private fun AlbumsPage(nav: AppNavigationViewModel, library: MediaLibrary, image
         return
     }
 
-    PageTemplate("Albums", nav, imageSource, columns = AlbumColumns) {
+    PageTemplate("Albums", nav, library, columns = AlbumColumns) {
         items(albums.size) { i ->
             val album = rememberEntryValue(albums[i])
             if (album == null) {
@@ -206,7 +200,7 @@ private fun AlbumsPage(nav: AppNavigationViewModel, library: MediaLibrary, image
             } else {
                 AlbumArt(
                     album.cover,
-                    imageSource,
+                    library,
                     Modifier
                         .aspectRatio(1f)
                         .padding(4.dp)
@@ -220,7 +214,7 @@ private fun AlbumsPage(nav: AppNavigationViewModel, library: MediaLibrary, image
 }
 
 @Composable
-private fun ArtistPage(artistId: String, nav: AppNavigationViewModel, library: MediaLibrary, imageSource: ImageSource) {
+private fun ArtistPage(artistId: String, nav: AppNavigationViewModel, library: MediaLibrary) {
     val loadedArtist by rememberFlow(library, artistId) { library.artist(artistId) }
         .collectAsState(initial = null)
     val loadedAlbums by rememberFlow(library, artistId) { library.artistAlbums(artistId) }
@@ -237,7 +231,7 @@ private fun ArtistPage(artistId: String, nav: AppNavigationViewModel, library: M
     PageTemplate(
         title = artist.name,
         nav = nav,
-        imageSource = imageSource,
+        library = library,
         cover = artist.cover,
         columns = ArtistColumns,
         rowSpacing = ArtistRowSpacing,
@@ -248,7 +242,7 @@ private fun ArtistPage(artistId: String, nav: AppNavigationViewModel, library: M
             Column(Modifier.clickable { nav.pushPage(AppPage.Album(album.id)) }) {
                 AlbumArt(
                     album.cover,
-                    imageSource,
+                    library,
                     Modifier.fillMaxWidth().aspectRatio(1f),
                     corner = AppSizes.albumArtCorner,
                     contentDescription = album.name,
@@ -272,7 +266,6 @@ private fun TrackListPage(
     trackList: TrackList,
     nav: AppNavigationViewModel,
     library: MediaLibrary,
-    imageSource: ImageSource,
     player: Player,
     cover: CoverModel? = null,
     placeholder: Boolean = false,
@@ -284,13 +277,13 @@ private fun TrackListPage(
         return
     }
 
-    PageTemplate(title, nav, imageSource, cover = cover) {
+    PageTemplate(title, nav, library, cover = cover) {
         rows(items.size) { i ->
             TrackRow(
                 item = items[i],
                 position = i,
                 trackList = trackList,
-                imageSource = imageSource,
+                library = library,
                 player = player,
                 nav = nav,
             )
@@ -310,17 +303,17 @@ private fun TrackRow(
     item: Entry<Track>,
     position: Int,
     trackList: TrackList,
-    imageSource: ImageSource,
+    library: MediaLibrary,
     player: Player,
     nav: AppNavigationViewModel,
 ) {
     val resolved = rememberEntryValue(item)
     if (resolved == null) {
-        ListItem(title = "", imageSource = imageSource)
+        ListItem(title = "", library = library)
     } else {
         TrackTile(
             track = resolved,
-            imageSource = imageSource,
+            library = library,
             onClick = {
                 player.play(trackList, position)
                 nav.changePlayerState(PlayerSheet.Expanded)
@@ -402,7 +395,7 @@ private fun rememberSpinnerVisible(): Boolean {
 private fun PageTemplate(
     title: String,
     nav: AppNavigationViewModel,
-    imageSource: ImageSource,
+    library: MediaLibrary,
     cover: CoverModel? = null,
     columns: Int = 1,
     rowSpacing: Dp = 0.dp,
@@ -436,7 +429,7 @@ private fun PageTemplate(
                 row {
                     PageHeader(
                         title = title,
-                        imageSource = imageSource,
+                        library = library,
                         cover = cover,
                         topInset = topInset,
                         onTitleBottom = { titleBottom = it },
@@ -452,7 +445,7 @@ private fun PageTemplate(
 @Composable
 private fun PageHeader(
     title: String,
-    imageSource: ImageSource,
+    library: MediaLibrary,
     cover: CoverModel?,
     topInset: Dp,
     onTitleBottom: (Float) -> Unit,
@@ -463,7 +456,7 @@ private fun PageHeader(
         if (cover != null) {
             AlbumArtBlurred(
                 cover,
-                imageSource,
+                library,
                 Modifier.fillMaxWidth().aspectRatio(1f),
                 opacity = 0.25f,
                 fade = true,
@@ -481,7 +474,7 @@ private fun PageHeader(
             } else {
                 AlbumArt(
                     cover,
-                    imageSource,
+                    library,
                     Modifier
                         .fillMaxWidth()
                         .padding(start = PlaylistCoverInset, end = PlaylistCoverInset, top = PlaylistCoverInset)

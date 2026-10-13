@@ -55,7 +55,7 @@ class PageSortRequestTest {
         val library = RecordingLibrary()
         rule.setContent {
             NavidromeClientTheme {
-                HomeScreen(nav, library, FakeImageSource(), FakePlayer())
+                HomeScreen(nav, library, FakePlayer())
             }
         }
         rule.waitForIdle()

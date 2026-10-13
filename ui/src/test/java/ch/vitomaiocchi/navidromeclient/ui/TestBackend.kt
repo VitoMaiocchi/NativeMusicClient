@@ -1,10 +1,10 @@
 package ch.vitomaiocchi.navidromeclient.ui
 
-import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
@@ -65,13 +65,6 @@ internal fun <T> testLazyList(values: List<T>): LazyList<T> =
 internal fun testTrackList(tracks: List<Track>): LazyList<Track> =
     TestLazyList(tracks.map { TestTrackEntry(it) })
 
-internal class FakeImageSource : ImageSource {
-    override fun coverArt(track: Track, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
-    override fun coverArt(album: Album, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
-    override fun coverArt(artist: Artist, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
-    override fun coverArt(playlist: Playlist, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
-}
-
 internal open class FakeMediaLibrary(val playlists: List<Playlist> = emptyList()) : MediaLibrary {
     override fun getTracks(trackList: TrackList): Flow<LazyList<Track>> =
         flowOf(testTrackList((1..5).map { testTrack(it) }))
@@ -102,8 +95,12 @@ internal open class FakeMediaLibrary(val playlists: List<Playlist> = emptyList()
     override suspend fun refreshPlaylists() = Unit
     override suspend fun refreshArtistAlbums(artistId: String) = Unit
 
-    override fun getImageUrl(coverArtId: String, size: Int): String = ""
-    override fun getAudioStreamUrl(trackId: String): String = ""
+    override fun coverArt(track: Track, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
+    override fun coverArt(album: Album, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
+    override fun coverArt(artist: Artist, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
+    override fun coverArt(playlist: Playlist, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
+
+    override fun audioSource(track: Track): AudioSource = AudioSource.Network("stream://${track.id}")
 }
 
 internal class FakePlayer : Player {

@@ -90,7 +90,7 @@ class TrackListPagingTest {
         nav.pushPage(AppPage.Tracks, newStack = true)
         rule.setContent {
             NavidromeClientTheme {
-                HomeScreen(nav, LazyLibrary(count = 60), FakeImageSource(), FakePlayer())
+                HomeScreen(nav, LazyLibrary(count = 60), FakePlayer())
             }
         }
         rule.waitForIdle()
@@ -109,7 +109,7 @@ class TrackListPagingTest {
         nav.pushPage(AppPage.Tracks, newStack = true)
         rule.setContent {
             NavidromeClientTheme {
-                HomeScreen(nav, PeekedLibrary(count = 3), FakeImageSource(), FakePlayer())
+                HomeScreen(nav, PeekedLibrary(count = 3), FakePlayer())
             }
         }
         rule.waitForIdle()
@@ -126,7 +126,7 @@ class TrackListPagingTest {
         val library = RefreshableLibrary()
         rule.setContent {
             NavidromeClientTheme {
-                HomeScreen(nav, library, FakeImageSource(), FakePlayer())
+                HomeScreen(nav, library, FakePlayer())
             }
         }
 

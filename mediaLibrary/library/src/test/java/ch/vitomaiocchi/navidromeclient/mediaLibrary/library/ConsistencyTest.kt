@@ -21,7 +21,7 @@ class ConsistencyTest {
 
     private val library = TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.ASCENDING)
 
-    private fun repo(local: FakeLocalLibrary, remote: FakeRemoteLibrary) = MediaRepositoryImpl(remote, local)
+    private fun repo(local: FakeLocalLibrary, remote: FakeRemoteLibrary) = MediaRepositoryImpl(remote, local, FakeMediaSources())
 
     private fun tracks(ids: List<String>) = ids.map { libTrack(it, createdAt = ids.indexOf(it).toLong()) }
 

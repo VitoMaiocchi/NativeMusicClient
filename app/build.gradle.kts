@@ -80,10 +80,9 @@ android {
 
 dependencies {
     // Root module: the only one allowed to see every module, because it is where
-    // the three implementations get constructed and wired to each other.
+    // the two implementations get constructed and wired to each other.
     implementation(project(":interfaces"))
     implementation(project(":mediaLibrary"))
-    implementation(project(":imageSource"))
     implementation(project(":player"))
     implementation(project(":ui"))
 

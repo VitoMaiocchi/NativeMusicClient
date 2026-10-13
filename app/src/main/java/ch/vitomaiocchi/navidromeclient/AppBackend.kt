@@ -1,8 +1,6 @@
 package ch.vitomaiocchi.navidromeclient
 
 import android.content.Context
-import ch.vitomaiocchi.navidromeclient.imageSource.CoilImageSource
-import ch.vitomaiocchi.navidromeclient.interfaces.ImageSource
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.BackendCredentials
@@ -16,10 +14,8 @@ import kotlinx.coroutines.CoroutineScope
  * are constructed and wired to each other.
  *
  * [mediaLibrary] is the real [MediaRepository], built from the credentials :app
- * bakes in from `credentials.env`.
- *
- * [imageSource] is the real [CoilImageSource] over that library, because the
- * source fetches the urls the library hands it.
+ * bakes in from `credentials.env`. It also owns the media sources (covers from
+ * Coil, stream urls), so the ui draws and the player streams through it.
  *
  * [player] is the real [PlayerController] over that same library, resolving
  * stream urls through it. The queue is real.
@@ -30,8 +26,6 @@ class AppBackend(
     credentials: BackendCredentials = buildCredentials(),
 ) {
     val mediaLibrary: MediaLibrary = MediaRepository(context, credentials)
-
-    val imageSource: ImageSource = CoilImageSource(context, mediaLibrary)
 
     val player: Player = PlayerController(context, mediaLibrary, scope)
 }

@@ -5,12 +5,15 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SearchResult
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.LocalLibrary
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.MediaSources
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.actions.Actions
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache.MemoryCache
@@ -22,16 +25,18 @@ import kotlin.time.Duration
 /**
  * The single implementation of the public [MediaLibrary].
  *
- * It knows only the two seams: it reads and writes through [LocalLibrary] and
- * revalidates through [RemoteLibrary], without ever naming a table, a DAO or a
- * wire protocol. The work lives in three siblings - [Complex] for the lazy
- * lists, [Simple] for the rows, [Actions] for the writes - all sharing one
- * [MemoryCache], which holds one page per request, filled from disk and from
+ * It knows only the three seams: it reads and writes through [LocalLibrary],
+ * revalidates through [RemoteLibrary], and turns a row into drawable/playable
+ * media through [MediaSources] - without ever naming a table, a DAO, a wire
+ * protocol or an image loader. The work lives in three siblings - [Complex] for
+ * the lazy lists, [Simple] for the rows, [Actions] for the writes - all sharing
+ * one [MemoryCache], which holds one page per request, filled from disk and from
  * the wire together. This class just wires them together.
  */
 class MediaRepositoryImpl(
     private val remote: RemoteLibrary,
     private val local: LocalLibrary,
+    private val sources: MediaSources,
 ) : MediaLibrary {
 
     private val cache = MemoryCache()
@@ -88,10 +93,16 @@ class MediaRepositoryImpl(
 
     override suspend fun refreshArtistAlbums(artistId: String) = simple.refreshArtistAlbums(artistId)
 
-    // --- URLs (handed straight to the server seam) ---
+    // --- Media sources (covers + audio), handed straight to the sources seam ---
 
-    override fun getImageUrl(coverArtId: String, size: Int): String =
-        remote.coverArtUrl(coverArtId, size)
+    override fun coverArt(track: Track, size: Int): Flow<CoverArt> = sources.coverArt(track, size)
 
-    override fun getAudioStreamUrl(trackId: String): String = remote.streamUrl(trackId)
+    override fun coverArt(album: Album, size: Int): Flow<CoverArt> = sources.coverArt(album, size)
+
+    override fun coverArt(artist: Artist, size: Int): Flow<CoverArt> = sources.coverArt(artist, size)
+
+    override fun coverArt(playlist: Playlist, size: Int): Flow<CoverArt> =
+        sources.coverArt(playlist, size)
+
+    override fun audioSource(track: Track): AudioSource = sources.audioSource(track)
 }
