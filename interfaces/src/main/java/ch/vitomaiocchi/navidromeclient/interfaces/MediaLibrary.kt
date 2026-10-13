@@ -8,6 +8,8 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SearchResult
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import kotlin.time.Duration
@@ -39,6 +41,10 @@ interface MediaLibrary {
     suspend fun refreshPlaylists()
     suspend fun refreshArtistAlbums(artistId: String)
 
-    fun getImageUrl(coverArtId: String, size: Int): String
-    fun getAudioStreamUrl(trackId: String): String
+    fun coverArt(track: Track, size: Int): Flow<CoverArt>
+    fun coverArt(album: Album, size: Int): Flow<CoverArt>
+    fun coverArt(artist: Artist, size: Int): Flow<CoverArt>
+    fun coverArt(playlist: Playlist, size: Int): Flow<CoverArt>
+
+    fun audioSource(track: Track): AudioSource
 }
