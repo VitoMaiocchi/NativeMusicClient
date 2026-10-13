@@ -15,6 +15,10 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import kotlin.time.Duration
 
 interface MediaLibrary {
+    //true of offline; false if online; will update according to network status
+    fun offline(): Flow<Boolean>
+
+    //actual media library
     fun getTracks(trackList: TrackList): Flow<LazyList<Track>>
     fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<LazyList<Album>>
     fun getArtists(sortType: SortType, sortOrder: SortOrder): Flow<LazyList<Artist>>
@@ -41,6 +45,7 @@ interface MediaLibrary {
     suspend fun refreshPlaylists()
     suspend fun refreshArtistAlbums(artistId: String)
 
+    //Media Sources
     fun coverArt(track: Track, size: Int): Flow<CoverArt>
     fun coverArt(album: Album, size: Int): Flow<CoverArt>
     fun coverArt(artist: Artist, size: Int): Flow<CoverArt>
