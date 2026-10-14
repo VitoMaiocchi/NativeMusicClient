@@ -4,12 +4,21 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.session.MediaSession
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
@@ -24,9 +33,16 @@ import kotlinx.coroutines.flow.MutableSharedFlow
  * the notification and lock-screen buttons move the custom queue rather than
  * this one-item playlist. The session is published through [SessionRegistry] for
  * [PlayerSessionService] to serve, and playback starts that service so the
- * platform has somewhere to post the notification. Artwork and the offline cache
- * are not built yet - see player/README.md.
+ * platform has somewhere to post the notification. Artwork is not built yet - see
+ * player/README.md.
+ *
+ * The player is configured for a lossy mobile connection: a network wake lock so
+ * playback survives the screen turning off, an audio-focus-aware attribute set,
+ * a data source with connect/read timeouts and a retry policy, a larger buffer,
+ * per-item request headers, and an on-disk [StreamingCache] so a replay or a
+ * short drop never goes back to the network.
  */
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 internal class Media3AudioEngine(
     context: Context,
     controls: MediaControls,
@@ -34,7 +50,32 @@ internal class Media3AudioEngine(
 
     private val appContext: Context = context.applicationContext
 
-    private val player: ExoPlayer = ExoPlayer.Builder(context).build()
+    private val player: ExoPlayer = ExoPlayer.Builder(context)
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                .build(),
+            // Take audio focus, so a call or another player pauses or ducks this.
+            /* handleAudioFocus= */ true,
+        )
+        // Pause when the headphones are unplugged rather than blasting the speaker.
+        .setHandleAudioBecomingNoisy(true)
+        // Hold the cpu and the radio while audio is playing, so a stream is not cut
+        // when the screen turns off. Needs the WAKE_LOCK permission (the manifest).
+        .setWakeMode(C.WAKE_MODE_NETWORK)
+        .setLoadControl(
+            DefaultLoadControl.Builder()
+                // Buffer a healthy amount so a short drop is absorbed, not heard.
+                .setBufferDurationsMs(
+                    /* minBufferMs= */ 20_000,
+                    /* maxBufferMs= */ 60_000,
+                    /* bufferForPlaybackMs= */ 2_500,
+                    /* bufferForPlaybackAfterRebufferMs= */ 5_000,
+                )
+                .build()
+        )
+        .build()
 
     private val session: MediaSession = MediaSession.Builder(
         context,
@@ -104,8 +145,36 @@ internal class Media3AudioEngine(
                     .build()
             )
             .build()
-        player.setMediaItem(item)
+        // Built per load so the request's own headers ride along; the cache and the
+        // http timeouts are the same for every load.
+        player.setMediaSource(mediaSourceFactory(request.headers).createMediaSource(item))
         player.prepare()
+    }
+
+    /**
+     * The source chain for one load: on-disk cache in front of http. The cache is
+     * consulted first, so a replayed or already-buffered track never touches the
+     * network; a miss fetches through [DefaultHttpDataSource] with the load's
+     * headers and fails fast enough (the timeouts) for the retry policy to act.
+     */
+    private fun mediaSourceFactory(headers: Map<String, String>): MediaSource.Factory {
+        val upstream = DefaultDataSource.Factory(
+            appContext,
+            DefaultHttpDataSource.Factory()
+                .setConnectTimeoutMs(CONNECT_TIMEOUT_MS)
+                .setReadTimeoutMs(READ_TIMEOUT_MS)
+                .setAllowCrossProtocolRedirects(true)
+                .setDefaultRequestProperties(headers),
+        )
+        val cached = CacheDataSource.Factory()
+            .setCache(StreamingCache.get(appContext))
+            .setUpstreamDataSourceFactory(upstream)
+            // A cached stream the cache cannot serve falls back to the network.
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        return DefaultMediaSourceFactory(cached)
+            // More retries than the default, so a transient drop is retried at the
+            // source before the player ever hears about it.
+            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(LOAD_RETRIES))
     }
 
     override fun play() {
@@ -141,6 +210,15 @@ internal class Media3AudioEngine(
     private companion object {
         const val SESSION_ID = "navidrome-client"
         const val TAG = "Media3AudioEngine"
+
+        /** Give up on a connect after this long, then let the retry policy act. */
+        const val CONNECT_TIMEOUT_MS = 15_000
+
+        /** A silent socket this long is treated as a drop rather than hanging. */
+        const val READ_TIMEOUT_MS = 15_000
+
+        /** Transient load failures the source retries before the player sees them. */
+        const val LOAD_RETRIES = 6
 
         /** Distinguishes the sessions of several engines in one process (tests). */
         val INSTANCE_IDS = java.util.concurrent.atomic.AtomicLong()

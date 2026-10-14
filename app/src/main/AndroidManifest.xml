@@ -5,6 +5,10 @@
     <!-- The library talks to the user's Navidrome server, so it needs the network. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- The player holds a wake lock while audio is playing, so a stream is not
+         cut when the screen turns off (ExoPlayer's C.WAKE_MODE_NETWORK). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <!-- Media playback runs in a foreground service so the system can show the
          media notification and keep the session alive while the app is background. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

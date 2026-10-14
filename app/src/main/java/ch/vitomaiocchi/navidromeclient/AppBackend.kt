@@ -5,7 +5,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.BackendCredentials
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.MediaRepository
-import ch.vitomaiocchi.navidromeclient.player.PlayerController
+import ch.vitomaiocchi.navidromeclient.player.PlaybackHost
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -17,8 +17,11 @@ import kotlinx.coroutines.CoroutineScope
  * bakes in from `credentials.env`. It also owns the media sources (covers from
  * Coil, stream urls), so the ui draws and the player streams through it.
  *
- * [player] is the real [PlayerController] over that same library, resolving
- * stream urls through it. The queue is real.
+ * [player] is the real [PlayerController] over that same library. It is not built
+ * here any more: it is published to [PlaybackHost] along with the library, and
+ * built on first use - by [NavidromeApplication] starting
+ * `PlayerSessionService`, or by the ui if it asks first. That way the service
+ * hosts playback for the whole process and it outlives the screen.
  */
 class AppBackend(
     context: Context,
@@ -27,7 +30,19 @@ class AppBackend(
 ) {
     val mediaLibrary: MediaLibrary = MediaRepository(context, credentials)
 
-    val player: Player = PlayerController(context, mediaLibrary, scope)
+    init {
+        // Publish the library and the scope the player is built from, so the
+        // hosting service can build it without knowing how :app composes it.
+        PlaybackHost.install(context, mediaLibrary, scope)
+    }
+
+    /**
+     * The player, hosted by `PlayerSessionService` and shared for the process.
+     * Built on first access, so the ui and the service drive one queue.
+     */
+    val player: Player
+        get() = PlaybackHost.playerOrCreate()
+            ?: error("the player was requested before AppBackend installed the host")
 }
 
 /** Credentials read from [BuildConfig], which `app/build.gradle.kts` fills from `credentials.env`. */

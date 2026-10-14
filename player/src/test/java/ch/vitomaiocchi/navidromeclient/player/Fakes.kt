@@ -49,7 +49,10 @@ internal class FakeLazyList<T>(private val entries: List<Entry<T>>) : LazyList<T
  * laziness rule is checked: playing a tracklist must read one row, not all of
  * them.
  */
-internal class FakeLibrary(private val tracks: List<Track>) : MediaLibrary {
+internal class FakeLibrary(
+    private val tracks: List<Track>,
+    private val sourceFor: (Track) -> AudioSource = { AudioSource.Network("stream/${it.id}") },
+) : MediaLibrary {
 
     var fetchCount = 0
         private set
@@ -108,7 +111,7 @@ internal class FakeLibrary(private val tracks: List<Track>) : MediaLibrary {
 
     override fun coverArt(playlist: Playlist, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
 
-    override fun audioSource(track: Track): AudioSource = AudioSource.Network("stream/${track.id}")
+    override fun audioSource(track: Track): AudioSource = sourceFor(track)
 }
 
 internal class FakeEntry(val track: Track, private val onFetch: () -> Unit) : Entry<Track> {
@@ -146,6 +149,9 @@ internal class FakeAudioEngine(private val clock: () -> Long = { 0L }) : AudioEn
     private var startedAt = 0L
     private var playing = false
 
+    /** When set, every [play] fails instead of becoming ready (a dead source). */
+    var failOnPlay = false
+
     override val positionMs: Long
         get() = if (playing) (basePosition + (clock() - startedAt)).coerceAtMost(durationMsValue) else basePosition
 
@@ -162,7 +168,12 @@ internal class FakeAudioEngine(private val clock: () -> Long = { 0L }) : AudioEn
     override fun play() {
         startedAt = clock()
         playing = true
-        _events.tryEmit(AudioEngineEvent.Ready)
+        if (failOnPlay) {
+            playing = false
+            _events.tryEmit(AudioEngineEvent.Failed())
+        } else {
+            _events.tryEmit(AudioEngineEvent.Ready)
+        }
     }
 
     override fun pause() {
@@ -188,6 +199,8 @@ internal class FakeAudioEngine(private val clock: () -> Long = { 0L }) : AudioEn
     }
 
     fun fail() {
+        // A real player knows where it stopped; keeping it lets a retry resume there.
+        if (playing) basePosition = positionMs
         playing = false
         _events.tryEmit(AudioEngineEvent.Failed())
     }

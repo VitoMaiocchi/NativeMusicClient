@@ -13,6 +13,8 @@ internal data class AudioRequest(
     val title: String,
     val artist: String,
     val durationMs: Long,
+    /** Extra request headers the url needs, if any (empty for a plain url). */
+    val headers: Map<String, String> = emptyMap(),
 )
 
 /** A backend telling the player that something it did not ask for happened. */
