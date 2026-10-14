@@ -35,6 +35,11 @@ dependencies {
     // The MediaSession the system drives (notification / lock-screen / Bluetooth),
     // built by the engine over its ExoPlayer and served by PlayerSessionService.
     implementation(libs.media3.session)
+    // The data source chain: http with timeouts/headers, wrapped by the on-disk
+    // streaming cache so a replayed or reconnected track is served from disk.
+    implementation(libs.media3.datasource)
+    // The SQLite provider a SimpleCache needs to index what it writes.
+    implementation(libs.media3.database)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
