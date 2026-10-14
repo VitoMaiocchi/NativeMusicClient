@@ -65,22 +65,24 @@ internal sealed interface CoverModel {
 
     data class OfTrack(val track: Track) : CoverModel {
         override val id get() = track.coverArt
-        override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(track, sizePx)
+        override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(id, sizePx)
     }
 
     data class OfAlbum(val album: Album) : CoverModel {
         override val id get() = album.coverArt
-        override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(album, sizePx)
+        override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(id, sizePx)
     }
 
     data class OfArtist(val artist: Artist) : CoverModel {
         override val id get() = artist.coverArt
-        override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(artist, sizePx)
+        override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(id, sizePx)
     }
 
+    // A playlist cover is minted per request, so both sizes the ui asks it for must match.
     data class OfPlaylist(val playlist: Playlist) : CoverModel {
         override val id get() = playlist.coverArt
-        override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(playlist, sizePx)
+        override fun flow(library: MediaLibrary, sizePx: Int) =
+            library.coverArt(id, PlaylistCoverPixels)
     }
 
     data object Star : CoverModel {
@@ -101,6 +103,7 @@ internal val Playlist.cover: CoverModel get() = CoverModel.OfPlaylist(this)
 
 internal const val StarArtId = "star"
 
+private const val PlaylistCoverPixels = 1024
 private const val CoverFadeMillis = 120
 private const val CoverBlurSigma = 15f
 

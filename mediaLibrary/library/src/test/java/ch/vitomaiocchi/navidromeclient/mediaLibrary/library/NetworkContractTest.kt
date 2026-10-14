@@ -86,11 +86,11 @@ class NetworkContractTest {
         val remote = FakeRemoteLibrary().apply { online = false }
         val repository = repo(local, remote)
 
-        repository.refresh(library)
+        repository.refreshTracks(library)
         assertEquals("an offline refresh asks once", 1, remote.trackPageCalls)
 
         remote.online = true
-        repository.refresh(library)
+        repository.refreshTracks(library)
 
         assertEquals("a refresh lets a failed page be asked again", 2, remote.trackPageCalls)
     }
@@ -126,7 +126,7 @@ class NetworkContractTest {
 
         awaitUntil { emissions.isNotEmpty() && emissions.last().first == 3 }
         remote.tracks.add(libTrack("late", createdAt = 99))
-        repository.refresh(library)
+        repository.refreshTracks(library)
         awaitUntil { emissions.any { it.first == 4 } }
         job.cancel()
 
@@ -149,7 +149,7 @@ class NetworkContractTest {
         // A row appended past the first page leaves the head page byte-identical,
         // so only the wire's total can tell the cache that the list moved.
         remote.tracks.add(libTrack("late", createdAt = 99))
-        repository.refresh(library)
+        repository.refreshTracks(library)
         awaitUntil { sizes.any { it == 61 } }
         job.cancel()
 

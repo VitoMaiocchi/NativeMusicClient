@@ -93,7 +93,7 @@ internal class FakeLibrary(
         scrobbles += trackId
     }
 
-    override suspend fun refresh(trackList: TrackList) = Unit
+    override suspend fun refreshTracks(trackList: TrackList) = Unit
 
     override suspend fun refreshAlbums(sortType: SortType, sortOrder: SortOrder) = Unit
 
@@ -103,13 +103,7 @@ internal class FakeLibrary(
 
     override suspend fun refreshArtistAlbums(artistId: String) = Unit
 
-    override fun coverArt(track: Track, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
-
-    override fun coverArt(album: Album, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
-
-    override fun coverArt(artist: Artist, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
-
-    override fun coverArt(playlist: Playlist, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
+    override fun coverArt(coverArt: String, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
 
     override fun audioSource(track: Track): AudioSource = sourceFor(track)
 }

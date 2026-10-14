@@ -67,7 +67,7 @@ class OfflineTrackListTest {
     fun `scrolling past the cached page stays blank instead of throwing when the server is gone`() = runBlocking {
         val remote = FakeRemote()
         val repository = repository(remote)
-        repository.refresh(list) // online: page 0 and the total land in the cache
+        repository.refreshTracks(list) // online: page 0 and the total land in the cache
         remote.online = false
 
         val rows = withTimeout(10_000) { repository.getTracks(list).first() }
@@ -83,7 +83,7 @@ class OfflineTrackListTest {
     fun `a page the server could not answer is not re-requested while it stays offline`() = runBlocking {
         val remote = FakeRemote()
         val repository = repository(remote)
-        repository.refresh(list)
+        repository.refreshTracks(list)
         remote.online = false
 
         val rows = withTimeout(10_000) { repository.getTracks(list).first() }
@@ -99,7 +99,7 @@ class OfflineTrackListTest {
     fun `a page that failed is fetched again once the server answers`() = runBlocking {
         val remote = FakeRemote()
         val repository = repository(remote)
-        repository.refresh(list)
+        repository.refreshTracks(list)
 
         remote.online = false
         val rows = withTimeout(10_000) { repository.getTracks(list).first() }
@@ -107,7 +107,7 @@ class OfflineTrackListTest {
         assertEquals(1, remote.attempts(offset = 50))
 
         remote.online = true
-        repository.refresh(list) // a successful refresh means connectivity is back
+        repository.refreshTracks(list) // a successful refresh means connectivity is back
 
         assertEquals("track-60", withTimeout(10_000) { rows[60].observe().last() }?.id)
         assertEquals(2, remote.attempts(offset = 50))
@@ -185,9 +185,6 @@ class OfflineTrackListTest {
 
 /** The source seam, stubbed: this test is about the read paths, not covers or audio. */
 private object NoSources : MediaSources {
-    override fun coverArt(track: Track, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
-    override fun coverArt(album: Album, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
-    override fun coverArt(artist: Artist, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
-    override fun coverArt(playlist: Playlist, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
+    override fun coverArt(coverArt: String, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
     override fun audioSource(track: Track): AudioSource = AudioSource.Network("stream://${track.id}")
 }

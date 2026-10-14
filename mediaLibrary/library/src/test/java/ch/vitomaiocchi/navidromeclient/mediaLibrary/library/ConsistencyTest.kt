@@ -87,7 +87,7 @@ class ConsistencyTest {
         assertEquals(listOf("T0", "T1"), albumTitles(repository, "al"))
 
         remote.albumDetails["al"] = AlbumDetail(libAlbum("al"), grown)
-        repository.refresh(TrackList.Album("al"))
+        repository.refreshTracks(TrackList.Album("al"))
 
         assertEquals(listOf("T0", "T1", "T2"), albumTitles(repository, "al"))
     }
@@ -105,7 +105,7 @@ class ConsistencyTest {
         assertEquals(listOf("T0", "T1", "T2", "T3"), albumTitles(repository, "al"))
 
         remote.albumDetails["al"] = AlbumDetail(libAlbum("al"), shrunk)
-        repository.refresh(TrackList.Album("al"))
+        repository.refreshTracks(TrackList.Album("al"))
 
         assertEquals(listOf("T0", "T1"), albumTitles(repository, "al"))
     }
@@ -121,7 +121,7 @@ class ConsistencyTest {
         assertEquals(60, repository.getTracks(library).firstWhere { it.size == 60 }.size)
 
         remote.tracks.add(libTrack("late", createdAt = 100))
-        repository.refresh(library)
+        repository.refreshTracks(library)
 
         val rows = repository.getTracks(library).firstWhere { it.size == 61 }
         assertTrue(rows.size == 61)

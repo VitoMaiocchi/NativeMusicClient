@@ -182,10 +182,7 @@ class PlayerSheetTest {
             ),
         )
 
-        override fun coverArt(track: Track, size: Int) = art(size)
-        override fun coverArt(album: Album, size: Int) = art(size)
-        override fun coverArt(artist: Artist, size: Int) = art(size)
-        override fun coverArt(playlist: Playlist, size: Int) = art(size)
+        override fun coverArt(coverArt: String, size: Int) = art(size)
     }
 
     private class HalfPlayedPlayer(private val track: Track) : Player {

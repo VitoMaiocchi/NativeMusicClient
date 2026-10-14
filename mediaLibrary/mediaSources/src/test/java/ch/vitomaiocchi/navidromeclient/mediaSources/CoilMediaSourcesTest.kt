@@ -2,11 +2,8 @@ package ch.vitomaiocchi.navidromeclient.mediaSources
 
 import android.content.Context
 import android.graphics.Bitmap
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -53,8 +50,8 @@ class CoilMediaSourcesTest {
         val source = source(loader = { _, _ -> called = true; null })
 
         val blank = listOf<CoverArt>(CoverArt.Loading, CoverArt.Missing)
-        assertEquals(blank, source.coverArt(track(""), 64).toList())
-        assertEquals(blank, source.coverArt(track("   "), 64).toList())
+        assertEquals(blank, source.coverArt("", 64).toList())
+        assertEquals(blank, source.coverArt("   ", 64).toList())
         assertFalse(called)
     }
 
@@ -63,7 +60,7 @@ class CoilMediaSourcesTest {
         val pixels = bitmap()
         val source = source(loader = { _, _ -> pixels })
 
-        val emissions = source.coverArt(track("al-1"), 64).toList()
+        val emissions = source.coverArt("al-1", 64).toList()
 
         assertEquals(2, emissions.size)
         assertEquals(CoverArt.Loading, emissions[0])
@@ -76,7 +73,7 @@ class CoilMediaSourcesTest {
 
         assertEquals(
             listOf<CoverArt>(CoverArt.Loading, CoverArt.Missing),
-            source.coverArt(track("al-1"), 64).toList(),
+            source.coverArt("al-1", 64).toList(),
         )
     }
 
@@ -88,7 +85,7 @@ class CoilMediaSourcesTest {
             loader = { url, _ -> loaded += url; bitmap() },
         )
 
-        source.coverArt(track("al-42"), 300).toList()
+        source.coverArt("al-42", 300).toList()
 
         assertEquals(listOf("http://test/al-42/300"), loaded)
     }
@@ -101,55 +98,9 @@ class CoilMediaSourcesTest {
             loader = { url, size -> loaded += url to size; bitmap() },
         )
 
-        source.coverArt(track("al-42"), 0).toList()
+        source.coverArt("al-42", 0).toList()
 
         assertEquals(listOf("http://test/al-42/1" to 1), loaded)
-    }
-
-    @Test
-    fun `a playlist cover is fetched at one full size whatever the caller asks`() = runTest {
-        // The server generates a playlist cover per request, so the two requests the
-        // ui makes for one cover (a small stand-in, then the real one) must be
-        // identical or they come back as two different pictures.
-        val loaded = ArrayList<Pair<String, Int>>()
-        val source = source(
-            coverArtUrl = { id, size -> "http://test/$id/$size" },
-            loader = { url, size -> loaded += url to size; bitmap() },
-        )
-        val playlist = Playlist("pl1", "Playlist", "playlist-cover", 3, Duration.ZERO)
-
-        source.coverArt(playlist, 48).toList()
-        source.coverArt(playlist, 600).toList()
-        source.coverArt(playlist, PLAYLIST_COVER_PIXELS).toList()
-
-        assertEquals(
-            listOf("http://test/playlist-cover/$PLAYLIST_COVER_PIXELS" to PLAYLIST_COVER_PIXELS),
-            loaded.distinct(),
-        )
-    }
-
-    @Test
-    fun `every entity overload forwards its own cover id`() = runTest {
-        val loaded = ArrayList<String>()
-        val source = source(loader = { url, _ -> loaded += url; bitmap() })
-        val album = Album("al1", "Album", "Artist", "album-cover", "ar1", 0)
-        val artist = Artist("ar1", "Artist", "artist-cover")
-        val playlist = Playlist("pl1", "Playlist", "playlist-cover", 3, Duration.ZERO)
-
-        source.coverArt(track("track-cover"), 64).toList()
-        source.coverArt(album, 64).toList()
-        source.coverArt(artist, 64).toList()
-        source.coverArt(playlist, 64).toList()
-
-        assertEquals(
-            listOf(
-                "http://test/track-cover/64",
-                "http://test/album-cover/64",
-                "http://test/artist-cover/64",
-                "http://test/playlist-cover/$PLAYLIST_COVER_PIXELS",
-            ),
-            loaded,
-        )
     }
 
     @Test

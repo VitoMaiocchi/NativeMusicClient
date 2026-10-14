@@ -488,10 +488,7 @@ internal class FakeMediaSources : MediaSources {
         return flowOf(CoverArt.Missing)
     }
 
-    override fun coverArt(track: Track, size: Int): Flow<CoverArt> = cover(track.coverArt, size)
-    override fun coverArt(album: Album, size: Int): Flow<CoverArt> = cover(album.coverArt, size)
-    override fun coverArt(artist: Artist, size: Int): Flow<CoverArt> = cover(artist.coverArt, size)
-    override fun coverArt(playlist: Playlist, size: Int): Flow<CoverArt> = cover(playlist.coverArt, size)
+    override fun coverArt(coverArt: String, size: Int): Flow<CoverArt> = cover(coverArt, size)
 
     override fun audioSource(track: Track): AudioSource {
         audios += track.id

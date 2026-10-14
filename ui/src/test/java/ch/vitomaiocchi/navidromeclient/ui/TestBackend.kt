@@ -92,16 +92,13 @@ internal open class FakeMediaLibrary(val playlists: List<Playlist> = emptyList()
     override suspend fun setStarred(id: String, starred: Boolean) = Unit
     override suspend fun scrobble(trackId: String, timestamp: Duration) = Unit
 
-    override suspend fun refresh(trackList: TrackList) = Unit
+    override suspend fun refreshTracks(trackList: TrackList) = Unit
     override suspend fun refreshAlbums(sortType: SortType, sortOrder: SortOrder) = Unit
     override suspend fun refreshArtists(sortType: SortType, sortOrder: SortOrder) = Unit
     override suspend fun refreshPlaylists() = Unit
     override suspend fun refreshArtistAlbums(artistId: String) = Unit
 
-    override fun coverArt(track: Track, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
-    override fun coverArt(album: Album, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
-    override fun coverArt(artist: Artist, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
-    override fun coverArt(playlist: Playlist, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
+    override fun coverArt(coverArt: String, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
 
     override fun audioSource(track: Track): AudioSource = AudioSource.Network("stream://${track.id}")
 }

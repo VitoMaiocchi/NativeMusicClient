@@ -87,7 +87,7 @@ class MediaRepositoryImpl(
 
     // --- Refresh ---
 
-    override suspend fun refresh(trackList: TrackList) = complex.refresh(trackList)
+    override suspend fun refreshTracks(trackList: TrackList) = complex.refresh(trackList)
 
     override suspend fun refreshAlbums(sortType: SortType, sortOrder: SortOrder) =
         complex.refreshAlbums(sortType, sortOrder)
@@ -101,14 +101,7 @@ class MediaRepositoryImpl(
 
     // --- Media sources (covers + audio), handed straight to the sources seam ---
 
-    override fun coverArt(track: Track, size: Int): Flow<CoverArt> = sources.coverArt(track, size)
-
-    override fun coverArt(album: Album, size: Int): Flow<CoverArt> = sources.coverArt(album, size)
-
-    override fun coverArt(artist: Artist, size: Int): Flow<CoverArt> = sources.coverArt(artist, size)
-
-    override fun coverArt(playlist: Playlist, size: Int): Flow<CoverArt> =
-        sources.coverArt(playlist, size)
+    override fun coverArt(coverArt: String, size: Int): Flow<CoverArt> = sources.coverArt(coverArt, size)
 
     override fun audioSource(track: Track): AudioSource = sources.audioSource(track)
 }

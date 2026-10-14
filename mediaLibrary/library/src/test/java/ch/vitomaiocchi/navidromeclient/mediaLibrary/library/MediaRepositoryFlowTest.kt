@@ -198,7 +198,7 @@ class MediaRepositoryFlowTest {
         val repository = MediaRepositoryImpl(FakeRemoteLibrary(), FakeLocalLibrary(), sources)
         val track = libTrack("track-1").toApi()
 
-        assertEquals(CoverArt.Missing, repository.coverArt(track, 64).last())
+        assertEquals(CoverArt.Missing, repository.coverArt(track.coverArt, 64).last())
         assertEquals(AudioSource.Network("stream://track-1"), repository.audioSource(track))
         assertEquals(listOf("art-track-1:64"), sources.covers)
         assertEquals(listOf("track-1"), sources.audios)

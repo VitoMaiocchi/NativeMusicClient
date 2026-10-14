@@ -64,10 +64,7 @@ class AlbumGridPlaceholderTest {
     }
 
     private class LoadingLibrary : FakeMediaLibrary() {
-        override fun coverArt(track: Track, size: Int): Flow<CoverArt> = flowOf(CoverArt.Loading)
-        override fun coverArt(album: Album, size: Int): Flow<CoverArt> = flowOf(CoverArt.Loading)
-        override fun coverArt(artist: Artist, size: Int): Flow<CoverArt> = flowOf(CoverArt.Loading)
-        override fun coverArt(playlist: Playlist, size: Int): Flow<CoverArt> = flowOf(CoverArt.Loading)
+        override fun coverArt(coverArt: String, size: Int): Flow<CoverArt> = flowOf(CoverArt.Loading)
     }
 
     private fun painted(): IntArray {
