@@ -3,9 +3,8 @@ package ch.vitomaiocchi.navidromeclient.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewmodel.compose.viewModel
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.ui.screens.HomeScreen
@@ -17,7 +16,7 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
  */
 @Composable
 fun PlayerUI(library: MediaLibrary, player: Player) {
-    val nav: AppNavigationViewModel = viewModel()
+    val nav = remember { AppNavigationViewModel() }
     NavidromeClientTheme {
         HomeScreen(nav = nav, library = library, player = player)
     }
@@ -43,10 +42,10 @@ internal enum class PlayerSheet { Collapsed, Expanded, Queue }
 
 /**
  * Where the ui is: the stack of pages and how far the player is up. The Flutter
- * side keeps the same thing in a riverpod notifier; a ViewModel is that here,
- * and it also outlives the activity restart.
+ * side keeps the same thing in a riverpod notifier; this is that here, held for
+ * as long as the composition that reads it.
  */
-internal class AppNavigationViewModel : ViewModel() {
+internal class AppNavigationViewModel {
     var pageStack by mutableStateOf<List<AppPage>>(listOf(AppPage.Playlists))
         private set
 
