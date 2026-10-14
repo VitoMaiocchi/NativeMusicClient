@@ -47,26 +47,25 @@ import ch.vitomaiocchi.navidromeclient.ui.util.TrackTile
 import ch.vitomaiocchi.navidromeclient.ui.util.cover
 import kotlinx.coroutines.delay
 
-/** The search field's handle, so a test can type into it. */
+/**
+ * The search tab: a field pinned at the top and the grouped results below it. The query is
+ * the only state the page owns and the library answers it, a keystroke only moving the
+ * deadline so a word costs one read rather than one per letter, and a blank query dropping
+ * what was shown.
+ *
+ * [searchRows] flattens the mixed answer into [SearchRow]s, one heading per kind that is
+ * present in a fixed order, so a page of nothing but tracks does not announce three empty
+ * headings. Search answers eagerly and is capped at a few hundred, so reading the whole
+ * list in one go is cheap; a lone track hit has no tracklist to play from, so tapping it
+ * opens the album it sits on. [SearchFieldTag] and [SearchResultsTag] are the handles the
+ * tests type into and read.
+ */
 internal const val SearchFieldTag = "search-field"
 
-/** The results list's handle. */
 internal const val SearchResultsTag = "search-results"
 
-/**
- * How long typing settles before the query is sent. A keystroke that arrives
- * inside this window just moves the deadline, so a word costs one read, not one
- * per letter.
- */
 private const val SearchDebounceMillis = 250L
 
-/**
- * The search tab: a field pinned at the top and the grouped results below it.
- *
- * The query is the only state the page owns; the library answers it. A query is
- * sent once typing has paused, and the answer is grouped into tracks, albums,
- * artists and playlists, each under its own heading.
- */
 @Composable
 internal fun SearchPage(
     nav: AppNavigationViewModel,
@@ -76,8 +75,6 @@ internal fun SearchPage(
     var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<LazyList<SearchResult>?>(null) }
 
-    // Re-read on every settled keystroke. A blank query drops what was shown and
-    // waits for the next one; anything else is sent after the pause.
     LaunchedEffect(query) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) {
@@ -98,7 +95,6 @@ internal fun SearchPage(
             val rows = searchRows(results)
             when {
                 query.isBlank() -> SearchMessage("Search your library")
-                // Still waiting on the first read: hold the space, show no message.
                 results == null -> Box(Modifier.fillMaxSize())
                 rows.isEmpty() -> SearchMessage("No results for \"${query.trim()}\"")
                 else -> SearchResults(rows, nav, library, player)
@@ -160,8 +156,6 @@ private fun SearchResults(
                 is SearchRow.TrackRow -> TrackTile(
                     track = row.track,
                     library = library,
-                    // There is no tracklist a lone search hit belongs to, so the
-                    // tap opens the album it sits on, where it can be played from.
                     onClick = { nav.pushPage(AppPage.Album(row.track.albumId)) },
                     onSwipeToQueue = { player.queueAdd(row.track) },
                 )
@@ -204,7 +198,6 @@ private fun SectionHeader(title: String) {
     )
 }
 
-/** The one line a search page shows when there is nothing to list. */
 @Composable
 private fun SearchMessage(message: String) {
     Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -212,9 +205,6 @@ private fun SearchMessage(message: String) {
     }
 }
 
-// ---------- Turning the answer into rows ----------
-
-/** One line of the results list: a heading, or a hit under the heading above it. */
 internal sealed interface SearchRow {
     data class Header(val title: String) : SearchRow
     data class TrackRow(val track: Track) : SearchRow
@@ -223,16 +213,6 @@ internal sealed interface SearchRow {
     data class PlaylistRow(val playlist: Playlist) : SearchRow
 }
 
-/**
- * Flattens the mixed list the library hands back into headings and hits, one
- * heading per kind that is present, in a fixed order. An absent kind gets no
- * heading, so a page of nothing but tracks does not announce three empty ones.
- *
- * Search answers eagerly - every row is already in hand - and is capped at a few
- * hundred, so reading the whole list here is cheap; a heading's position depends
- * on the kinds above it, which a lazy walk could not know without doing this
- * anyway.
- */
 internal fun searchRows(results: LazyList<SearchResult>?): List<SearchRow> {
     if (results == null) return emptyList()
 

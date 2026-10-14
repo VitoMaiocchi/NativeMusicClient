@@ -67,10 +67,19 @@ import ch.vitomaiocchi.navidromeclient.ui.util.rememberAccentColor
 import kotlin.time.Duration
 
 /**
- * The player, in one piece: the mini row on top of the navigation bar and the
- * full screen sheet it grows into. [factor] runs 0..1 over that growth, and past
- * the first tenth of it the mini row has crossfaded away and the sheet has
- * taken its place, whatever height it currently has.
+ * The player in one piece: the mini row that sits on the navigation bar and the full screen
+ * sheet it grows into. [PlayerWidget] takes a factor running 0..1 over that growth, and past
+ * [ExpandFade] the mini row has crossfaded away and the sheet has taken its place at
+ * whatever height it currently has.
+ *
+ * The full size is laid out at its natural height and revealed by the height of the box
+ * around it, so nothing inside reflows while the sheet is dragged, and the half that is not
+ * being drawn is not composed at all: an invisible row would still take taps off the top of
+ * the sheet. [MiniPlayer] fills the unplayed part of its bar with the surface colour and
+ * draws the played part over the top of it, and [ExpandedPlayer] puts the blurred cover
+ * outside its padded column so the art reaches the very top of the sheet. [SeekBar] is
+ * drawn rather than themed: a track, a thumb and the quiet circle under it while it is
+ * held.
  */
 @Composable
 internal fun PlayerWidget(
@@ -97,23 +106,12 @@ internal fun PlayerWidget(
     val expand = { (factor() / ExpandFade).coerceIn(0f, 1f) }
 
     Box(modifier.fillMaxWidth().background(AppColors.background).clipToBounds()) {
-        // Laid out at its full size and revealed by the height of the box around
-        // it, so nothing inside reflows while the sheet is being dragged. The
-        // background is what the page would otherwise show through: it stays put
-        // while the row and the sheet cross over each other.
-        //
-        // wrapContentHeight(Alignment.Top, unbounded) is what anchors this full
-        // height to the top of the box around it, the way Flutter's OverflowBox
-        // does; without it the taller content is centred in the shorter box and
-        // the mini row is pushed off the top of the screen, invisible.
         Box(
             Modifier
                 .fillMaxWidth()
                 .wrapContentHeight(Alignment.Top, unbounded = true)
                 .requiredHeight(fullHeight),
         ) {
-            // Whichever half is not being drawn is not there at all: at full size
-            // an invisible row would still take taps off the top of the sheet.
             if (showFull) ExpandedPlayer(
                 track = track,
                 library = library,
@@ -156,7 +154,6 @@ internal fun PlayerWidget(
     }
 }
 
-/** How far the sheet has to come up before the mini row is gone. */
 internal const val ExpandFade = 0.1f
 
 private val MiniCoverInset = 8.dp
@@ -166,7 +163,6 @@ private val MiniButton = 48.dp
 
 private val FullCoverInset = 24.dp
 
-/** How far the seek bar and the times under it sit from the sides of the sheet. */
 private val SheetEdgeInset = 4.dp
 private val TransportIcon = 56.dp
 private val PlayButtonSize = 76.dp
@@ -177,7 +173,6 @@ private val SeekThumbRadius = 6.dp
 private val SeekOverlayRadius = 14.dp
 private val SeekTouchHeight = 40.dp
 
-/** The mini row: cover, what is playing, a play button, over a progress bar. */
 @Composable
 private fun MiniPlayer(
     track: Track?,
@@ -195,10 +190,6 @@ private fun MiniPlayer(
             .height(height)
             .graphicsLayer { this.alpha = alpha() },
     ) {
-        // The bar is the row's whole background: the unplayed part in the surface
-        // colour, the played part in the track's own, drawn over the top of it rather
-        // than beside it. Beside it, the second fill is sized against what the first
-        // left behind and comes out short of the end of the row.
         Box(Modifier.fillMaxSize().background(AppColors.surface))
         Box(
             Modifier
@@ -243,7 +234,6 @@ private fun MiniPlayer(
     }
 }
 
-/** The sheet: the cover the track plays under, then what to do with it. */
 @Composable
 private fun ExpandedPlayer(
     track: Track?,
@@ -262,10 +252,6 @@ private fun ExpandedPlayer(
     onOpenArtist: (() -> Unit)?,
 ) {
     Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha() }) {
-        // The cover itself, blown up past the edges and softened, behind everything.
-        // It sits outside the column below, so it starts at the very top of the sheet:
-        // the strip under the status bar is the art, the way it is in the Flutter
-        // original, rather than a black band with the art beginning beneath it.
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val backdrop = maxWidth * 1.25f
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -376,11 +362,6 @@ private fun TransportButton(
     }
 }
 
-/**
- * The seek bar, drawn rather than themed: a thin track, a round thumb and the
- * quiet circle under it while it is being held. Tapping anywhere on the track
- * seeks there too.
- */
 @Composable
 private fun SeekBar(
     progress: Float,
@@ -447,7 +428,6 @@ private fun SeekBar(
 private fun progressOf(position: Duration, duration: Duration): Float =
     if (duration > Duration.ZERO) (position / duration).toFloat().coerceIn(0f, 1f) else 0f
 
-/** mm:ss, the way the position and the length of a track are labelled. */
 private fun formatDuration(duration: Duration): String {
     val minutes = duration.inWholeMinutes % 60
     val seconds = duration.inWholeSeconds % 60

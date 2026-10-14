@@ -49,10 +49,16 @@ import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
 import kotlin.math.roundToInt
 
 /**
- * The whole app: the page that is open, the player on top of it and the queue on
- * top of that. The three are one sheet pulled up in two steps - collapsed shows
- * the mini player above the navigation bar, expanded the player alone, and queue
- * the queue - so the drag that moves between them is one gesture on one value.
+ * The whole app: the page that is open, the player above it and the queue above that. The
+ * three are one sheet pulled up in two steps - collapsed shows the mini player above the
+ * navigation bar, expanded the player alone, queue the queue - so the drag between them is
+ * one gesture on one value: the [AnchoredDraggableState] anchors sit at 0, -growth and
+ * -2 * growth, and factor() maps the live offset onto 0..2, read only from layout and draw.
+ * With nothing playing the sheet is pinned collapsed, the queue running out taking the
+ * player with it, and back closes the sheet one stop at a time before it pops pages.
+ * SheetConnection lets upward drags through to the sheet until it is fully open and passes
+ * leftover downward ones to the top of the queue, and animatedHeight sizes a box from a
+ * pixel value that is still moving.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -63,7 +69,6 @@ internal fun HomeScreen(
     miniPlayerHeight: Dp = 60.dp,
     navigationHeight: Dp = 80.dp,
 ) {
-    // Nothing to collapse to until something has been played.
     val track by player.currentTrack.collectAsState(initial = null)
     val playerActive = track != null
 
@@ -75,22 +80,18 @@ internal fun HomeScreen(
         val navPx = with(density) { navigationHeight.toPx() }
         val growth = screenPx - miniPx - navPx
 
-        // True while a queue row is being dragged; the sheet ignores gestures meanwhile.
         var reordering by remember { mutableStateOf(false) }
 
         val state = remember {
             AnchoredDraggableState(
                 initialValue = PlayerSheet.Collapsed,
-                // Commit as soon as the drag has gone a third of the way to the next stop.
                 positionalThreshold = { distance -> distance * 0.35f },
                 velocityThreshold = { with(density) { 60.dp.toPx() } },
                 snapAnimationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
-                // Heavily damped decay kills the fling almost at once, so the snap above wins.
                 decayAnimationSpec = exponentialDecay(frictionMultiplier = 8f),
             )
         }
 
-        // Upward offsets: 0 = collapsed, -growth = expanded, -2 * growth = queue.
         SideEffect {
             state.updateAnchors(
                 DraggableAnchors {
@@ -101,20 +102,15 @@ internal fun HomeScreen(
             )
         }
 
-        // 0..2 over the two steps the sheet takes. Only read from layout and draw.
-        // With nothing playing there is no sheet, however far up it was left.
         fun factor(): Float {
             if (!playerActive) return 0f
             val offset = state.offset
             return if (offset.isNaN()) 0f else (-offset / growth).coerceIn(0f, 2f)
         }
 
-        // Which halves of the player are worth composing at all: the mini row is
-        // gone once the sheet has started up, and the full one comes with it.
         val showMini by remember(growth, playerActive) { derivedStateOf { factor() < ExpandFade } }
         val showFull by remember(growth, playerActive) { derivedStateOf { factor() > 0f } }
 
-        // The queue running out takes the player with it, so the sheet goes too.
         LaunchedEffect(playerActive) {
             if (!playerActive) nav.changePlayerState(PlayerSheet.Collapsed)
         }
@@ -124,7 +120,6 @@ internal fun HomeScreen(
             snapshotFlow { state.settledValue }.collect { nav.changePlayerState(it) }
         }
 
-        // Back closes the sheet a step at a time, and only then pops pages.
         BackHandler(enabled = nav.playerState != PlayerSheet.Collapsed || nav.pageStack.size > 1) {
             when (nav.playerState) {
                 PlayerSheet.Queue -> nav.changePlayerState(PlayerSheet.Expanded)
@@ -133,7 +128,6 @@ internal fun HomeScreen(
             }
         }
 
-        // The page, left behind as soon as the player has the screen.
         Box(
             Modifier
                 .fillMaxWidth()
@@ -157,7 +151,6 @@ internal fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .animatedHeight { lerp(miniPx, screenPx, factor().coerceIn(0f, 1f)) }
-                        // Only the mini player answers a tap, and it expands.
                         .clickable(enabled = nav.playerState == PlayerSheet.Collapsed) {
                             nav.changePlayerState(PlayerSheet.Expanded)
                         }
@@ -172,7 +165,6 @@ internal fun HomeScreen(
             )
         }
 
-        // The queue slides in over the expanded player.
         val connection = remember(state, growth) {
             SheetConnection(state, queueOffset = -2 * growth, isReordering = { reordering })
         }
@@ -192,9 +184,6 @@ internal fun HomeScreen(
     }
 }
 
-// ---------- Sheet plumbing ----------
-
-/** Takes upward drags until the sheet is fully open, and leftover downward ones at the top of the queue. */
 @OptIn(ExperimentalFoundationApi::class)
 private class SheetConnection(
     private val state: AnchoredDraggableState<PlayerSheet>,
@@ -228,7 +217,6 @@ private class SheetConnection(
     }
 }
 
-/** Sizes a box from a pixel value that is still moving. */
 private fun Modifier.animatedHeight(px: () -> Float) = layout { measurable, constraints ->
     val height = px().roundToInt().coerceAtLeast(0)
     val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))

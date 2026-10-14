@@ -23,7 +23,12 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** A library whose connectivity the test decides up front. */
+/**
+ * A library whose connectivity the test decides up front. The page chrome must mark every
+ * title while the server is unreachable and stay quiet the rest of the time, and the mark
+ * is glued to whichever title is on screen - the header's at the top, the bar's once the
+ * page has scrolled - never drawn over it.
+ */
 private class OfflineLibrary(
     offline: Boolean,
     playlists: List<Playlist> = emptyList(),
@@ -36,10 +41,6 @@ private fun playlists(count: Int): List<Playlist> = (1..count).map {
     Playlist(id = "playlist$it", name = "Playlist $it", coverArt = "cover$it", songCount = it, duration = 3.minutes)
 }
 
-/**
- * The page chrome must mark every title while the server is unreachable, and
- * stay quiet the rest of the time.
- */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], qualifiers = "w400dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -58,15 +59,6 @@ class OfflineIndicatorTest {
         }
     }
 
-    /**
-     * The mark is glued to whichever title is on screen: it starts past that
-     * title's end and sits on its line. The bug was the bar's copy, drawn at
-     * full strength and pinned to the bar, landing in the middle of the page's
-     * own title while scrolled all the way up. The widest title is the one the
-     * user is reading - the big header title at the top, the bar's once the
-     * page has scrolled - and the far edge of the other copy is *before* where
-     * the bar draws its mark, so that one cannot mask the mistake.
-     */
     private fun assertIndicatorBesideATitle() {
         val icon = rule.onNodeWithContentDescription("Offline").fetchSemanticsNode().boundsInRoot
         val title = rule.onAllNodesWithText("Playlists").fetchSemanticsNodes()
@@ -99,8 +91,6 @@ class OfflineIndicatorTest {
         open(offline = true, playlists = playlists(40))
         repeat(2) { rule.onRoot().performTouchInput { swipeUp(startY = 650f, endY = 150f) } }
         rule.waitForIdle()
-        // The header's own title has scrolled away, so only the bar's is left:
-        // wherever the mark is now, that is the title it has to sit beside.
         val titles = rule.onAllNodesWithText("Playlists").fetchSemanticsNodes()
         assertTrue("page did not scroll, header title still composed: $titles", titles.size <= 1)
         assertIndicatorBesideATitle()

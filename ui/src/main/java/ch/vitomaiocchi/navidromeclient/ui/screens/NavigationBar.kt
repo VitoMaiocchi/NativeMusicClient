@@ -20,7 +20,11 @@ import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 
-/** The four things the library is browsed by. */
+/**
+ * The bottom tab bar: one icon per tab, evenly spaced and kept clear of the system
+ * navigation bar. Each tab pushes with `newStack = true`, so it opens a stack of its own
+ * instead of piling onto whatever was being browsed under another one.
+ */
 private val Tabs: List<Tab> = listOf(
     Tab("Playlists", AppIcons.QueueMusic, AppPage.Playlists),
     Tab("Albums", AppIcons.Album, AppPage.Albums),
@@ -30,11 +34,6 @@ private val Tabs: List<Tab> = listOf(
 
 private data class Tab(val label: String, val icon: ImageVector, val page: AppPage)
 
-/**
- * The bottom bar: one icon per tab, evenly spaced, kept clear of the system
- * navigation bar. A tab opens a stack of its own, so whatever was being browsed
- * under another tab is left behind rather than piled onto.
- */
 @Composable
 internal fun NavigationBarWidget(nav: AppNavigationViewModel, modifier: Modifier = Modifier) {
     Row(

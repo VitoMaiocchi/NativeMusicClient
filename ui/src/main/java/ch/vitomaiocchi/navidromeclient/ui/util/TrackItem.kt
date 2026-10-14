@@ -20,21 +20,21 @@ import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
-import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
-
-/** The quiet colour of the icons that sit next to a row. */
-internal val MutedInk = Color(0x8AFFFFFF)
-
-/** The fainter one the drag handle is drawn in. */
-internal val FaintInk = Color(0x61FFFFFF)
 
 /**
- * One row of any list: art, a title, a line under it, and whatever the list
- * wants on the right. Tapping is optional, and a row with nothing to do has no
- * ripple.
+ * The rows every list is built from. [ListItem] is art, a title, a subtitle and an
+ * optional trailing slot, and the track variants on top of it are what a list, the queue
+ * and the player use. The subtitle line is always drawn, even when empty, so rows keep
+ * the same height whether or not they carry one, and [MutedInk] and [FaintInk] are the
+ * greys those trailing slots are drawn in.
  */
+internal val MutedInk = Color(0x8AFFFFFF)
+
+internal val FaintInk = Color(0x61FFFFFF)
+
 @Composable
 internal fun ListItem(
     title: String,
@@ -56,8 +56,6 @@ internal fun ListItem(
     ) {
         AlbumArt(cover, library, Modifier.size(artSize), corner = corner)
         Spacer(Modifier.width(8.dp))
-        // The subtitle is drawn even when there is nothing to put in it: rows in
-        // a list keep the same height whether or not they carry one.
         Column(Modifier.weight(1f)) {
             Text(
                 title,
@@ -79,10 +77,6 @@ internal fun ListItem(
     }
 }
 
-/**
- * A track in a list. Tapping plays it from where it sits in [onClick]; pulling
- * it to the right queues it behind what is already playing.
- */
 @Composable
 internal fun TrackTile(
     track: Track,
@@ -102,7 +96,6 @@ internal fun TrackTile(
     }
 }
 
-/** The one row in the queue that is playing: it cannot be dragged or tapped. */
 @Composable
 internal fun QueueCurrentTrackTile(track: Track, library: MediaLibrary) {
     ListItem(
@@ -114,7 +107,6 @@ internal fun QueueCurrentTrackTile(track: Track, library: MediaLibrary) {
     )
 }
 
-/** A queued row: the handle at the end of it is what starts a reorder. */
 @Composable
 internal fun QueueTrackTile(
     track: Track,

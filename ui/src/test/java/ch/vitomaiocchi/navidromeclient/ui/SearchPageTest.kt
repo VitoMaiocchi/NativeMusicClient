@@ -33,14 +33,14 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * The search tab: a query goes to the library after typing pauses, and the mixed
- * answer is split into one group per kind under its own heading. The grouping is
- * checked both as a plain list (what the page will draw) and on the running page.
- */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], qualifiers = "w400dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+/**
+ * The search tab: a query goes to the library after typing pauses, and the mixed answer is
+ * split into one group per kind under its own heading. The grouping is checked both as a
+ * plain list and on the running page.
+ */
 class SearchPageTest {
 
     @get:Rule
@@ -51,7 +51,6 @@ class SearchPageTest {
     private val artist = Artist("artistX", "An Artist", "coverX")
     private val playlist = Playlist("playlistX", "A Playlist", "coverX", 3, 9.minutes)
 
-    /** Hands back a fixed set of hits and remembers what it was asked. */
     private class SearchLibrary(private val hits: List<SearchResult>) : FakeMediaLibrary() {
         val queries = mutableListOf<String>()
 
@@ -71,8 +70,6 @@ class SearchPageTest {
         }
         return nav
     }
-
-    // ---------- the flattening, without a screen ----------
 
     @Test
     fun `one heading per kind that has hits, in a fixed order`() {
@@ -110,8 +107,6 @@ class SearchPageTest {
         assertTrue(searchRows(null).isEmpty())
         assertTrue(searchRows(testLazyList(emptyList<SearchResult>())).isEmpty())
     }
-
-    // ---------- the running page ----------
 
     @Test
     fun `the page opens asking for a query`() {

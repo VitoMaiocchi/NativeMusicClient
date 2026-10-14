@@ -1,11 +1,16 @@
 package ch.vitomaiocchi.navidromeclient.ui.theme
 
 /**
- * The colours a piece of cover art lends to the ui, in the spirit of the Flutter
- * side's `palette_generator`: one loud "vibrant" swatch and one quiet "muted"
- * one, each also offered light and dark, so the player can tint the swipe
- * reveal, the progress bar and the seek bar to whatever is playing. A null means
- * the art had nothing to give and the caller falls back.
+ * The colours a piece of cover art lends to the ui, in the spirit of the Flutter side's
+ * `palette_generator`: one loud "vibrant" swatch and one quiet "muted" one, each also
+ * offered light and dark, so the player can tint the swipe reveal, the progress bar and
+ * the seek bar to whatever is playing. A null means the art had nothing to give and the
+ * caller falls back.
+ *
+ * [paletteOf] makes one pass over the pixels, bucketed by hue, whether they are vibrant
+ * at all and how light they are. Vibrant swatches are ranked by how colourful they are,
+ * muted ones by how much of the art they cover, and the dominant one is the busiest
+ * bucket.
  */
 internal data class Palette(
     val vibrant: Int? = null,
@@ -17,10 +22,8 @@ internal data class Palette(
     val dominant: Int? = null,
 )
 
-/** Below this saturation a colour counts as muted rather than vibrant. */
 private const val VibrantSaturation = 0.30f
 
-/** Below this brightness there is nothing left to tint with. */
 private const val DarkestVibrant = 0.25f
 
 private const val HueBins = 12
@@ -28,12 +31,6 @@ private const val HueBins = 12
 /** Hue bin, then muted-or-not, then lightness: six buckets per hue bin. */
 private const val Buckets = HueBins * 6
 
-/**
- * One pass over the pixels, bucketed by hue, whether they are vibrant at all and
- * how light they are. Vibrant swatches are ranked by how colourful they are,
- * muted ones by how much of the art they cover, and the dominant one is simply
- * the busiest bucket.
- */
 internal fun paletteOf(pixels: IntArray): Palette {
     val counts = IntArray(Buckets)
     val reds = LongArray(Buckets)
@@ -63,8 +60,6 @@ internal fun paletteOf(pixels: IntArray): Palette {
     }
 
     val swatch = { index: Int -> swatchAt(index, counts, reds, greens, blues) }
-    // Saturation is what makes a colour loud, so a fully saturated one counts
-    // however bright it is; only the near black ones have nothing to give.
     val vibrant: (Int) -> Boolean = { i ->
         counts[i] > 0 &&
             average(saturations, counts, i) >= VibrantSaturation &&
@@ -94,7 +89,6 @@ private fun bucketOf(hue: Float, saturation: Float, value: Float): Int {
     return hueBin * 6 + muted * 3 + lightness
 }
 
-/** The bucket that best represents a group, or null if none of them holds any pixel. */
 private fun pick(
     counts: IntArray,
     saturations: FloatArray,
@@ -114,7 +108,6 @@ private fun pick(
     return best
 }
 
-/** The average of the colours in a bucket, as opaque argb. */
 private fun swatchAt(index: Int, counts: IntArray, reds: LongArray, greens: LongArray, blues: LongArray): Int {
     val count = counts[index]
     return (0xFF shl 24) or

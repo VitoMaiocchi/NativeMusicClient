@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 
+/** The ui is a dark player, so there is one scheme: no dynamic colours, no light one. */
 private val AppColorScheme = darkColorScheme(
     primary = AppColors.textPrimary,
     background = AppColors.background,
@@ -13,7 +14,6 @@ private val AppColorScheme = darkColorScheme(
     onSurface = AppColors.textPrimary,
 )
 
-/** The ui is a dark player, so there is one scheme: no dynamic, no light. */
 @Composable
 internal fun NavidromeClientTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = AppColorScheme, content = content)

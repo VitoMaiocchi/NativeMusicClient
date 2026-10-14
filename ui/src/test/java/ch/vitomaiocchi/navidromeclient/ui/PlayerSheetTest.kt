@@ -33,15 +33,15 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * What the player draws on, read off the pixels: the page behind it, the mini row
- * along the bottom, and the colour the cover art lends both. A drawing bug is the
- * kind of thing a semantics tree cannot see, so these tests look at what was
- * actually painted rather than at what was composed.
- */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], qualifiers = "w400dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+/**
+ * What the player draws on, read off the pixels: the page behind it, the mini row along
+ * the bottom, and the colour the cover art lends both. A drawing bug is the kind of thing
+ * a semantics tree cannot see, so these tests look at what was painted rather than at what
+ * was composed.
+ */
 class PlayerSheetTest {
 
     @get:Rule
@@ -54,7 +54,6 @@ class PlayerSheetTest {
         rule.waitForIdle()
     }
 
-    /** The window as it was painted, row-major, and how wide a row is. */
     private fun painted(): Pair<IntArray, Int> {
         val view = rule.activity.window.decorView
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
@@ -64,13 +63,11 @@ class PlayerSheetTest {
         return pixels to bitmap.width
     }
 
-    /** How many pixels of [colour] lie between these two rows, inclusive of neither. */
     private fun countOf(pixels: IntArray, width: Int, colour: Int, fromRow: Int, toRow: Int) =
         pixels.copyOfRange(fromRow * width, toRow * width).count { it == colour }
 
     private fun pixel(pixels: IntArray, width: Int, x: Int, y: Int) = pixels[y * width + x]
 
-    /** Puts a status bar's worth of inset on the window, the way a device has one. */
     private fun statusBar(px: Int) {
         val insets = WindowInsetsCompat.Builder()
             .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, px, 0, 0))
@@ -89,7 +86,6 @@ class PlayerSheetTest {
         render { HomeScreen(AppNavigationViewModel(), FakeMediaLibrary(playlistRows()), FakePlayer()) }
 
         val (pixels, width) = painted()
-        // Clear of the column of content and of the bar at the bottom.
         assertEquals(0xFF000000.toInt(), pixels[900 * width + 400])
         assertEquals(0xFF000000.toInt(), pixels[900 * width + 750])
         assertEquals(0xFF000000.toInt(), pixels[600 * width + 400])
@@ -107,7 +103,6 @@ class PlayerSheetTest {
         }
 
         val (pixels, width) = painted()
-        // Below the page: the mini row sits just above the navigation bar.
         assertTrue(
             "no cover-coloured pixel in the mini row",
             countOf(pixels, width, CoverBlue, 1200, 1600) > 0,
@@ -125,8 +120,6 @@ class PlayerSheetTest {
                 HalfPlayedPlayer(testTrack(1)),
             )
         }
-        // The middle of the window, which the sheet covers and the page's own art does
-        // not reach: no cover colour there until the sheet opens onto it.
         val (before, beforeWidth) = painted()
         assertEquals(0, countOf(before, beforeWidth, CoverBlue, 400, 900))
 
@@ -152,8 +145,6 @@ class PlayerSheetTest {
         statusBar(StatusBarPx)
 
         val (pixels, width) = painted()
-        // The blurred cover starts at the top of the sheet, so the strip under the
-        // status bar is tinted by it and never left as the bare background.
         for (y in 0 until StatusBarPx) {
             assertTrue(
                 "the strip under the status bar is bare at row $y",
@@ -173,21 +164,16 @@ class PlayerSheetTest {
         }
 
         val (pixels, width) = painted()
-        // The top of the bar: above the cover and the text, so the row is the bar alone.
         val barRow = (1199 until 1600).firstOrNull { pixel(pixels, width, width - 1, it) == Surface }
         assertTrue("the bar does not reach the end of the row", barRow != null)
         val bar = (0 until width).map { pixel(pixels, width, it, barRow!!) }
 
-        // Half played: the played half in the track's colour, and the rest filled right
-        // up to the side of the screen rather than sized against what the first left.
         assertEquals(width / 2, bar.count { it == CoverBlue })
         assertEquals("the unplayed half does not fill the rest of the row", width / 2, bar.count { it == Surface })
     }
 
-    /** A status bar tall enough to leave a strip of its own at the top of the window. */
     private val StatusBarPx = 72
 
-    /** Cover art that is one flat colour, so the palette has nothing to choose between. */
     private class FlatLibrary(private val colour: Int, playlists: List<Playlist>) : FakeMediaLibrary(playlists) {
         private fun art(size: Int) = flowOf(
             CoverArt.Ready(
@@ -202,7 +188,6 @@ class PlayerSheetTest {
         override fun coverArt(playlist: Playlist, size: Int) = art(size)
     }
 
-    /** A track halfway through playing, so the mini row has a progress bar to colour. */
     private class HalfPlayedPlayer(private val track: Track) : Player {
         override val state: Flow<PlayerState> = flowOf(PlayerState.PLAYING)
         override val currentTrack: Flow<Track?> = flowOf(track)

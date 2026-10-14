@@ -21,14 +21,14 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * The ui does not order anything itself; it names a sort and the library does the
- * rest. The albums and tracks pages are meant to open on TOP_RATED, so this pins
- * the sort the pages ask for rather than what they end up drawing.
- */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], qualifiers = "w400dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+/**
+ * The ui does not order anything itself; it names a sort and the library does the rest.
+ * The albums and tracks pages are meant to open on TOP_RATED, so this pins the sort the
+ * pages actually ask for rather than what they end up drawing.
+ */
 class PageSortRequestTest {
 
     @get:Rule
@@ -36,7 +36,6 @@ class PageSortRequestTest {
 
     private val topRated = TrackList.Library(SortType.TOP_RATED, SortOrder.DESCENDING)
 
-    /** Writes down every sort the ui asks for, then defers to the fake backend. */
     private class RecordingLibrary : FakeMediaLibrary() {
         val albumSorts = mutableListOf<Pair<SortType, SortOrder>>()
         val trackLists = mutableListOf<TrackList>()

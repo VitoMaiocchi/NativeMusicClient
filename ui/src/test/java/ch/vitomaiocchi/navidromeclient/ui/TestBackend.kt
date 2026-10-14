@@ -23,8 +23,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
-/** The smallest stand-ins the ui needs: fixed data, no async. */
-
+/**
+ * The smallest stand-ins the ui needs: fixed data and no async, plus a player whose queue
+ * is a real list that moves when it is asked to and that writes down every move, so a test
+ * can tell what a drag asked the player for from what the list chose to draw.
+ */
 internal fun testTrack(i: Int) = Track(
     id = "track$i",
     title = "Track $i",
@@ -37,13 +40,11 @@ internal fun testTrack(i: Int) = Track(
     offline = false,
 )
 
-/** A row that is already in hand, so its entry resolves on the first read. */
 internal class TestTrackEntry(private val track: Track) : Entry<Track> {
     override fun peek(): Track = track
     override fun observe(): Flow<Track?> = flowOf(track)
 }
 
-/** A [LazyList] over entries that are already made. */
 internal class TestLazyList<T>(private val entries: List<Entry<T>>) : LazyList<T> {
     override val size: Int get() = entries.size
     override fun get(index: Int): Entry<T> = entries[index]
@@ -62,7 +63,6 @@ internal fun <T> testLazyList(values: List<T>): LazyList<T> =
         }
     })
 
-/** A [LazyList] over fixed tracks, one entry per track. */
 internal fun testTrackList(tracks: List<Track>): LazyList<Track> =
     TestLazyList(tracks.map { TestTrackEntry(it) })
 
@@ -146,11 +146,6 @@ internal class FakePlayer : Player {
     override fun queueRemove(index: Int) = Unit
 }
 
-/**
- * A player whose queue is a real list that moves when it is asked to, and that
- * writes down every move. A test can then tell what a drag asked the player for
- * from what the list chose to draw.
- */
 internal class FakeOrderingPlayer(private val tracks: List<Track>, active: Int) : Player {
 
     private class Entry(val track: Track) : ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry<Track> {
@@ -162,18 +157,14 @@ internal class FakeOrderingPlayer(private val tracks: List<Track>, active: Int) 
     private val activeQueue = entries.drop(1).take(active).toMutableList()
     private val passiveQueue = entries.drop(1 + active).toMutableList()
 
-    /** Every move the list asked for, in the order it asked. */
     val moves = mutableListOf<Pair<Int, Int>>()
 
     private val flow = MutableStateFlow(queueNow())
 
-    /** The track that is playing. */
     val nowPlaying: String get() = entries.first().track.id
 
-    /** The rows the user queued, by track id. */
     val queued: List<String> get() = activeQueue.map { it.track.id }
 
-    /** The rows that will follow on their own, by track id. */
     val autoplay: List<String> get() = passiveQueue.map { it.track.id }
 
     private fun queueNow() = Queue(
@@ -213,7 +204,6 @@ internal class FakeOrderingPlayer(private val tracks: List<Track>, active: Int) 
     override fun next() = Unit
     override fun previous() = Unit
 
-    /** The track lands at the end of the user's queued rows, as the player puts it. */
     override fun queueAdd(track: Track) {
         activeQueue += Entry(track)
         flow.value = queueNow()

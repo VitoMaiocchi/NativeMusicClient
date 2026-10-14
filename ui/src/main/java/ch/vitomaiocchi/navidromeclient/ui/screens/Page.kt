@@ -72,15 +72,30 @@ import ch.vitomaiocchi.navidromeclient.ui.util.cover
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 
-/** The backend sorts; the ui just has to ask for something. */
+/**
+ * The page shape and every page drawn in it.
+ *
+ * [AppPageWidget] routes an [AppPage] to its page: playlists, albums, an artist, search,
+ * and the one tracklist page that backs Top Tracks, Liked Songs, an album and a playlist.
+ * [PageTemplate] is the chrome they share - a header that scrolls away under a pinned title
+ * bar whose title fades in as the header's slides under it - and [PageHeader], [HeaderTitle]
+ * and [TitleBar] are its pieces. The offline mark travels with whichever title is on
+ * screen: exactly one of the two is composed at a time.
+ *
+ * The lazy rows resolve their own entry through [rememberEntryValue], which remembers the
+ * value as the row's rather than the entry's, so a refresh - which re-emits fresh entries
+ * for every row - does not blank the whole list. While a page is loading, [LoadingPage]
+ * holds still for [SpinnerDelayMillis] so a warm read never flashes a spinner on the way to
+ * content it already had. [rememberFlow] pins the flow a page reads, because the library
+ * hands back a fresh one per call, and [row] and [rows] lay full width content out on a grid
+ * that is otherwise built for tiles.
+ */
 private val LibrarySort = TrackList.Library(SortType.TOP_RATED, SortOrder.DESCENDING)
 
-/** "Liked songs": the library ordered by when tracks were starred, newest first. */
 private val StarredTracksSort = TrackList.Library(SortType.STARRED_DATE, SortOrder.DESCENDING)
 
 private val TopBarHeight = 56.dp
 
-/** How much room the header title has to travel once it passes under the top bar. */
 private val TitleFadeSpan = 32.dp
 
 private val AlbumColumns = 4
@@ -90,8 +105,6 @@ private val ArtistRowSpacing = 20.dp
 private val ArtistColumnSpacing = 12.dp
 
 private val PlaylistCoverInset = 72.dp
-
-// ---------- Pages ----------
 
 @Composable
 internal fun AppPageWidget(
@@ -202,9 +215,6 @@ private fun AlbumsPage(nav: AppNavigationViewModel, library: MediaLibrary) {
         items(albums.size) { i ->
             val album = rememberEntryValue(albums[i])
             if (album == null) {
-                // A slot whose album is still on the way. It keeps its place and
-                // its size, and shows the same gray placeholder the cover art
-                // would, so the grid never reflows and never opens a hole.
                 PlaceholderArt(
                     Modifier.aspectRatio(1f).padding(4.dp),
                     corner = AppSizes.albumArtCorner,
@@ -271,7 +281,6 @@ private fun ArtistPage(artistId: String, nav: AppNavigationViewModel, library: M
     }
 }
 
-/** A list of tracks under a header. Everything that shows tracks is this. */
 @Composable
 private fun TrackListPage(
     title: String,
@@ -303,13 +312,6 @@ private fun TrackListPage(
     }
 }
 
-/**
- * One row of a tracklist, resolved on demand. Only the rows the grid actually
- * composes observe their entry, so a list of thousands names its first page and
- * reads nothing else until the user scrolls. The row keeps its place - and the
- * same height - while its page is still on the way, so the list never jumps as
- * pages land.
- */
 @Composable
 private fun TrackRow(
     item: Entry<Track>,
@@ -335,20 +337,6 @@ private fun TrackRow(
     }
 }
 
-/**
- * Resolves one lazy row, or null while its page is still on the way.
- *
- * The row is peeked first: a value that is already in hand is used as it is, and
- * only a row that is still unknown is observed.
- *
- * The value is remembered as the row's, not the entry's. A refresh re-emits the
- * list with fresh entries for every row, and keying on the entry would throw the
- * row away and blank it on every write - the whole list blinks once even when
- * nothing about it changed. So an entry that peeks the same value leaves the row
- * exactly as it was, an entry that peeks a different one replaces it at once, and
- * an entry that peeks nothing leaves the row drawing what it had until it yields
- * something.
- */
 @Composable
 private fun <T> rememberEntryValue(entry: Entry<T>): T? {
     val resolved = remember { mutableStateOf(entry.peek()) }
@@ -367,9 +355,6 @@ private fun <T> rememberEntryValue(entry: Entry<T>): T? {
 private fun LoadingPage() {
     val backdrop = Modifier.fillMaxSize()
     if (!rememberSpinnerVisible()) {
-        // Hold still for the first split second. A warm page answers its read in
-        // well under a frame, so it never gets past this and never flashes a
-        // spinner on the way to content it already had.
         Surface(backdrop, color = AppColors.background) {}
         return
     }
@@ -380,13 +365,8 @@ private fun LoadingPage() {
     }
 }
 
-/**
- * How long a read may stay outstanding before the spinner is worth showing. A
- * warm read never reaches the end of it; a cold one shows the spinner promptly.
- */
 private const val SpinnerDelayMillis = 150L
 
-/** Whether the spinner should be on screen yet, or the page should hold still. */
 @Composable
 private fun rememberSpinnerVisible(): Boolean {
     var visible by remember { mutableStateOf(false) }
@@ -397,12 +377,6 @@ private fun rememberSpinnerVisible(): Boolean {
     return visible
 }
 
-// ---------- The page shape ----------
-
-/**
- * Every page: a header that scrolls away, a bar pinned on top of it whose title
- * fades in as the header's title slides under it, and the caller's rows below.
- */
 @Composable
 private fun PageTemplate(
     title: String,
@@ -416,25 +390,16 @@ private fun PageTemplate(
 ) {
     val gridState = rememberLazyGridState()
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    // The page chrome watches connectivity for its own title; the library pings
-    // the server on a timer behind this, so the indicator comes and goes live.
     val offline by rememberFlow(library) { library.offline() }.collectAsState(initial = false)
     val barHeight = topInset + TopBarHeight
     val density = LocalDensity.current
     val barBottom = with(density) { barHeight.toPx() }
     val fadeSpan = with(density) { TitleFadeSpan.toPx() }
 
-    // Where the header's title is right now, in window pixels. It scrolls with the
-    // page, so this one measurement is all the fade needs: read it inside the draw
-    // and layer lambdas to keep scrolling off the recomposition path.
     var titleBottom by remember { mutableFloatStateOf(Float.MAX_VALUE) }
     val opacity = remember {
         derivedStateOf { ((barBottom - titleBottom) / fadeSpan).coerceIn(0f, 1f) }
     }
-    // Once the bar's title has taken over from the header's, the connectivity
-    // mark belongs beside *it*: at the top of the page the header's own title is
-    // the one on screen, and the mark beside the (still invisible) bar title
-    // would sit on top of it. Exactly one of the two is composed at a time.
     val barTitleShowing by remember { derivedStateOf { opacity.value > 0.5f } }
 
     Surface(Modifier.fillMaxSize(), color = AppColors.background) {
@@ -473,8 +438,6 @@ private fun PageHeader(
     onTitleBottom: (Float) -> Unit,
 ) {
     Box(Modifier.fillMaxWidth()) {
-        // Let a page with cover art fill the top of itself with it, softened and
-        // faded into the background the title and the rows are drawn on.
         if (cover != null) {
             AlbumArtBlurred(
                 cover,
@@ -518,11 +481,6 @@ private fun PageHeader(
     }
 }
 
-/**
- * The page's own, big title. The connectivity indicator travels with it, so at
- * the top of the page the mark sits beside the title the user is actually
- * looking at, and scrolls away with it as the bar's copy fades in.
- */
 @Composable
 private fun HeaderTitle(
     title: String,
@@ -535,12 +493,6 @@ private fun HeaderTitle(
     Row(
         Modifier
             .fillMaxWidth()
-            // Measured with the padding still inside it, so the bottom handed back
-            // is the bottom of the whole header title *including* its padding. The
-            // bar's title only starts fading in once that has gone under the bar,
-            // and the big title clears the bar at rest, which is the point: measure
-            // the text alone and the bar's title is already a third drawn over the
-            // big one before the page is even scrolled.
             .onGloballyPositioned { onTitleBottom(it.positionInRoot().y + it.size.height) }
             .padding(padding),
         horizontalArrangement = if (textAlign == TextAlign.Center) Arrangement.Center else Arrangement.Start,
@@ -599,9 +551,6 @@ private fun TitleBar(
             overflow = TextOverflow.Ellipsis,
         )
         if (offline) {
-            // Faded in with the title: until the header's own title has scrolled
-            // under the bar, the mark that belongs beside a title is the one in
-            // the header, and this one would otherwise sit on top of it.
             Icon(
                 AppIcons.CloudOff,
                 contentDescription = "Offline",
@@ -613,21 +562,12 @@ private fun TitleBar(
     }
 }
 
-// ---------- Loading the data ----------
-
-/**
- * The library hands back a fresh flow per call, so hold on to one: keying
- * [collectAsState] on a new instance every recomposition restarts collection
- * every recomposition, which the paged lists do not survive.
- */
 @Composable
 private fun <T> rememberFlow(vararg keys: Any?, producer: () -> Flow<T>): Flow<T> =
     remember(*keys) { producer() }
 
-/** One full width row out of a grid that is otherwise built for tiles. */
 private fun LazyGridScope.row(content: @Composable () -> Unit) =
     item(span = { GridItemSpan(maxLineSpan) }) { content() }
 
-/** The same, for a run of rows. */
 private fun LazyGridScope.rows(count: Int, content: @Composable (Int) -> Unit) =
     items(count, span = { GridItemSpan(maxLineSpan) }) { content(it) }

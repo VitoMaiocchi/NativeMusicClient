@@ -25,11 +25,15 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The rows the fakes hand out. */
 private val FlashAlbums: List<Album> =
     (1..20).map { Album("album$it", "Album $it", "Artist $it", "cover$it", "artist$it", 0) }
 
-/** Holds its answer until the test releases it, so the wait can be inspected. */
+/**
+ * Opening a screen whose rows are already in hand must not flash the loading spinner,
+ * which is earned only by a read that genuinely has to wait. The page is driven a frame at
+ * a time so the first moments after it opens can be inspected, and the fakes hold their
+ * answer until the test releases it.
+ */
 private class GateLibrary : FakeMediaLibrary() {
     private val gate = CompletableDeferred<Unit>()
 
@@ -41,13 +45,6 @@ private class GateLibrary : FakeMediaLibrary() {
     }
 }
 
-/**
- * Opening a screen whose rows are already in hand must not flash the loading
- * spinner. The spinner is earned only by a read that genuinely has to wait.
- *
- * The page is driven a frame at a time so the first moments after it opens can be
- * inspected: that is exactly when a warm read lands and a spinner must not appear.
- */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], qualifiers = "w400dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -79,7 +76,6 @@ class LoadingFlashTest {
     fun `a page that has not answered yet holds the spinner back at first`() {
         open(GateLibrary())
 
-        // The first moments, where a warm read lands. The spinner is not due yet.
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
 
         assertTrue("the spinner must not flash while a read is still in flight", !spinnerShown())

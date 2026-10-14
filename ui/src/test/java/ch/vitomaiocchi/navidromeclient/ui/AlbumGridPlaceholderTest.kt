@@ -37,15 +37,15 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * The gray cover placeholder has to be there before there is anything to draw in
- * its square: while the cover art is still loading, and - the case this guards -
- * while the album itself has not been fetched yet, so a lazy grid row that has an
- * entry but no value still holds the shape of a tile instead of opening a hole.
- */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], qualifiers = "w400dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+/**
+ * The gray cover placeholder has to be there before there is anything to draw in its
+ * square: while the cover art is still loading, and - the case this guards - while the
+ * album itself has not been fetched yet, so a lazy grid row that has an entry but no value
+ * still holds the shape of a tile instead of opening a hole.
+ */
 class AlbumGridPlaceholderTest {
 
     @get:Rule
@@ -53,7 +53,6 @@ class AlbumGridPlaceholderTest {
 
     private val surface = 0xFF1E1E1E.toInt()
 
-    /** An entry that never resolves, the way one whose page is still on the way looks. */
     private class PendingAlbumEntry : Entry<Album> {
         override fun peek(): Album? = null
         override fun observe(): Flow<Album?> = flow { emit(null) }
@@ -64,7 +63,6 @@ class AlbumGridPlaceholderTest {
             flowOf(TestLazyList((1..8).map { PendingAlbumEntry() }))
     }
 
-    /** Always "still loading", so nothing but the placeholder can be drawn. */
     private class LoadingLibrary : FakeMediaLibrary() {
         override fun coverArt(track: Track, size: Int): Flow<CoverArt> = flowOf(CoverArt.Loading)
         override fun coverArt(album: Album, size: Int): Flow<CoverArt> = flowOf(CoverArt.Loading)
@@ -81,7 +79,6 @@ class AlbumGridPlaceholderTest {
         return pixels
     }
 
-    /** Several thousand pixels: one tile alone is tens of thousands. */
     private fun IntArray.surfacePixels(): Int = count { it == surface }
 
     @Test

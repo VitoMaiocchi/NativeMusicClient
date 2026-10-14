@@ -7,10 +7,11 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 
 /**
- * Placeholder icons: the shapes are Material's, so the layout is the one the
- * design calls for, but the project has no icon set of its own yet. Everything
- * the ui draws comes from here, so swapping in the real set means editing this
- * file and nothing else.
+ * Placeholder icons: the shapes are Material's, so the layout is the one the design
+ * calls for, but the project has no icon set of its own yet. Everything the ui draws
+ * comes from here, so swapping in the real set means editing this file and nothing else.
+ * Every icon is built with a black fill because Compose's `Icon` tints whatever it is
+ * given.
  */
 internal object AppIcons {
     val PlayArrow = icon("PlayArrow", "M8 5v14l11-7z")
@@ -83,7 +84,6 @@ internal object AppIcons {
             "c0-.36-.06-.7-.16-1.02L9.5 10.5V14h.23z",
     )
 
-    /** [Icon] tints whatever it is given, so the fill here is only a default. */
     private fun icon(name: String, path: String): ImageVector = ImageVector.Builder(
         name = name,
         defaultWidth = 24.dp,

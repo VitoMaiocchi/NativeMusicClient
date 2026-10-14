@@ -7,10 +7,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -23,9 +26,6 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -33,23 +33,30 @@ import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
-import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.Palette
 import ch.vitomaiocchi.navidromeclient.ui.theme.paletteOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
-// ---------- What to draw ----------
-
 /**
- * Names the art to show without holding it: the caller has a track, an album or
- * the one id the ui makes up itself ("star"), and [flow] turns that into the
- * request the image source understands.
+ * Everything drawn from cover art, plus the colours the art lends to the ui.
+ *
+ * [CoverModel] names the art without holding it, and the extension properties below turn
+ * a track, album, artist or playlist into one; the two data objects are the covers the ui
+ * makes up itself, Liked Songs (drawn by [StarArt]) and nothing.
+ *
+ * [AlbumArt] fills the caller's constraints: up to [AppSizes.trackAlbumArt] the small
+ * image is used as it is, above it a blurred copy holds the space while the crisp one
+ * fades in over it, and [PlaceholderArt] sits underneath so a slot never collapses.
+ * [AlbumArtBlurred] is that same art faded out towards the bottom, for a page header or
+ * the expanded player. [rememberAccentColor] takes the loudest swatch out of the art so
+ * the player can tint the swipe reveal, the progress bar and the seek bar to it.
  */
 internal sealed interface CoverModel {
     val id: String
@@ -76,13 +83,11 @@ internal sealed interface CoverModel {
         override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(playlist, sizePx)
     }
 
-    /** Liked Songs. The ui draws this one itself: see [StarArt]. */
     data object Star : CoverModel {
         override val id = StarArtId
         override fun flow(library: MediaLibrary, sizePx: Int) = flowOf(CoverArt.Missing)
     }
 
-    /** Nothing to show. */
     data object None : CoverModel {
         override val id = ""
         override fun flow(library: MediaLibrary, sizePx: Int) = flowOf(CoverArt.Missing)
@@ -96,19 +101,9 @@ internal val Playlist.cover: CoverModel get() = CoverModel.OfPlaylist(this)
 
 internal const val StarArtId = "star"
 
-/** Cover art changing hands: blurred copy to crisp one. */
 private const val CoverFadeMillis = 120
-
-/** The blur the big sizes sit behind until the real image arrives, in pixels. */
 private const val CoverBlurSigma = 15f
 
-// ---------- Cover art ----------
-
-/**
- * Draws [model] as large as the caller's constraints allow. Up to
- * [AppSizes.trackAlbumArt] the small image is used as it is; larger, a blurred
- * copy holds the space and the big one fades in over it.
- */
 @Composable
 internal fun AlbumArt(
     model: CoverModel,
@@ -148,14 +143,10 @@ private fun SizedArt(model: CoverModel, library: MediaLibrary, side: Dp, content
     val highBitmap = (high as? CoverArt.Ready)?.bitmap
 
     Box(Modifier.fillMaxSize()) {
-        // The gray placeholder sits under everything the cover will draw over it,
-        // so a slot is never a hole: it shows while the art loads and stays if the
-        // image never arrives.
         PlaceholderArt(Modifier.fillMaxSize())
         if (small) {
             CoverImage(lowBitmap, contentDescription, blurred = false)
         } else {
-            // The blurred copy holds the space until the crisp one fades in over it.
             CoverImage(lowBitmap, null, blurred = true)
             Crossfade(highBitmap, animationSpec = tween(CoverFadeMillis), label = "cover") { bitmap ->
                 if (bitmap != null) CoverImage(bitmap, contentDescription, blurred = false) else Unit
@@ -164,7 +155,6 @@ private fun SizedArt(model: CoverModel, library: MediaLibrary, side: Dp, content
     }
 }
 
-/** One cover image, blurred when it stands in for a bigger one that is still coming. */
 @Composable
 private fun CoverImage(bitmap: android.graphics.Bitmap?, contentDescription: String?, blurred: Boolean) {
     if (bitmap == null) return
@@ -178,21 +168,11 @@ private fun CoverImage(bitmap: android.graphics.Bitmap?, contentDescription: Str
     )
 }
 
-/**
- * The gray square that stands in for cover art that is not there yet: while the
- * image loads, while the album it belongs to is still being fetched, or when
- * there is no art at all. It keeps the slot's shape so lists and grids never
- * reflow around it.
- */
 @Composable
 internal fun PlaceholderArt(modifier: Modifier = Modifier, corner: Dp = 0.dp) {
     Box(modifier.clip(RoundedCornerShape(corner)).background(AppColors.surface))
 }
 
-/**
- * Behind a page header and the expanded player: the same blurred cover, faded
- * out towards the bottom so the content below it stays readable.
- */
 @Composable
 internal fun AlbumArtBlurred(
     model: CoverModel,
@@ -215,12 +195,6 @@ internal fun AlbumArtBlurred(
     }
 }
 
-// ---------- The colours cover art lends ----------
-
-/**
- * The loud swatch of [model]'s art, or null while there is nothing to take one
- * from: the brightest colour it has, falling back to the most common one.
- */
 @Composable
 internal fun rememberAccentColor(model: CoverModel?, library: MediaLibrary): Color? {
     val palette = rememberPalette(model, library) ?: return null
@@ -252,13 +226,6 @@ private fun paletteOfPixels(bitmap: android.graphics.Bitmap): Palette {
     return paletteOf(pixels)
 }
 
-// ---------- Pieces ----------
-
-/**
- * Liked Songs: no art behind it, the ui paints the cover itself. The star is
- * sized off the shorter side of the cover and then placed by the layout, so it
- * is in the middle of the square whatever shape the caller gave it.
- */
 @Composable
 private fun StarArt() {
     BoxWithConstraints(
@@ -277,9 +244,6 @@ private fun StarArt() {
 private val StarGradientStart = Color(0xFF9C27B0)
 private val StarGradientEnd = Color(0xFF2196F3)
 
-// ---------- Modifiers ----------
-
-/** A layer blur, in pixels: the same sigma the Flutter side asks ImageFilter for. */
 private fun Modifier.blurred(sigma: Float): Modifier = graphicsLayer {
     renderEffect = BlurEffect(sigma, sigma, TileMode.Mirror)
 }
@@ -290,12 +254,12 @@ private fun rememberCoverArt(library: MediaLibrary, model: CoverModel, size: Dp)
     return remember(library, model, pixels) { model.flow(library, pixels) }
 }
 
-/** Fades the bottom half out, the way the header art meets the page. */
-private fun Modifier.fadeToTransparent(): Modifier = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-    .drawWithContent {
-        drawContent()
-        drawRect(
-            brush = Brush.verticalGradient(listOf(Color.White, Color.Transparent)),
-            blendMode = BlendMode.DstIn,
-        )
-    }
+private fun Modifier.fadeToTransparent(): Modifier =
+    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        .drawWithContent {
+            drawContent()
+            drawRect(
+                brush = Brush.verticalGradient(listOf(Color.White, Color.Transparent)),
+                blendMode = BlendMode.DstIn,
+            )
+        }

@@ -4,9 +4,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * The few sizes the ui hardcodes. [trackAlbumArt] doubles as the low resolution
- * cover size: anything drawn at or below it uses the small image as-is, anything
- * larger puts a blurred copy underneath while the big one loads.
+ * The few sizes the ui hardcodes. [trackAlbumArt] doubles as the low resolution cover
+ * size: anything drawn at or below it uses the small image as-is, anything larger puts
+ * a blurred copy underneath while the big one loads.
  */
 internal object AppSizes {
     val trackAlbumArt: Dp = 48.dp
