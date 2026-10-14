@@ -1,4 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.ui
+package ch.vitomaiocchi.navidromeclient.ui.screens
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +39,12 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SearchResult
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
+import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
+import ch.vitomaiocchi.navidromeclient.ui.AppPage
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
+import ch.vitomaiocchi.navidromeclient.ui.util.ListItem
+import ch.vitomaiocchi.navidromeclient.ui.util.TrackTile
+import ch.vitomaiocchi.navidromeclient.ui.util.cover
 import kotlinx.coroutines.delay
 
 /** The search field's handle, so a test can type into it. */

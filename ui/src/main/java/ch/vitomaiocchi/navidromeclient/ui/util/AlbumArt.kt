@@ -1,4 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.ui
+package ch.vitomaiocchi.navidromeclient.ui.util
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -38,6 +38,9 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
+import ch.vitomaiocchi.navidromeclient.ui.theme.Palette
+import ch.vitomaiocchi.navidromeclient.ui.theme.paletteOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 

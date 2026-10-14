@@ -1,4 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.ui
+package ch.vitomaiocchi.navidromeclient.ui.theme
 
 /**
  * The colours a piece of cover art lends to the ui, in the spirit of the Flutter

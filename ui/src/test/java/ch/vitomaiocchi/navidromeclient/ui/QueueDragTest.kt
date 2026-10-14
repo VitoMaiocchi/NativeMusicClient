@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
+import ch.vitomaiocchi.navidromeclient.ui.screens.QueueWidget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule

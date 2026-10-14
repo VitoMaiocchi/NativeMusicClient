@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.Color
  * player draws white icons on it, cover placeholders and the unfilled half of
  * the mini player are [surface], and a row being dragged lifts onto [elevated].
  */
-object AppColors {
+internal object AppColors {
     /** The page, the player and the queue are all drawn on one black backdrop. */
     val background = Color(0xFF000000)
 

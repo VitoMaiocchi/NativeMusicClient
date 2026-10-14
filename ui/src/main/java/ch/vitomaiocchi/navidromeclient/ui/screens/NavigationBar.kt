@@ -1,4 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.ui
+package ch.vitomaiocchi.navidromeclient.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
+import ch.vitomaiocchi.navidromeclient.ui.AppPage
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 
 /** The four things the library is browsed by. */
 private val Tabs: List<Tab> = listOf(

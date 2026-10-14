@@ -1,4 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.ui
+package ch.vitomaiocchi.navidromeclient.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
  * the ui draws comes from here, so swapping in the real set means editing this
  * file and nothing else.
  */
-object AppIcons {
+internal object AppIcons {
     val PlayArrow = icon("PlayArrow", "M8 5v14l11-7z")
 
     val Pause = icon("Pause", "M6 19h4V5H6v14zm8-14v14h4V5h-4z")

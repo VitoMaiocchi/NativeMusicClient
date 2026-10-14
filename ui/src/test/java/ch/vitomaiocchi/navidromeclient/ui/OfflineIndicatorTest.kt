@@ -10,6 +10,9 @@ import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
 import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
+import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
+import ch.vitomaiocchi.navidromeclient.ui.AppPage
+import ch.vitomaiocchi.navidromeclient.ui.screens.HomeScreen
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf

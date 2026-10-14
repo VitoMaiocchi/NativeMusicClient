@@ -10,6 +10,9 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
+import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
+import ch.vitomaiocchi.navidromeclient.ui.AppPage
+import ch.vitomaiocchi.navidromeclient.ui.screens.HomeScreen
 import kotlinx.coroutines.flow.Flow
 import org.junit.Assert.assertEquals
 import org.junit.Rule

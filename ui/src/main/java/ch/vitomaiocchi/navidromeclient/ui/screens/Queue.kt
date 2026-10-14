@@ -1,4 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.ui
+package ch.vitomaiocchi.navidromeclient.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -43,6 +43,11 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
 import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
+import ch.vitomaiocchi.navidromeclient.ui.util.FaintInk
+import ch.vitomaiocchi.navidromeclient.ui.util.ListItem
+import ch.vitomaiocchi.navidromeclient.ui.util.QueueCurrentTrackTile
+import ch.vitomaiocchi.navidromeclient.ui.util.QueueTrackTile
 import java.util.IdentityHashMap
 import kotlinx.coroutines.flow.firstOrNull
 import sh.calvin.reorderable.ReorderableCollectionItemScope

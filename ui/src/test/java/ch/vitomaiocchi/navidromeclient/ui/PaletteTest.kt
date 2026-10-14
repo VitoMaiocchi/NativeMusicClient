@@ -3,6 +3,7 @@ package ch.vitomaiocchi.navidromeclient.ui
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import ch.vitomaiocchi.navidromeclient.ui.theme.paletteOf
 
 /**
  * The palette is pure arithmetic over pixels, so it is tested without a device:

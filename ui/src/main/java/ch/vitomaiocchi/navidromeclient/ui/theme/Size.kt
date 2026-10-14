@@ -8,7 +8,7 @@ import androidx.compose.ui.unit.dp
  * cover size: anything drawn at or below it uses the small image as-is, anything
  * larger puts a blurred copy underneath while the big one loads.
  */
-object AppSizes {
+internal object AppSizes {
     val trackAlbumArt: Dp = 48.dp
     val trackArtCorner: Dp = 6.dp
 

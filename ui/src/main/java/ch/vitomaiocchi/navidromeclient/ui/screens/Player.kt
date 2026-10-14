@@ -1,4 +1,4 @@
-package ch.vitomaiocchi.navidromeclient.ui
+package ch.vitomaiocchi.navidromeclient.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -55,6 +55,15 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
+import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
+import ch.vitomaiocchi.navidromeclient.ui.AppPage
+import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
+import ch.vitomaiocchi.navidromeclient.ui.util.AlbumArt
+import ch.vitomaiocchi.navidromeclient.ui.util.AlbumArtBlurred
+import ch.vitomaiocchi.navidromeclient.ui.util.CoverModel
+import ch.vitomaiocchi.navidromeclient.ui.util.cover
+import ch.vitomaiocchi.navidromeclient.ui.util.rememberAccentColor
 import kotlin.time.Duration
 
 /**

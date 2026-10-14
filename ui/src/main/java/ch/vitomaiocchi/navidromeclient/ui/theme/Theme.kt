@@ -15,6 +15,6 @@ private val AppColorScheme = darkColorScheme(
 
 /** The ui is a dark player, so there is one scheme: no dynamic, no light. */
 @Composable
-fun NavidromeClientTheme(content: @Composable () -> Unit) {
+internal fun NavidromeClientTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = AppColorScheme, content = content)
 }

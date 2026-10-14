@@ -9,7 +9,7 @@ import androidx.compose.ui.unit.sp
  * keeps them in a `theme.dart` that was not handed over, so these are Material's
  * sizes at the weights the layouts imply.
  */
-object AppTextStyles {
+internal object AppTextStyles {
     val listTitle = TextStyle(
         fontSize = 16.sp,
         fontWeight = FontWeight.Normal,
