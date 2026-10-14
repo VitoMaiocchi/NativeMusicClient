@@ -39,17 +39,13 @@ interface MediaLibrary {
     suspend fun scrobble(trackId: String, timestamp: Duration)
 
     /** Re-reads the page it names from the server and updates the cached copy. */
-    suspend fun refresh(trackList: TrackList)
+    suspend fun refreshTracks(trackList: TrackList)
     suspend fun refreshAlbums(sortType: SortType, sortOrder: SortOrder)
     suspend fun refreshArtists(sortType: SortType, sortOrder: SortOrder)
     suspend fun refreshPlaylists()
     suspend fun refreshArtistAlbums(artistId: String)
 
     //Media Sources
-    fun coverArt(track: Track, size: Int): Flow<CoverArt>
-    fun coverArt(album: Album, size: Int): Flow<CoverArt>
-    fun coverArt(artist: Artist, size: Int): Flow<CoverArt>
-    fun coverArt(playlist: Playlist, size: Int): Flow<CoverArt>
-
+    fun coverArt(coverArt: String, size: Int): Flow<CoverArt>
     fun audioSource(track: Track): AudioSource
 }
