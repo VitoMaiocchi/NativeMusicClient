@@ -1,6 +1,6 @@
 package ch.vitomaiocchi.navidromeclient.interfaces.types.opaque
 
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 
 data class Queue(

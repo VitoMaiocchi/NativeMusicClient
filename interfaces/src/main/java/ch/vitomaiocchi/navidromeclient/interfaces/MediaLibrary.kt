@@ -1,17 +1,12 @@
 package ch.vitomaiocchi.navidromeclient.interfaces
 
-import kotlinx.coroutines.flow.Flow
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SearchResult
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AbstractList
+import kotlinx.coroutines.flow.Flow
 import kotlin.time.Duration
 
 interface MediaLibrary {
@@ -19,33 +14,16 @@ interface MediaLibrary {
     fun offline(): Flow<Boolean>
 
     //actual media library
-    fun getTracks(trackList: TrackList): Flow<LazyList<Track>>
-    fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<LazyList<Album>>
-    fun getArtists(sortType: SortType, sortOrder: SortOrder): Flow<LazyList<Artist>>
-    fun search(query: String): Flow<LazyList<SearchResult>>
+    fun <T: MediaItem> getList(list: AbstractList<T>): Flow<LazyList<T>>
+    fun <T: MediaItem> getItem(id: String): Flow<T?>
+    fun <T: MediaItem> refresh(list: AbstractList<T>)
 
-    fun getPlaylists(): Flow<List<Playlist>>
-    fun artistAlbums(artistId: String): Flow<List<Album>>
-
-    fun track(id: String): Flow<Track?>
-    fun album(id: String): Flow<Album?>
-    fun artist(id: String): Flow<Artist?>
-    fun playlist(id: String): Flow<Playlist?>
-
-    suspend fun setRating(trackId: String, rating: Int)
-    suspend fun setStarred(id: String, starred: Boolean)
-
-    /** [timestamp] is time since the Unix epoch. */
-    suspend fun scrobble(trackId: String, timestamp: Duration)
-
-    /** Re-reads the page it names from the server and updates the cached copy. */
-    suspend fun refreshTracks(trackList: TrackList)
-    suspend fun refreshAlbums(sortType: SortType, sortOrder: SortOrder)
-    suspend fun refreshArtists(sortType: SortType, sortOrder: SortOrder)
-    suspend fun refreshPlaylists()
-    suspend fun refreshArtistAlbums(artistId: String)
+    //timestamp is time since the Unix epoch.
+    suspend fun scrobble(track: Track, timestamp: Duration)
+    suspend fun setRating(item: MediaItem, rating: Int)
+    suspend fun setStarred(item: MediaItem, starred: Boolean)
 
     //Media Sources
-    fun coverArt(coverArt: String, size: Int): Flow<CoverArt>
+    fun coverArt(item: MediaItem, size: Int): Flow<CoverArt>
     fun audioSource(track: Track): AudioSource
 }
