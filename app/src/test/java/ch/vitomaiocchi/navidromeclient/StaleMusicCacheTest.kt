@@ -1,6 +1,7 @@
 package ch.vitomaiocchi.navidromeclient
 
 import android.database.sqlite.SQLiteDatabase
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlaylistList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.BackendCredentials
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -47,7 +48,7 @@ class StaleMusicCacheTest {
         )
 
         // Opening the cache used to throw; it must now drop and rebuild it.
-        runBlocking { withTimeout(10_000) { backend.mediaLibrary.getPlaylists().first() } }
+        runBlocking { withTimeout(10_000) { backend.mediaLibrary.getList(PlaylistList).first() } }
 
         SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
             db.rawQuery(

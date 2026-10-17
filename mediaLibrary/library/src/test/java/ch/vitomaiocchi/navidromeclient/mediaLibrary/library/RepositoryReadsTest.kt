@@ -1,5 +1,10 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library
 
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlaylistList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.AlbumDetail
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.ArtistDetail
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.PlaylistDetail
@@ -27,7 +32,7 @@ class RepositoryReadsTest {
         val local = FakeLocalLibrary().apply { seedTracks(libTrack("t1", title = "On disk")) }
         val remote = FakeRemoteLibrary().apply { online = false }
 
-        assertEquals("On disk", repo(local, remote).track("t1").first()?.title)
+        assertEquals("On disk", repo(local, remote).getItem<Track>("t1").first()?.title)
     }
 
     @Test
@@ -35,7 +40,7 @@ class RepositoryReadsTest {
         val local = FakeLocalLibrary().apply { seedTracks(libTrack("t1", title = "Stale")) }
         val remote = FakeRemoteLibrary().apply { seedTrackLists(libTrack("t1", title = "Fresh")) }
 
-        val row = repo(local, remote).track("t1").firstWhere { it?.title == "Fresh" }
+        val row = repo(local, remote).getItem<Track>("t1").firstWhere { it?.title == "Fresh" }
 
         assertEquals("Fresh", row?.title)
         assertEquals("the server's row must reach disk", "Fresh", local.tracksById.getValue("t1").title)
@@ -45,7 +50,7 @@ class RepositoryReadsTest {
     fun `a track the disk does not hold is null offline without crashing`() = runBlocking {
         val remote = FakeRemoteLibrary().apply { online = false }
 
-        assertNull(repo(FakeLocalLibrary(), remote).track("gone").first())
+        assertNull(repo(FakeLocalLibrary(), remote).getItem<Track>("gone").first())
     }
 
     @Test
@@ -53,7 +58,7 @@ class RepositoryReadsTest {
         val local = FakeLocalLibrary().apply { seedAlbums(libAlbum("al", name = "On disk")) }
         val remote = FakeRemoteLibrary().apply { online = false }
 
-        assertEquals("On disk", repo(local, remote).album("al").first()?.name)
+        assertEquals("On disk", repo(local, remote).getItem<Album>("al").first()?.name)
     }
 
     @Test
@@ -63,7 +68,7 @@ class RepositoryReadsTest {
             seedAlbumDetail(AlbumDetail(libAlbum("al", name = "Album"), listOf(libTrack("x", albumId = "al"))))
         }
 
-        val row = repo(local, remote).album("al").firstWhere { it != null }
+        val row = repo(local, remote).getItem<Album>("al").firstWhere { it != null }
 
         assertEquals("Album", row?.name)
         assertTrue("the album row must reach disk", local.albumsById.containsKey("al"))
@@ -77,9 +82,9 @@ class RepositoryReadsTest {
         val local = FakeLocalLibrary().apply { seedPlaylists(libPlaylist("pl", name = "On disk")) }
         val remote = FakeRemoteLibrary().apply { online = false }
 
-        val rows = repo(local, remote).getPlaylists().firstWhere { it.size == 1 }
+        val rows = repo(local, remote).getList(PlaylistList).firstWhere { it.size == 1 }
 
-        assertEquals("On disk", rows[0].name)
+        assertEquals("On disk", rows.rows()[0].name)
     }
 
     @Test
@@ -87,7 +92,7 @@ class RepositoryReadsTest {
         val local = FakeLocalLibrary()
         val remote = FakeRemoteLibrary().apply { seedPlaylists(libPlaylist("pl", name = "From server")) }
 
-        repo(local, remote).getPlaylists().firstWhere { it.size == 1 }
+        repo(local, remote).getList(PlaylistList).firstWhere { it.size == 1 }
 
         assertEquals("From server", local.playlistsById.getValue("pl").name)
     }
@@ -98,13 +103,13 @@ class RepositoryReadsTest {
         val remote = FakeRemoteLibrary().apply { seedPlaylists(libPlaylist("pl", name = "On disk")) }
         val repository = repo(local, remote)
 
-        repository.getPlaylists().firstWhere { it.size == 1 }
+        repository.getList(PlaylistList).firstWhere { it.size == 1 }
         remote.online = false
 
         // Must not throw; the list the cache holds stands.
-        repository.refreshPlaylists()
+        repository.refresh(PlaylistList)
 
-        assertEquals("On disk", repository.getPlaylists().first().single().name)
+        assertEquals("On disk", repository.getList(PlaylistList).first().rows().single().name)
     }
 
     @Test
@@ -114,9 +119,9 @@ class RepositoryReadsTest {
         }
         val remote = FakeRemoteLibrary().apply { online = false }
 
-        val rows = repo(local, remote).artistAlbums("ar").firstWhere { it.size == 1 }
+        val rows = repo(local, remote).getList(AlbumList.Artist("ar")).firstWhere { it.size == 1 }
 
-        assertEquals("On disk", rows[0].name)
+        assertEquals("On disk", rows.rows()[0].name)
     }
 
     @Test
@@ -127,7 +132,7 @@ class RepositoryReadsTest {
             seedArtistDetail(ArtistDetail(artist, listOf(libAlbum("a1", artistId = "ar"))))
         }
 
-        repo(local, remote).artistAlbums("ar").firstWhere { it.size == 1 }
+        repo(local, remote).getList(AlbumList.Artist("ar")).firstWhere { it.size == 1 }
 
         assertTrue("the albums must reach disk", local.albumsById.containsKey("a1"))
         assertNotNull("the artist row must reach disk too", local.artistsById["ar"])
@@ -143,8 +148,12 @@ class RepositoryReadsTest {
             seedArtistDetail(ArtistDetail(libArtist("ar", name = "Band"), listOf(album)))
         }
 
-        repo(local, remote).artistAlbums("ar").firstWhere { it.size == 1 }
+        repo(local, remote).getList(AlbumList.Artist("ar")).firstWhere { it.size == 1 }
 
+        // The disk already knew the length, so the read came back before the wire
+        // did: the row the call carries is written in the background, so it is
+        // waited for.
+        awaitUntil { local.artistsById["ar"] != null }
         assertNotNull(
             "the artist row must reach disk even when the album list did not change",
             local.artistsById["ar"],
@@ -160,12 +169,12 @@ class RepositoryReadsTest {
         }
         val repository = repo(local, remote)
 
-        repository.artistAlbums("ar").firstWhere { it.size == 1 }
+        repository.getList(AlbumList.Artist("ar")).firstWhere { it.size == 1 }
         remote.online = false
 
-        repository.refreshArtistAlbums("ar")
+        repository.refresh(AlbumList.Artist("ar"))
 
-        assertEquals(1, repository.artistAlbums("ar").first().size)
+        assertEquals(1, repository.getList(AlbumList.Artist("ar")).first().size)
     }
 
     @Test
@@ -176,7 +185,7 @@ class RepositoryReadsTest {
             seedPlaylistDetail(PlaylistDetail(libPlaylist("pl", name = "Mix"), tracks))
         }
 
-        repo(local, remote).playlist("pl").firstWhere { it != null }
+        repo(local, remote).getItem<Playlist>("pl").firstWhere { it != null }
 
         assertEquals("Mix", local.playlistsById.getValue("pl").name)
         assertEquals(listOf("e0", "e1"), local.playlistEntries["pl"])

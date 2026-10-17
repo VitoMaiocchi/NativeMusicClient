@@ -1,11 +1,15 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library
 
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.ArtistList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
@@ -18,11 +22,8 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPla
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.AlbumDetail
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.ArtistDetail
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.LibSearchResult
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Page
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.PlaylistDetail
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.SearchPage
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.toApi
 import java.io.IOException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -31,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withTimeout
@@ -146,52 +148,53 @@ internal class FakeLocalLibrary : LocalLibrary {
             is TrackList.Playlist -> (playlistEntries[trackList.playlistId] ?: emptyList())
                 .mapNotNull { tracksById[it] }
             is TrackList.Library -> sortTracks(tracksById.values.toList(), trackList.sortType, trackList.sortOrder)
+                .filter { it.title.contains(trackList.query, true) || it.artist.contains(trackList.query, true) }
         }
         return all.drop(offset).take(size)
     }
 
-    override suspend fun getAlbums(sortType: SortType, sortOrder: SortOrder, offset: Int, size: Int): List<LibAlbum> {
+    override suspend fun getAlbums(albumList: AlbumList, offset: Int, size: Int): List<LibAlbum> {
         if (size <= 0 || offset < 0) return emptyList()
-        return sortAlbums(albumsById.values.toList(), sortType, sortOrder).drop(offset).take(size)
+        val all = when (albumList) {
+            is AlbumList.Artist -> albumsById.values
+                .filter { it.artistId == albumList.artistId }
+                .sortedWith(compareBy({ it.year ?: 0 }, { it.name.lowercase() }))
+            is AlbumList.Library -> sortAlbums(albumsById.values.toList(), albumList.sortType, albumList.sortOrder)
+                .filter { it.name.contains(albumList.query, true) || it.artist.contains(albumList.query, true) }
+        }
+        return all.drop(offset).take(size)
     }
 
-    override suspend fun getArtists(sortType: SortType, sortOrder: SortOrder, offset: Int, size: Int): List<LibArtist> {
+    override suspend fun getArtists(artistList: ArtistList, offset: Int, size: Int): List<LibArtist> {
         if (size <= 0 || offset < 0) return emptyList()
-        return sortArtists(artistsById.values.toList(), sortType, sortOrder).drop(offset).take(size)
-    }
-
-    override suspend fun search(query: String, offset: Int, size: Int): List<LibSearchResult> {
-        if (size <= 0 || offset < 0) return emptyList()
-        val out = ArrayList<LibSearchResult>()
-        tracksById.values.filter { it.title.contains(query, true) || it.artist.contains(query, true) }
-            .forEach { out += LibSearchResult.TrackResult(it.toApi()) }
-        albumsById.values.filter { it.name.contains(query, true) || it.artist.contains(query, true) }
-            .forEach { out += LibSearchResult.AlbumResult(it.toApi()) }
-        artistsById.values.filter { it.name.contains(query, true) }
-            .forEach { out += LibSearchResult.ArtistResult(it.toApi()) }
-        playlistsById.values.filter { it.name.contains(query, true) }
-            .forEach { out += LibSearchResult.PlaylistResult(it.toApi()) }
-        return out.drop(offset).take(size)
+        return when (artistList) {
+            is ArtistList.Library -> sortArtists(artistsById.values.toList(), artistList.sortType, artistList.sortOrder)
+                .filter { it.name.contains(artistList.query, true) }
+        }.drop(offset).take(size)
     }
 
     override suspend fun getTracksSize(trackList: TrackList): Int = when (trackList) {
         TrackList.Empty -> 0
         is TrackList.Album -> tracksById.values.count { it.albumId == trackList.albumId }
         is TrackList.Playlist -> playlistEntries[trackList.playlistId]?.size ?: 0
-        is TrackList.Library -> tracksById.size
+        is TrackList.Library -> tracksById.values.count {
+            it.title.contains(trackList.query, true) || it.artist.contains(trackList.query, true)
+        }
     }
 
-    override suspend fun getAlbumsSize(): Int = albumsById.size
-    override suspend fun getArtistsSize(): Int = artistsById.size
+    override suspend fun getAlbumsSize(albumList: AlbumList): Int = when (albumList) {
+        is AlbumList.Artist -> albumsById.values.count { it.artistId == albumList.artistId }
+        is AlbumList.Library -> albumsById.values.count {
+            it.name.contains(albumList.query, true) || it.artist.contains(albumList.query, true)
+        }
+    }
 
-    override suspend fun getSearchSize(query: String): Int = search(query, 0, Int.MAX_VALUE).size
+    override suspend fun getArtistsSize(artistList: ArtistList): Int = when (artistList) {
+        is ArtistList.Library -> artistsById.values.count { it.name.contains(artistList.query, true) }
+    }
 
     override suspend fun getPlaylists(): List<LibPlaylist> =
         playlistsById.values.sortedBy { it.name.lowercase() }
-
-    override suspend fun artistAlbums(artistId: String): List<LibAlbum> =
-        albumsById.values.filter { it.artistId == artistId }
-            .sortedWith(compareBy({ it.year ?: 0 }, { it.name.lowercase() }))
 
     override suspend fun track(id: String): LibTrack? = tracksById[id]
     override suspend fun album(id: String): LibAlbum? = albumsById[id]
@@ -275,9 +278,6 @@ internal class FakeRemoteLibrary : RemoteLibrary {
     val artistDetails = LinkedHashMap<String, ArtistDetail>()
     val playlistDetails = LinkedHashMap<String, PlaylistDetail>()
 
-    /** Overrides the default contains-match used by [search]. */
-    var searchProvider: ((String, Int, Int) -> SearchPage)? = null
-
     var trackPageCalls = 0
         private set
     var albumPageCalls = 0
@@ -291,8 +291,6 @@ internal class FakeRemoteLibrary : RemoteLibrary {
     var playlistDetailCalls = 0
         private set
     var playlistsCalls = 0
-        private set
-    var searchCalls = 0
         private set
     val ratingCalls = ArrayList<Pair<String, Int>>()
     val starredCalls = ArrayList<Pair<String, Boolean>>()
@@ -328,24 +326,45 @@ internal class FakeRemoteLibrary : RemoteLibrary {
         if (!online) throw IOException("offline")
     }
 
-    override suspend fun tracksPage(sortType: SortType, sortOrder: SortOrder, offset: Int, size: Int): Page<LibTrack> {
+    override suspend fun tracksPage(
+        sortType: SortType,
+        sortOrder: SortOrder,
+        query: String,
+        offset: Int,
+        size: Int,
+    ): Page<LibTrack> {
         trackPageCalls++
         gate()
         val sorted = FakesSort.sortTracks(tracks.toList(), sortType, sortOrder)
+            .filter { it.title.contains(query, true) || it.artist.contains(query, true) }
         return Page(sorted.drop(offset).take(size), sorted.size)
     }
 
-    override suspend fun albumsPage(sortType: SortType, sortOrder: SortOrder, offset: Int, size: Int): Page<LibAlbum> {
+    override suspend fun albumsPage(
+        sortType: SortType,
+        sortOrder: SortOrder,
+        query: String,
+        offset: Int,
+        size: Int,
+    ): Page<LibAlbum> {
         albumPageCalls++
         gate()
         val sorted = FakesSort.sortAlbums(albumsById.values.toList(), sortType, sortOrder)
+            .filter { it.name.contains(query, true) || it.artist.contains(query, true) }
         return Page(sorted.drop(offset).take(size), sorted.size)
     }
 
-    override suspend fun artistsPage(sortType: SortType, sortOrder: SortOrder, offset: Int, size: Int): Page<LibArtist> {
+    override suspend fun artistsPage(
+        sortType: SortType,
+        sortOrder: SortOrder,
+        query: String,
+        offset: Int,
+        size: Int,
+    ): Page<LibArtist> {
         artistPageCalls++
         gate()
         val sorted = FakesSort.sortArtists(artistsById.values.toList(), sortType, sortOrder)
+            .filter { it.name.contains(query, true) }
         return Page(sorted.drop(offset).take(size), sorted.size)
     }
 
@@ -376,19 +395,6 @@ internal class FakeRemoteLibrary : RemoteLibrary {
         playlistDetailCalls++
         gate()
         return playlistDetails[id] ?: error("no playlist detail seeded for $id")
-    }
-
-    override suspend fun search(query: String, offset: Int, size: Int): SearchPage {
-        searchCalls++
-        gate()
-        searchProvider?.let { return it(query, offset, size) }
-        return SearchPage(
-            tracks = tracks.filter { it.title.contains(query, true) || it.artist.contains(query, true) }
-                .drop(offset).take(size),
-            albums = albumsById.values.filter { it.name.contains(query, true) || it.artist.contains(query, true) }
-                .drop(offset).take(size),
-            artists = artistsById.values.filter { it.name.contains(query, true) }.drop(offset).take(size),
-        )
     }
 
     override suspend fun setRating(id: String, rating: Int) {
@@ -454,6 +460,10 @@ internal object FakesSort {
     }
 }
 
+/** Reads every row of a lazy list, waiting for each one to load. */
+internal suspend fun <T> LazyList<T>.rows(): List<T> =
+    (0 until size).mapNotNull { this[it].observe().last() }
+
 /** Collects [count] emissions, failing the test if the flow does not produce them. */
 internal suspend fun <T> Flow<T>.takeAll(
     count: Int,
@@ -488,7 +498,7 @@ internal class FakeMediaSources : MediaSources {
         return flowOf(CoverArt.Missing)
     }
 
-    override fun coverArt(coverArt: String, size: Int): Flow<CoverArt> = cover(coverArt, size)
+    override fun coverArt(item: MediaItem, size: Int): Flow<CoverArt> = cover(item.coverArt, size)
 
     override fun audioSource(track: Track): AudioSource {
         audios += track.id

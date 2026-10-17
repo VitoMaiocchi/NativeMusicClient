@@ -31,10 +31,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
@@ -65,24 +65,24 @@ internal sealed interface CoverModel {
 
     data class OfTrack(val track: Track) : CoverModel {
         override val id get() = track.coverArt
-        override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(id, sizePx)
+        override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(track, sizePx)
     }
 
     data class OfAlbum(val album: Album) : CoverModel {
         override val id get() = album.coverArt
-        override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(id, sizePx)
+        override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(album, sizePx)
     }
 
     data class OfArtist(val artist: Artist) : CoverModel {
         override val id get() = artist.coverArt
-        override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(id, sizePx)
+        override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(artist, sizePx)
     }
 
     // A playlist cover is minted per request, so both sizes the ui asks it for must match.
     data class OfPlaylist(val playlist: Playlist) : CoverModel {
         override val id get() = playlist.coverArt
         override fun flow(library: MediaLibrary, sizePx: Int) =
-            library.coverArt(id, PlaylistCoverPixels)
+            library.coverArt(playlist, PlaylistCoverPixels)
     }
 
     data object Star : CoverModel {

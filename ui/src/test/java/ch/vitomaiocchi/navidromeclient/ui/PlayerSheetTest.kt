@@ -10,13 +10,14 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
@@ -182,7 +183,7 @@ class PlayerSheetTest {
             ),
         )
 
-        override fun coverArt(coverArt: String, size: Int) = art(size)
+        override fun coverArt(item: MediaItem, size: Int) = art(size)
     }
 
     private class HalfPlayedPlayer(private val track: Track) : Player {

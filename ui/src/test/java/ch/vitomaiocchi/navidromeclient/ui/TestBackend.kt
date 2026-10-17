@@ -2,19 +2,21 @@ package ch.vitomaiocchi.navidromeclient.ui
 
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SearchResult
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AbstractList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.ArtistList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlaylistList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -67,38 +69,41 @@ internal fun testTrackList(tracks: List<Track>): LazyList<Track> =
     TestLazyList(tracks.map { TestTrackEntry(it) })
 
 internal open class FakeMediaLibrary(val playlists: List<Playlist> = emptyList()) : MediaLibrary {
-    override fun offline(): Flow<Boolean> = flowOf(false)
 
-    override fun getTracks(trackList: TrackList): Flow<LazyList<Track>> =
+    /** The rows a list read answers with; a test overrides the kind it cares about. */
+    protected open fun tracksFor(list: TrackList): Flow<LazyList<Track>> =
         flowOf(testTrackList((1..5).map { testTrack(it) }))
 
-    override fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<LazyList<Album>> =
-        flowOf(testLazyList(emptyList()))
+    protected open fun albumsFor(list: AlbumList): Flow<LazyList<Album>> = flowOf(testLazyList(emptyList()))
 
-    override fun getArtists(sortType: SortType, sortOrder: SortOrder): Flow<LazyList<Artist>> =
-        flowOf(testLazyList(emptyList()))
+    protected open fun artistsFor(list: ArtistList): Flow<LazyList<Artist>> = flowOf(testLazyList(emptyList()))
 
-    override fun search(query: String): Flow<LazyList<SearchResult>> =
-        flowOf(testLazyList(emptyList()))
+    protected open fun playlistsFor(list: PlaylistList): Flow<LazyList<Playlist>> = flowOf(testLazyList(playlists))
 
-    override fun getPlaylists(): Flow<List<Playlist>> = flowOf(playlists)
-    override fun artistAlbums(artistId: String): Flow<List<Album>> = flowOf(emptyList())
-    override fun track(id: String): Flow<Track?> = flowOf(null)
-    override fun album(id: String): Flow<Album?> = flowOf(null)
-    override fun artist(id: String): Flow<Artist?> = flowOf(null)
-    override fun playlist(id: String): Flow<Playlist?> = flowOf(playlists.firstOrNull { it.id == id })
+    override fun offline(): Flow<Boolean> = flowOf(false)
 
-    override suspend fun setRating(trackId: String, rating: Int) = Unit
-    override suspend fun setStarred(id: String, starred: Boolean) = Unit
-    override suspend fun scrobble(trackId: String, timestamp: Duration) = Unit
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : MediaItem> getList(list: AbstractList<T>): Flow<LazyList<T>> {
+        val rows: Flow<LazyList<MediaItem>> = when (list) {
+            is TrackList -> tracksFor(list)
+            is AlbumList -> albumsFor(list)
+            is ArtistList -> artistsFor(list)
+            is PlaylistList -> playlistsFor(list)
+        }
+        return rows as Flow<LazyList<T>>
+    }
 
-    override suspend fun refreshTracks(trackList: TrackList) = Unit
-    override suspend fun refreshAlbums(sortType: SortType, sortOrder: SortOrder) = Unit
-    override suspend fun refreshArtists(sortType: SortType, sortOrder: SortOrder) = Unit
-    override suspend fun refreshPlaylists() = Unit
-    override suspend fun refreshArtistAlbums(artistId: String) = Unit
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : MediaItem> getItem(id: String): Flow<T?> =
+        flowOf(playlists.firstOrNull { it.id == id } as T?)
 
-    override fun coverArt(coverArt: String, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
+    override fun <T : MediaItem> refresh(list: AbstractList<T>) = Unit
+
+    override suspend fun setRating(item: MediaItem, rating: Int) = Unit
+    override suspend fun setStarred(item: MediaItem, starred: Boolean) = Unit
+    override suspend fun scrobble(track: Track, timestamp: Duration) = Unit
+
+    override fun coverArt(item: MediaItem, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
 
     override fun audioSource(track: Track): AudioSource = AudioSource.Network("stream://${track.id}")
 }

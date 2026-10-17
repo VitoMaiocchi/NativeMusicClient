@@ -1,7 +1,7 @@
 package ch.vitomaiocchi.navidromeclient.player
 
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -20,29 +20,29 @@ internal class Scrobbler(
     private val now: () -> Long = { System.currentTimeMillis() },
 ) {
 
-    private var trackId: String? = null
+    private var track: Track? = null
     private var thresholdMs: Long = Long.MAX_VALUE
     private var reported = false
 
     fun onTrack(track: Track) {
-        trackId = track.id
+        this.track = track
         val durationMs = track.duration.inWholeMilliseconds
         thresholdMs = if (durationMs > 0) minOf(durationMs / 2, ONE_MINUTE_MS) else ONE_MINUTE_MS
         reported = false
     }
 
     fun onPosition(positionMs: Long) {
-        val id = trackId ?: return
+        val playing = track ?: return
         if (reported || positionMs < thresholdMs) return
         reported = true
         scope.launch {
             // A failed scrobble is not worth taking playback down for.
-            runCatching { library.scrobble(id, now().milliseconds) }
+            runCatching { library.scrobble(playing, now().milliseconds) }
         }
     }
 
     fun reset() {
-        trackId = null
+        track = null
         thresholdMs = Long.MAX_VALUE
         reported = false
     }

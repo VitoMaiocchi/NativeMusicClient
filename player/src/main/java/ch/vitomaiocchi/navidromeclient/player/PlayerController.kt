@@ -8,7 +8,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import java.util.IdentityHashMap
 import kotlin.time.Duration
@@ -121,7 +121,7 @@ class PlayerController internal constructor(
     override fun play(trackList: TrackList, index: Int) {
         val gen = ++generation
         scope.launch {
-            val items = library.getTracks(trackList).first()
+            val items = library.getList(trackList).first()
             if (gen != generation || items.size == 0) return@launch
 
             // The user's own queue outlives the tracklist it was built on.

@@ -1,6 +1,8 @@
 package ch.vitomaiocchi.navidromeclient
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.ArtistList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.BackendCredentials
@@ -63,10 +65,10 @@ class PagedLibraryInvalidationTest {
         runScenario(
             calls = { backend.albumCalls.get() },
             collect = { repository ->
-                repository.getAlbums(SortType.RECENTLY_ADDED, SortOrder.DESCENDING)
+                repository.getList(AlbumList.Library(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, ""))
             },
             revalidate = { repository ->
-                repository.refreshAlbums(SortType.RECENTLY_ADDED, SortOrder.DESCENDING)
+                repository.refresh(AlbumList.Library(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, ""))
             },
         )
     }
@@ -76,10 +78,10 @@ class PagedLibraryInvalidationTest {
         runScenario(
             calls = { backend.artistCalls.get() },
             collect = { repository ->
-                repository.getArtists(SortType.RECENTLY_ADDED, SortOrder.DESCENDING)
+                repository.getList(ArtistList.Library(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, ""))
             },
             revalidate = { repository ->
-                repository.refreshArtists(SortType.RECENTLY_ADDED, SortOrder.DESCENDING)
+                repository.refresh(ArtistList.Library(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, ""))
             },
         )
     }
@@ -97,9 +99,13 @@ class PagedLibraryInvalidationTest {
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { _, error -> escaped.compareAndSet(null, error) }
         try {
-            // Seed the cache: the first read has to hit the backend.
+            // Seed the cache: the first read has to hit the backend. The refresh is
+            // fired in the background, so wait until it has reached the wire.
             runBlocking {
-                withTimeout(30_000) { revalidate(repository) }
+                withTimeout(30_000) {
+                    revalidate(repository)
+                    while (calls() == 0) delay(20)
+                }
             }
             val seededCalls = calls()
 

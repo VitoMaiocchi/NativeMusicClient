@@ -23,7 +23,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class MediaControlsTest {
 
-    private val list = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING)
+    private val list = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING, "")
 
     private fun TestScope.controller(library: FakeLibrary, engine: FakeAudioEngine) =
         PlayerController(library, backgroundScope, { engine })

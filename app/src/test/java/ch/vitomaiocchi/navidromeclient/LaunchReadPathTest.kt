@@ -1,5 +1,12 @@
 package ch.vitomaiocchi.navidromeclient
 
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.ArtistList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlaylistList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
@@ -37,29 +44,29 @@ class LaunchReadPathTest {
 
         runBlocking {
             withTimeout(30_000) {
-                assertTrue(repository.getPlaylists().first().isEmpty())
-                assertTrue(repository.artistAlbums("nope").first().isEmpty())
-                assertTrue(repository.getTracks(TrackList.Empty).first().size == 0)
+                assertTrue(repository.getList(PlaylistList).first().size == 0)
+                assertTrue(repository.getList(AlbumList.Artist("nope")).first().size == 0)
+                assertTrue(repository.getList(TrackList.Empty).first().size == 0)
                 assertTrue(
-                    repository.getTracks(TrackList.Library(SortType.STARRED_DATE, SortOrder.DESCENDING))
+                    repository.getList(TrackList.Library(SortType.STARRED_DATE, SortOrder.DESCENDING, ""))
                         .first().size == 0
                 )
-                assertTrue(repository.getTracks(TrackList.Album("nope")).first().size == 0)
-                assertTrue(repository.getTracks(TrackList.Playlist("nope")).first().size == 0)
+                assertTrue(repository.getList(TrackList.Album("nope")).first().size == 0)
+                assertTrue(repository.getList(TrackList.Playlist("nope")).first().size == 0)
 
-                assertNull(repository.track("nope").first())
-                assertNull(repository.album("nope").first())
-                assertNull(repository.artist("nope").first())
-                assertNull(repository.playlist("nope").first())
+                assertNull(repository.getItem<Track>("nope").first())
+                assertNull(repository.getItem<Album>("nope").first())
+                assertNull(repository.getItem<Artist>("nope").first())
+                assertNull(repository.getItem<Playlist>("nope").first())
 
                 // An unreachable server still delivers an empty list; the flow must
                 // not surface the failure to its collector.
                 assertTrue(
-                    repository.getAlbums(SortType.RECENTLY_ADDED, SortOrder.DESCENDING)
+                    repository.getList(AlbumList.Library(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, ""))
                         .first().size == 0
                 )
                 assertTrue(
-                    repository.getArtists(SortType.RECENTLY_ADDED, SortOrder.DESCENDING)
+                    repository.getList(ArtistList.Library(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, ""))
                         .first().size == 0
                 )
             }

@@ -4,10 +4,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.ArtistList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
@@ -16,7 +14,6 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibAlb
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibArtist
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPlaylist
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.LibSearchResult
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -57,91 +54,47 @@ class SqliteLocalLibrary(private val cache: MusicCache) : LocalLibrary {
             )
 
             is TrackList.Library -> cache.query(
-                "SELECT * FROM tracks ORDER BY ${orderColumn(trackList.sortType)} " +
+                "SELECT * FROM tracks ${filter("(title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\')", trackList.query)} " +
+                    "ORDER BY ${orderColumn(trackList.sortType)} " +
                     "${direction(trackList.sortOrder)}, id ASC LIMIT ? OFFSET ?",
-                page,
+                filterArgs(trackList.query, 2) + page,
                 ::track,
             )
         }
     }
 
-    override suspend fun getAlbums(
-        sortType: SortType,
-        sortOrder: SortOrder,
-        offset: Int,
-        size: Int,
-    ): List<LibAlbum> = io {
+    override suspend fun getAlbums(albumList: AlbumList, offset: Int, size: Int): List<LibAlbum> = io {
         if (size <= 0 || offset < 0) return@io emptyList()
-        cache.query(
-            "SELECT * FROM albums ORDER BY ${orderColumn(sortType)} ${direction(sortOrder)}, " +
-                "id ASC LIMIT ? OFFSET ?",
-            arrayOf("$size", "$offset"),
-            ::album,
-        )
-    }
+        val page = arrayOf("$size", "$offset")
+        when (albumList) {
+            is AlbumList.Artist -> cache.query(
+                "SELECT * FROM albums WHERE artistId = ? ORDER BY year, name COLLATE NOCASE " +
+                    "LIMIT ? OFFSET ?",
+                arrayOf(albumList.artistId, *page),
+                ::album,
+            )
 
-    override suspend fun getArtists(
-        sortType: SortType,
-        sortOrder: SortOrder,
-        offset: Int,
-        size: Int,
-    ): List<LibArtist> = io {
-        if (size <= 0 || offset < 0) return@io emptyList()
-        cache.query(
-            "SELECT * FROM artists ORDER BY ${orderColumn(sortType)} ${direction(sortOrder)}, " +
-                "id ASC LIMIT ? OFFSET ?",
-            arrayOf("$size", "$offset"),
-            ::artist,
-        )
-    }
-
-    override suspend fun search(query: String, offset: Int, size: Int): List<LibSearchResult> = io {
-        if (size <= 0 || offset < 0) return@io emptyList()
-        // One page across the four kinds: tracks, then albums, then artists, then
-        // playlists, contiguous and in that order, so the count below matches it.
-        val like = "%${likeEscape(query)}%"
-        val counts = listOf(
-            count("SELECT COUNT(*) FROM tracks WHERE title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\'", arrayOf(like, like)),
-            count("SELECT COUNT(*) FROM albums WHERE name LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\'", arrayOf(like, like)),
-            count("SELECT COUNT(*) FROM artists WHERE name LIKE ? ESCAPE '\\'", arrayOf(like)),
-            count("SELECT COUNT(*) FROM playlists WHERE name LIKE ? ESCAPE '\\'", arrayOf(like)),
-        )
-        val starts = runningStart(counts)
-        val end = offset + size
-        val results = ArrayList<LibSearchResult>(size)
-        if (end > offset) {
-            slice(counts[0], starts[0], offset, end) { limit, skip ->
-                cache.query(
-                    "SELECT * FROM tracks WHERE title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\' " +
-                        "LIMIT ? OFFSET ?",
-                    arrayOf(like, like, "$limit", "$skip"),
-                    ::track,
-                )
-            }.mapTo(results) { LibSearchResult.TrackResult(it.toApi()) }
-            slice(counts[1], starts[1], offset, end) { limit, skip ->
-                cache.query(
-                    "SELECT * FROM albums WHERE name LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\' " +
-                        "LIMIT ? OFFSET ?",
-                    arrayOf(like, like, "$limit", "$skip"),
-                    ::album,
-                )
-            }.mapTo(results) { LibSearchResult.AlbumResult(it.toApi()) }
-            slice(counts[2], starts[2], offset, end) { limit, skip ->
-                cache.query(
-                    "SELECT * FROM artists WHERE name LIKE ? ESCAPE '\\' LIMIT ? OFFSET ?",
-                    arrayOf(like, "$limit", "$skip"),
-                    ::artist,
-                )
-            }.mapTo(results) { LibSearchResult.ArtistResult(it.toApi()) }
-            slice(counts[3], starts[3], offset, end) { limit, skip ->
-                cache.query(
-                    "SELECT * FROM playlists WHERE name LIKE ? ESCAPE '\\' LIMIT ? OFFSET ?",
-                    arrayOf(like, "$limit", "$skip"),
-                    ::playlist,
-                )
-            }.mapTo(results) { LibSearchResult.PlaylistResult(it.toApi()) }
+            is AlbumList.Library -> cache.query(
+                "SELECT * FROM albums ${filter("(name LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\')", albumList.query)} " +
+                    "ORDER BY ${orderColumn(albumList.sortType)} ${direction(albumList.sortOrder)}, " +
+                    "id ASC LIMIT ? OFFSET ?",
+                filterArgs(albumList.query, 2) + page,
+                ::album,
+            )
         }
-        results
+    }
+
+    override suspend fun getArtists(artistList: ArtistList, offset: Int, size: Int): List<LibArtist> = io {
+        if (size <= 0 || offset < 0) return@io emptyList()
+        when (artistList) {
+            is ArtistList.Library -> cache.query(
+                "SELECT * FROM artists ${filter("(name LIKE ? ESCAPE '\\')", artistList.query)} " +
+                    "ORDER BY ${orderColumn(artistList.sortType)} ${direction(artistList.sortOrder)}, " +
+                    "id ASC LIMIT ? OFFSET ?",
+                filterArgs(artistList.query, 1) + arrayOf("$size", "$offset"),
+                ::artist,
+            )
+        }
     }
 
     override suspend fun getTracksSize(trackList: TrackList): Int = io {
@@ -151,32 +104,35 @@ class SqliteLocalLibrary(private val cache: MusicCache) : LocalLibrary {
                 count("SELECT COUNT(*) FROM tracks WHERE albumId = ?", arrayOf(trackList.albumId))
             is TrackList.Playlist ->
                 count("SELECT COUNT(*) FROM playlist_tracks WHERE playlistId = ?", arrayOf(trackList.playlistId))
-            is TrackList.Library -> count("SELECT COUNT(*) FROM tracks")
+            is TrackList.Library -> count(
+                "SELECT COUNT(*) FROM tracks ${filter("(title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\')", trackList.query)}",
+                filterArgs(trackList.query, 2),
+            )
         }
     }
 
-    override suspend fun getAlbumsSize(): Int = io { count("SELECT COUNT(*) FROM albums") }
+    override suspend fun getAlbumsSize(albumList: AlbumList): Int = io {
+        when (albumList) {
+            is AlbumList.Artist ->
+                count("SELECT COUNT(*) FROM albums WHERE artistId = ?", arrayOf(albumList.artistId))
+            is AlbumList.Library -> count(
+                "SELECT COUNT(*) FROM albums ${filter("(name LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\')", albumList.query)}",
+                filterArgs(albumList.query, 2),
+            )
+        }
+    }
 
-    override suspend fun getArtistsSize(): Int = io { count("SELECT COUNT(*) FROM artists") }
-
-    override suspend fun getSearchSize(query: String): Int = io {
-        val like = "%${likeEscape(query)}%"
-        count("SELECT COUNT(*) FROM tracks WHERE title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\'", arrayOf(like, like)) +
-            count("SELECT COUNT(*) FROM albums WHERE name LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\'", arrayOf(like, like)) +
-            count("SELECT COUNT(*) FROM artists WHERE name LIKE ? ESCAPE '\\'", arrayOf(like)) +
-            count("SELECT COUNT(*) FROM playlists WHERE name LIKE ? ESCAPE '\\'", arrayOf(like))
+    override suspend fun getArtistsSize(artistList: ArtistList): Int = io {
+        when (artistList) {
+            is ArtistList.Library -> count(
+                "SELECT COUNT(*) FROM artists ${filter("(name LIKE ? ESCAPE '\\')", artistList.query)}",
+                filterArgs(artistList.query, 1),
+            )
+        }
     }
 
     override suspend fun getPlaylists(): List<LibPlaylist> = io {
         cache.query("SELECT * FROM playlists ORDER BY name COLLATE NOCASE", null, ::playlist)
-    }
-
-    override suspend fun artistAlbums(artistId: String): List<LibAlbum> = io {
-        cache.query(
-            "SELECT * FROM albums WHERE artistId = ? ORDER BY year, name COLLATE NOCASE",
-            arrayOf(artistId),
-            ::album,
-        )
     }
 
     override suspend fun track(id: String): LibTrack? = io {
@@ -246,24 +202,6 @@ class SqliteLocalLibrary(private val cache: MusicCache) : LocalLibrary {
     }
 }
 
-/** The offset each of [counts] starts at, when laid out one after the other. */
-private fun runningStart(counts: List<Int>): List<Int> {
-    var at = 0
-    return counts.map { val start = at; at += it; start }
-}
-
-/**
- * The part of a kind's rows that falls in `[offset, end)`, as `(limit, skip)`, or
- * null when the kind lies entirely outside that window. Lets one page span the
- * concatenation of several kinds without reading a whole kind.
- */
-private fun <T> slice(count: Int, start: Int, offset: Int, end: Int, read: (limit: Int, skip: Int) -> List<T>): List<T> {
-    if (count <= 0 || start >= end || start + count <= offset) return emptyList()
-    val from = maxOf(offset, start) - start
-    val to = minOf(end, start + count) - start
-    return read(to - from, from)
-}
-
 // --- SQL bits. A column or a direction cannot be bound, so they come from fixed
 // maps (never from user input) and are interpolated; only the page is bound. ---
 
@@ -280,6 +218,21 @@ private fun direction(order: SortOrder): String =
 
 private fun likeEscape(value: String): String =
     value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+/**
+ * The `WHERE` clause a list's query adds, or nothing when it is blank: one query
+ * matches the rows whose [clause] fields match it. It is a `LIKE` so a partial
+ * word finds its rows, and it is wrapped in `%` on both sides so the match can
+ * start anywhere in the field - the disk answers with every row that could be
+ * meant, and the server, which matches from the start, narrows that answer when
+ * it answers.
+ */
+private fun filter(clause: String, query: String): String =
+    if (query.isBlank()) "" else "WHERE $clause"
+
+/** The bound values [filter] needs, one per `?` its clause carries; empty for no query. */
+private fun filterArgs(query: String, count: Int): Array<String> =
+    if (query.isBlank()) emptyArray() else Array(count) { "%${likeEscape(query)}%" }
 
 // --- Row <-> domain mapping. Durations are stored as milliseconds because SQLite
 // has no Duration; timestamps are already epoch millis so they sort in SQL. ---
@@ -409,38 +362,3 @@ private fun LibPlaylist.toValues(): ContentValues = ContentValues().apply {
     put("updatedAt", updatedAt)
     put("ownerName", ownerName)
 }
-
-// --- Domain -> app-facing rows. The public rows are the smaller, app-facing
-// shape; the domain rows never leave the mediaLibrary tree. ---
-
-private fun LibTrack.toApi(): Track = Track(
-    id = id,
-    title = title,
-    artist = artist,
-    coverArt = coverArt,
-    artistId = artistId,
-    albumId = albumId,
-    userRating = userRating,
-    duration = duration,
-    // Nothing tracks on-disk audio yet, so every row is reported as stream-only.
-    offline = false,
-)
-
-private fun LibAlbum.toApi(): Album = Album(
-    id = id,
-    name = name,
-    artist = artist,
-    coverArt = coverArt,
-    artistId = artistId,
-    userRating = userRating,
-)
-
-private fun LibArtist.toApi(): Artist = Artist(id = id, name = name, coverArt = coverArt)
-
-private fun LibPlaylist.toApi(): Playlist = Playlist(
-    id = id,
-    name = name,
-    coverArt = coverArt,
-    songCount = songCount,
-    duration = duration,
-)

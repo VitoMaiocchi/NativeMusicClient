@@ -1,7 +1,5 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.tracklist
 
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.LocalLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
@@ -14,10 +12,10 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.RemotePage
 /**
  * Resolves a [TrackList] into the cached request the library reads it through.
  *
- * A library list is genuinely paged - one wire call per page. An album or a
- * playlist comes back from a *single* detail call, so its first page is the whole
- * list; the cache still answers it page by page, which is what makes it readable
- * offline.
+ * A library list is genuinely paged - one wire call per page, query and all. An
+ * album or a playlist comes back from a *single* detail call, so its first page is
+ * the whole list; the cache still answers it page by page, which is what makes it
+ * readable offline.
  */
 internal class TrackListLoader(
     private val remote: RemoteLibrary,
@@ -27,20 +25,19 @@ internal class TrackListLoader(
 
     fun memory(trackList: TrackList): PagedMemory<LibTrack>? = when (trackList) {
         TrackList.Empty -> null
-        is TrackList.Library -> library(trackList.sortType, trackList.sortOrder)
+        is TrackList.Library -> library(trackList)
         is TrackList.Album -> album(trackList.albumId)
         is TrackList.Playlist -> playlist(trackList.playlistId)
     }
 
-    private fun library(sortType: SortType, sortOrder: SortOrder): PagedMemory<LibTrack> =
+    /** The query is part of what names the request, so two queries never share a page. */
+    private fun library(trackList: TrackList.Library): PagedMemory<LibTrack> =
         cache.paged(
-            key = "library:$sortType:$sortOrder",
-            localPage = { offset, size ->
-                local.getTracks(TrackList.Library(sortType, sortOrder), offset, size)
-            },
-            localSize = { local.getTracksSize(TrackList.Library(sortType, sortOrder)) },
+            key = "library:${trackList.sortType}:${trackList.sortOrder}:${trackList.query}",
+            localPage = { offset, size -> local.getTracks(trackList, offset, size) },
+            localSize = { local.getTracksSize(trackList) },
             remotePage = { offset, size ->
-                remote.tracksPage(sortType, sortOrder, offset, size)
+                remote.tracksPage(trackList.sortType, trackList.sortOrder, trackList.query, offset, size)
                     .let { RemotePage(it.items, it.total) }
             },
             storeLocal = { local.updateTracks(it) },

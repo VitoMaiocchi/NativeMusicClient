@@ -26,8 +26,9 @@ so no test builds a real `ImageLoader` or touches the network. The `:mediaLibrar
 composition root builds it with the same `RemoteLibrary` it hands to the rest of
 the library, passing `remote::coverArtUrl` and `remote::streamUrl`.
 
-All four cover overloads behave identically: read the entity's `coverArt` id,
-build one request, return one flow.
+One cover entry point covers every kind: it reads the item's `coverArt` id,
+picks the size (a playlist's is pinned, see below), builds one request and
+returns one flow.
 
 ## Notes
 
@@ -60,9 +61,9 @@ build one request, return one flow.
 
 ## The flow
 
-For `coverArt(entity, size)`:
+For `coverArt(item, size)`:
 
-1. `id = entity.coverArt`, `pixels = size.coerceAtLeast(1)`.
+1. `id = item.coverArt`, `pixels = if (item is Playlist) PLAYLIST_COVER_PIXELS else size.coerceAtLeast(1)`.
 2. Always emit `CoverArt.Loading` first, whatever the id - the UI never hangs on
    its initial state.
 3. Blank id -> emit `CoverArt.Missing`; no request is built.
@@ -121,10 +122,9 @@ cache-busting or explicit invalidation is added; this is documented, not solved.
 
 ## Verification
 
-`./gradlew :mediaLibrary:mediaSources:testDebugUnitTest` passes: 8 Robolectric
+`./gradlew :mediaLibrary:mediaSources:testDebugUnitTest` passes: 6 Robolectric
 tests of the `CoverLoader` seam, offline and deterministic, covering the blank
-id, success, failure, url/size, size clamping, playlist pinning, the per-entity
-overloads and the audio source.
+id, success, failure, url/size, size clamping and the audio source.
 
 One environmental caveat: a committed test cannot assert decoded pixels.
 Robolectric's `ImageDecoder` shadow fails for a file-backed source - exactly the

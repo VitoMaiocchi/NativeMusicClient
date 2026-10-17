@@ -47,6 +47,13 @@ internal class PagedMemory<T : Any>(
      * visible there; a paged source re-reads only its head.
      */
     private val detail: Boolean = false,
+    /**
+     * Runs whenever the wire answered, whether or not that answer changed what the
+     * cache holds. A detail call often carries more than the list it names - an
+     * artist its row beside its albums - and that part must reach disk even when
+     * the list is the one the cache already agrees with and no write would be made.
+     */
+    private val onRemote: suspend () -> Unit = {},
 ) {
 
     private val lock = Mutex()
@@ -178,6 +185,9 @@ internal class PagedMemory<T : Any>(
             storeLocal(remoteItems)
             signal.update { it + 1 }
         }
+        // The list may be unchanged while the rest of the detail is not; the wire
+        // answered, so its whole payload reaches disk either way.
+        if (remote != null) runCatching { onRemote() }
     }
 
     /**
@@ -226,7 +236,10 @@ internal class PagedMemory<T : Any>(
             when {
                 answer.isFailure -> lock.withLock { failed += page }
                 answer.getOrNull() == null -> lock.withLock { resolved += page }
-                else -> applyRemote(offset, answer.getOrNull()!!)
+                else -> {
+                    applyRemote(offset, answer.getOrNull()!!)
+                    runCatching { onRemote() }
+                }
             }
         }
     }

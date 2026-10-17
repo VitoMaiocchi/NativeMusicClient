@@ -1,6 +1,6 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library
 
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
@@ -24,7 +24,7 @@ import org.junit.Test
 class NetworkContractTest {
 
     // Ascending by age, so t0 is the first row and expectations read in order.
-    private val library = TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.ASCENDING)
+    private val library = TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.ASCENDING, "")
 
     private fun repo(local: FakeLocalLibrary, remote: FakeRemoteLibrary) = MediaRepositoryImpl(remote, local, FakeMediaSources())
 
@@ -36,7 +36,7 @@ class NetworkContractTest {
         val local = FakeLocalLibrary().apply { seedTracks(*tracks(10).toTypedArray()) }
         val remote = FakeRemoteLibrary().apply { seedTrackLists(*tracks(10).toTypedArray()) }
 
-        val rows = repo(local, remote).getTracks(library).firstWhere { it.size == 10 }
+        val rows = repo(local, remote).getList(library).firstWhere { it.size == 10 }
         // The length is known from disk and handed back before any row is read.
         assertEquals("the disk's length is handed back at once", 10, rows.size)
         assertEquals("t0", rows[0].observe().last()?.id)
@@ -52,7 +52,7 @@ class NetworkContractTest {
     fun `a wire-confirmed page is served from memory as its rows are read`() = runBlocking {
         val local = FakeLocalLibrary().apply { seedTracks(*tracks(10).toTypedArray()) }
         val remote = FakeRemoteLibrary().apply { seedTrackLists(*tracks(10).toTypedArray()) }
-        val rows = repo(local, remote).getTracks(library).firstWhere { it.size == 10 }
+        val rows = repo(local, remote).getList(library).firstWhere { it.size == 10 }
 
         awaitUntil { remote.trackPageCalls >= 1 }
         val calls = remote.trackPageCalls
@@ -67,7 +67,7 @@ class NetworkContractTest {
     fun `a page the wire could not answer is not hammered while the server is away`() = runBlocking {
         val local = FakeLocalLibrary().apply { seedTracks(*tracks(10).toTypedArray()) }
         val remote = FakeRemoteLibrary().apply { online = false }
-        val rows = repo(local, remote).getTracks(library).firstWhere { it.size == 10 }
+        val rows = repo(local, remote).getList(library).firstWhere { it.size == 10 }
 
         // Reading the first row asks the wire once; it fails and the disk answers.
         assertEquals("t0", rows[0].observe().last()?.id)
@@ -86,13 +86,13 @@ class NetworkContractTest {
         val remote = FakeRemoteLibrary().apply { online = false }
         val repository = repo(local, remote)
 
-        repository.refreshTracks(library)
-        assertEquals("an offline refresh asks once", 1, remote.trackPageCalls)
+        // A refresh is fired and forgotten, so the call it makes is waited for.
+        repository.refresh(library)
+        awaitUntil { remote.trackPageCalls == 1 }
 
         remote.online = true
-        repository.refreshTracks(library)
-
-        assertEquals("a refresh lets a failed page be asked again", 2, remote.trackPageCalls)
+        repository.refresh(library)
+        awaitUntil { remote.trackPageCalls == 2 }
     }
 
     // --- The length comes from the wire, not from the disk ---
@@ -102,7 +102,7 @@ class NetworkContractTest {
         val local = FakeLocalLibrary().apply { seedTracks(*tracks(100).toTypedArray()) }
         val remote = FakeRemoteLibrary().apply { seedTrackLists(*tracks(5).toTypedArray()) }
 
-        val rows = repo(local, remote).getTracks(library).firstWhere { it.size == 5 }
+        val rows = repo(local, remote).getList(library).firstWhere { it.size == 5 }
 
         assertEquals(5, rows.size)
         assertEquals("t0", rows[0].observe().last()?.id)
@@ -119,14 +119,14 @@ class NetworkContractTest {
 
         val emissions = ArrayList<Pair<Int, List<String?>>>()
         val job = GlobalScope.launch {
-            repository.getTracks(library).collect { list ->
+            repository.getList(library).collect { list ->
                 emissions += list.size to (0 until list.size).map { (list[it].observe().last() as Track?)?.id }
             }
         }
 
         awaitUntil { emissions.isNotEmpty() && emissions.last().first == 3 }
         remote.tracks.add(libTrack("late", createdAt = 99))
-        repository.refreshTracks(library)
+        repository.refresh(library)
         awaitUntil { emissions.any { it.first == 4 } }
         job.cancel()
 
@@ -142,14 +142,14 @@ class NetworkContractTest {
 
         val sizes = ArrayList<Int>()
         val job = GlobalScope.launch {
-            repository.getTracks(library).collect { list -> sizes += list.size }
+            repository.getList(library).collect { list -> sizes += list.size }
         }
 
         awaitUntil { sizes.isNotEmpty() && sizes.last() == 60 }
         // A row appended past the first page leaves the head page byte-identical,
         // so only the wire's total can tell the cache that the list moved.
         remote.tracks.add(libTrack("late", createdAt = 99))
-        repository.refreshTracks(library)
+        repository.refresh(library)
         awaitUntil { sizes.any { it == 61 } }
         job.cancel()
 
@@ -161,7 +161,7 @@ class NetworkContractTest {
     @Test
     fun `an empty request never reaches the seams`() = runBlocking {
         val remote = FakeRemoteLibrary()
-        val rows = repo(FakeLocalLibrary(), remote).getTracks(TrackList.Empty).first()
+        val rows = repo(FakeLocalLibrary(), remote).getList(TrackList.Empty).first()
 
         assertEquals(0, rows.size)
         assertEquals(0, remote.trackPageCalls)

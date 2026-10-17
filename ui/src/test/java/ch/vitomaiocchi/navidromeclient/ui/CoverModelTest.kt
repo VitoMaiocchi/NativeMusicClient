@@ -1,6 +1,7 @@
 package ch.vitomaiocchi.navidromeclient.ui
 
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.ui.util.cover
 import kotlin.time.Duration
@@ -23,8 +24,8 @@ class CoverModelTest {
     private class RecordingLibrary : FakeMediaLibrary() {
         val requests = mutableListOf<Pair<String, Int>>()
 
-        override fun coverArt(coverArt: String, size: Int): Flow<CoverArt> {
-            requests += coverArt to size
+        override fun coverArt(item: MediaItem, size: Int): Flow<CoverArt> {
+            requests += item.coverArt to size
             return flowOf(CoverArt.Missing)
         }
     }
@@ -32,7 +33,7 @@ class CoverModelTest {
     @Test
     fun `a playlist cover is fetched at one size whatever the slot asks for`() = runBlocking {
         val library = RecordingLibrary()
-        val playlist = Playlist("pl1", "Playlist", "playlist-cover", 3, Duration.ZERO)
+        val playlist = Playlist("pl1", "playlist-cover", "Playlist", 3, Duration.ZERO)
 
         playlist.cover.flow(library, 48).first()
         playlist.cover.flow(library, 600).first()

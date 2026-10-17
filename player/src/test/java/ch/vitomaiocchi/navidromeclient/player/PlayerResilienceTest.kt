@@ -28,7 +28,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlayerResilienceTest {
 
-    private val list = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING)
+    private val list = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING, "")
 
     private fun tracks(n: Int) = (1..n).map { testTrack(it) }
 

@@ -1,5 +1,6 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library
 
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.toApi
 import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.runBlocking
@@ -24,7 +25,7 @@ class ActionsTest {
         val local = FakeLocalLibrary().apply { seedTracks(libTrack("t1", userRating = 1)) }
         val remote = FakeRemoteLibrary()
 
-        repo(local, remote).setRating("t1", 5)
+        repo(local, remote).setRating(libTrack("t1").toApi(), 5)
 
         assertEquals("the local row moves at once", 5, local.tracksById.getValue("t1").userRating)
         assertEquals(listOf("t1" to 5), remote.ratingCalls)
@@ -35,7 +36,7 @@ class ActionsTest {
         val local = FakeLocalLibrary().apply { seedTracks(libTrack("t1", userRating = 1)) }
         val remote = FakeRemoteLibrary().apply { writeFails = true }
 
-        val failure = runCatching { repo(local, remote).setRating("t1", 5) }.exceptionOrNull()
+        val failure = runCatching { repo(local, remote).setRating(libTrack("t1").toApi(), 5) }.exceptionOrNull()
 
         assertTrue("the failure must reach the caller", failure is IOException)
         assertEquals("the optimistic write must be undone", 1, local.tracksById.getValue("t1").userRating)
@@ -46,7 +47,7 @@ class ActionsTest {
         val local = FakeLocalLibrary()
         val remote = FakeRemoteLibrary()
 
-        repo(local, remote).setRating("missing", 3)
+        repo(local, remote).setRating(libTrack("missing").toApi(), 3)
 
         assertEquals(listOf("missing" to 3), remote.ratingCalls)
         assertEquals(0, local.tracksById.size)
@@ -59,7 +60,7 @@ class ActionsTest {
         val local = FakeLocalLibrary().apply { seedTracks(libTrack("t1")) }
         val remote = FakeRemoteLibrary()
 
-        repo(local, remote).setStarred("t1", true)
+        repo(local, remote).setStarred(libTrack("t1").toApi(), true)
 
         val starredAt = local.tracksById.getValue("t1").starredAt
         assertNotNull("a starred track needs a starred date", starredAt)
@@ -71,7 +72,7 @@ class ActionsTest {
         val local = FakeLocalLibrary().apply { seedTracks(libTrack("t1", starredAt = 123)) }
         val remote = FakeRemoteLibrary()
 
-        repo(local, remote).setStarred("t1", false)
+        repo(local, remote).setStarred(libTrack("t1").toApi(), false)
 
         assertNull(local.tracksById.getValue("t1").starredAt)
     }
@@ -81,7 +82,7 @@ class ActionsTest {
         val local = FakeLocalLibrary().apply { seedAlbums(libAlbum("al")) }
         val remote = FakeRemoteLibrary()
 
-        repo(local, remote).setStarred("al", true)
+        repo(local, remote).setStarred(libAlbum("al").toApi(), true)
 
         assertNotNull("an album row must be mirror the star", local.albumsById.getValue("al").starredAt)
         assertEquals(listOf("al" to true), remote.starredCalls)
@@ -92,7 +93,7 @@ class ActionsTest {
         val local = FakeLocalLibrary().apply { seedArtists(libArtist("ar")) }
         val remote = FakeRemoteLibrary()
 
-        repo(local, remote).setStarred("ar", true)
+        repo(local, remote).setStarred(libArtist("ar").toApi(), true)
 
         assertNotNull("an artist row must mirror the star", local.artistsById.getValue("ar").starredAt)
     }
@@ -102,7 +103,7 @@ class ActionsTest {
         val local = FakeLocalLibrary()
         val remote = FakeRemoteLibrary()
 
-        repo(local, remote).setStarred("unknown", true)
+        repo(local, remote).setStarred(libArtist("unknown").toApi(), true)
 
         assertEquals(listOf("unknown" to true), remote.starredCalls)
     }
@@ -113,7 +114,7 @@ class ActionsTest {
     fun `a scrobble is sent with its timestamp in milliseconds`() = runBlocking {
         val remote = FakeRemoteLibrary()
 
-        repo(FakeLocalLibrary(), remote).scrobble("t1", 42.seconds)
+        repo(FakeLocalLibrary(), remote).scrobble(libTrack("t1").toApi(), 42.seconds)
 
         assertEquals(listOf("t1" to 42_000L), remote.scrobbles)
     }
@@ -122,7 +123,7 @@ class ActionsTest {
     fun `a failed scrobble is surfaced to the caller`() = runBlocking {
         val remote = FakeRemoteLibrary().apply { online = false }
 
-        val failure = runCatching { repo(FakeLocalLibrary(), remote).scrobble("t1", 1.seconds) }.exceptionOrNull()
+        val failure = runCatching { repo(FakeLocalLibrary(), remote).scrobble(libTrack("t1").toApi(), 1.seconds) }.exceptionOrNull()
 
         assertTrue(failure is IOException)
     }

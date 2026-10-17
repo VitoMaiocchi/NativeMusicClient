@@ -18,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,17 +32,22 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SearchResult
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.ArtistList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
+import ch.vitomaiocchi.navidromeclient.ui.util.CoverModel
 import ch.vitomaiocchi.navidromeclient.ui.util.ListItem
 import ch.vitomaiocchi.navidromeclient.ui.util.TrackTile
 import ch.vitomaiocchi.navidromeclient.ui.util.cover
@@ -53,18 +59,23 @@ import kotlinx.coroutines.delay
  * deadline so a word costs one read rather than one per letter, and a blank query dropping
  * what was shown.
  *
- * [searchRows] flattens the mixed answer into [SearchRow]s, one heading per kind that is
- * present in a fixed order, so a page of nothing but tracks does not announce three empty
- * headings. Search answers eagerly and is capped at a few hundred, so reading the whole
- * list in one go is cheap; a lone track hit has no tracklist to play from, so tapping it
- * opens the album it sits on. [SearchFieldTag] and [SearchResultsTag] are the handles the
- * tests type into and read.
+ * A search is a query on three typed lists, so the page reads a track list, an album list and
+ * an artist list and flattens the three answers into [SearchRow]s, one heading per kind that
+ * has hits, in a fixed order, so a page of nothing but tracks does not announce three empty
+ * headings. Like every other list each read is answered from the disk first and revalidated
+ * against the wire, so the rows are handles the page reads as it draws them. A lone track hit
+ * has no tracklist to play from, so tapping it opens the album it sits on. [SearchFieldTag]
+ * and [SearchResultsTag] are the handles the tests type into and read.
  */
 internal const val SearchFieldTag = "search-field"
 
 internal const val SearchResultsTag = "search-results"
 
 private const val SearchDebounceMillis = 250L
+
+private val SearchSortType = SortType.RECENTLY_ADDED
+
+private val SearchSortOrder = SortOrder.DESCENDING
 
 @Composable
 internal fun SearchPage(
@@ -73,16 +84,19 @@ internal fun SearchPage(
     player: Player,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var results by remember { mutableStateOf<LazyList<SearchResult>?>(null) }
+    // The debounced query, and the word the three lists below are named after. It stays
+    // blank until the typed word has settled, which is what keeps a blank answer showing
+    // before the first read.
+    var searched by remember { mutableStateOf("") }
 
     LaunchedEffect(query) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) {
-            results = null
+            searched = ""
             return@LaunchedEffect
         }
         delay(SearchDebounceMillis)
-        library.search(trimmed).collect { results = it }
+        searched = trimmed
     }
 
     Surface(Modifier.fillMaxSize(), color = AppColors.background) {
@@ -92,12 +106,33 @@ internal fun SearchPage(
                 onQueryChange = { query = it },
                 topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
             )
-            val rows = searchRows(results)
             when {
                 query.isBlank() -> SearchMessage("Search your library")
-                results == null -> Box(Modifier.fillMaxSize())
-                rows.isEmpty() -> SearchMessage("No results for \"${query.trim()}\"")
-                else -> SearchResults(rows, nav, library, player)
+                searched.isEmpty() -> Box(Modifier.fillMaxSize())
+                else -> {
+                    val trackList = remember(searched) {
+                        TrackList.Library(SearchSortType, SearchSortOrder, searched)
+                    }
+                    val albumList = remember(searched) {
+                        AlbumList.Library(SearchSortType, SearchSortOrder, searched)
+                    }
+                    val artistList = remember(searched) {
+                        ArtistList.Library(SearchSortType, SearchSortOrder, searched)
+                    }
+                    val tracks by rememberFlow(library, trackList) { library.getList(trackList) }
+                        .collectAsState(initial = null)
+                    val albums by rememberFlow(library, albumList) { library.getList(albumList) }
+                        .collectAsState(initial = null)
+                    val artists by rememberFlow(library, artistList) { library.getList(artistList) }
+                        .collectAsState(initial = null)
+
+                    val rows = searchRows(tracks, albums, artists)
+                    when {
+                        tracks == null || albums == null || artists == null -> Box(Modifier.fillMaxSize())
+                        rows.isEmpty() -> SearchMessage("No results for \"$searched\"")
+                        else -> SearchResults(rows, nav, library, player)
+                    }
+                }
             }
         }
     }
@@ -153,35 +188,40 @@ private fun SearchResults(
             when (val row = rows[i]) {
                 is SearchRow.Header -> SectionHeader(row.title)
 
-                is SearchRow.TrackRow -> TrackTile(
-                    track = row.track,
-                    library = library,
-                    onClick = { nav.pushPage(AppPage.Album(row.track.albumId)) },
-                    onSwipeToQueue = { player.queueAdd(row.track) },
-                )
+                is SearchRow.TrackRow -> {
+                    val track = rememberEntryValue(row.track)
+                    if (track == null) {
+                        ListItem(title = "", library = library)
+                    } else {
+                        TrackTile(
+                            track = track,
+                            library = library,
+                            onClick = { nav.pushPage(AppPage.Album(track.albumId)) },
+                            onSwipeToQueue = { player.queueAdd(track) },
+                        )
+                    }
+                }
 
-                is SearchRow.AlbumRow -> ListItem(
-                    title = row.album.name,
-                    subtitle = row.album.artist,
-                    library = library,
-                    cover = row.album.cover,
-                    onClick = { nav.pushPage(AppPage.Album(row.album.id)) },
-                )
+                is SearchRow.AlbumRow -> {
+                    val album = rememberEntryValue(row.album)
+                    ListItem(
+                        title = album?.name ?: "",
+                        subtitle = album?.artist ?: "",
+                        library = library,
+                        cover = album?.cover ?: CoverModel.None,
+                        onClick = album?.let { { nav.pushPage(AppPage.Album(it.id)) } },
+                    )
+                }
 
-                is SearchRow.ArtistRow -> ListItem(
-                    title = row.artist.name,
-                    library = library,
-                    cover = row.artist.cover,
-                    onClick = { nav.pushPage(AppPage.Artist(row.artist.id)) },
-                )
-
-                is SearchRow.PlaylistRow -> ListItem(
-                    title = row.playlist.name,
-                    subtitle = "${row.playlist.songCount} songs",
-                    library = library,
-                    cover = row.playlist.cover,
-                    onClick = { nav.pushPage(AppPage.Playlist(row.playlist.id)) },
-                )
+                is SearchRow.ArtistRow -> {
+                    val artist = rememberEntryValue(row.artist)
+                    ListItem(
+                        title = artist?.name ?: "",
+                        library = library,
+                        cover = artist?.cover ?: CoverModel.None,
+                        onClick = artist?.let { { nav.pushPage(AppPage.Artist(it.id)) } },
+                    )
+                }
             }
         }
     }
@@ -207,45 +247,35 @@ private fun SearchMessage(message: String) {
 
 internal sealed interface SearchRow {
     data class Header(val title: String) : SearchRow
-    data class TrackRow(val track: Track) : SearchRow
-    data class AlbumRow(val album: Album) : SearchRow
-    data class ArtistRow(val artist: Artist) : SearchRow
-    data class PlaylistRow(val playlist: Playlist) : SearchRow
+    data class TrackRow(val track: Entry<Track>) : SearchRow
+    data class AlbumRow(val album: Entry<Album>) : SearchRow
+    data class ArtistRow(val artist: Entry<Artist>) : SearchRow
 }
 
-internal fun searchRows(results: LazyList<SearchResult>?): List<SearchRow> {
-    if (results == null) return emptyList()
+/**
+ * The three answers as one list: a heading in front of the hits of each kind that has any, in
+ * a fixed order. The hits are the lists' own handles, so naming every row costs a handle and
+ * not a read; only the rows the page actually draws are read.
+ */
+internal fun searchRows(
+    tracks: LazyList<Track>?,
+    albums: LazyList<Album>?,
+    artists: LazyList<Artist>?,
+): List<SearchRow> {
+    if (tracks == null || albums == null || artists == null) return emptyList()
 
-    val tracks = ArrayList<Track>()
-    val albums = ArrayList<Album>()
-    val artists = ArrayList<Artist>()
-    val playlists = ArrayList<Playlist>()
-    for (i in 0 until results.size) {
-        when (val hit = results[i].peek()) {
-            is SearchResult.TrackResult -> tracks += hit.track
-            is SearchResult.AlbumResult -> albums += hit.album
-            is SearchResult.ArtistResult -> artists += hit.artist
-            is SearchResult.PlaylistResult -> playlists += hit.playlist
-            null -> Unit
-        }
-    }
-
-    val rows = ArrayList<SearchRow>(tracks.size + albums.size + artists.size + playlists.size + 4)
-    if (tracks.isNotEmpty()) {
+    val rows = ArrayList<SearchRow>(tracks.size + albums.size + artists.size + 3)
+    if (tracks.size > 0) {
         rows += SearchRow.Header("Tracks")
-        tracks.forEach { rows += SearchRow.TrackRow(it) }
+        for (i in 0 until tracks.size) rows += SearchRow.TrackRow(tracks[i])
     }
-    if (albums.isNotEmpty()) {
+    if (albums.size > 0) {
         rows += SearchRow.Header("Albums")
-        albums.forEach { rows += SearchRow.AlbumRow(it) }
+        for (i in 0 until albums.size) rows += SearchRow.AlbumRow(albums[i])
     }
-    if (artists.isNotEmpty()) {
+    if (artists.size > 0) {
         rows += SearchRow.Header("Artists")
-        artists.forEach { rows += SearchRow.ArtistRow(it) }
-    }
-    if (playlists.isNotEmpty()) {
-        rows += SearchRow.Header("Playlists")
-        playlists.forEach { rows += SearchRow.PlaylistRow(it) }
+        for (i in 0 until artists.size) rows += SearchRow.ArtistRow(artists[i])
     }
     return rows
 }

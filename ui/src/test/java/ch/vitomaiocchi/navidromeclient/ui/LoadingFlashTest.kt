@@ -7,10 +7,9 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
 import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
@@ -26,7 +25,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private val FlashAlbums: List<Album> =
-    (1..20).map { Album("album$it", "Album $it", "Artist $it", "cover$it", "artist$it", 0) }
+    (1..20).map { Album("album$it", "cover$it", "Album $it", "Artist $it", "artist$it", 0) }
 
 /**
  * Opening a screen whose rows are already in hand must not flash the loading spinner,
@@ -39,7 +38,7 @@ private class GateLibrary : FakeMediaLibrary() {
 
     fun release() = gate.complete(Unit)
 
-    override fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<LazyList<Album>> = flow {
+    override fun albumsFor(list: AlbumList): Flow<LazyList<Album>> = flow {
         gate.await()
         emit(testLazyList(FlashAlbums))
     }

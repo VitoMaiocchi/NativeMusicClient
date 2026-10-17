@@ -6,7 +6,9 @@ import android.util.Log
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.MediaSources
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import coil3.ImageLoader
 import coil3.disk.DiskCache
 import coil3.disk.directory
@@ -20,6 +22,9 @@ import kotlinx.coroutines.flow.flow
 
 /** The disk cache cap. Change this constant, or pass `diskCacheBytes` to the constructor. */
 const val DEFAULT_DISK_CACHE_BYTES: Long = 1024L * 1024 * 1024 // 1 GiB
+
+/** The one size a playlist cover is asked for, whatever slot it fills. */
+private const val PlaylistCoverPixels = 1024
 
 private const val CACHE_DIRECTORY = "image_cache"
 private const val TAG = "MediaSources"
@@ -67,21 +72,30 @@ class CoilMediaSources internal constructor(
     )
 
     /**
-     * Emits [CoverArt.Loading] and then exactly one result - for every id, including
-     * a blank one. A cover that cannot be drawn - no id, a failed request, or a decode
-     * error - is [CoverArt.Missing], never an exception: the UI collects this flow for
-     * the life of a screen, so a failure must not take the screen down with it.
+     * Emits [CoverArt.Loading] and then exactly one result - for every entity, including
+     * one with a blank cover id. A cover that cannot be drawn - no id, a failed request,
+     * or a decode error - is [CoverArt.Missing], never an exception: the UI collects this
+     * flow for the life of a screen, so a failure must not take the screen down with it.
      *
      * A blank id takes no suspension point, so it still emits `Loading` and `Missing`
      * in one dispatch and the UI never gets to draw the intermediate state.
+     *
+     * A playlist's cover is minted by the server for the request that asks for it, so
+     * the same playlist asked for at two sizes is two different pictures. It is
+     * therefore requested at one size - [PlaylistCoverPixels] - whatever slot it fills,
+     * so a small blurred stand-in and the crisp cover it stands in for are one image.
      */
-    override fun coverArt(coverArt: String, size: Int): Flow<CoverArt> = flow {
+    override fun coverArt(item: MediaItem, size: Int): Flow<CoverArt> = flow {
         emit(CoverArt.Loading)
+        val coverArt = item.coverArt
         if (coverArt.isBlank()) {
             emit(CoverArt.Missing)
             return@flow
         }
-        val pixels = size.coerceAtLeast(1)
+        val pixels = when (item) {
+            is Playlist -> PlaylistCoverPixels
+            else -> size
+        }.coerceAtLeast(1)
         val bitmap = loader(coverArtUrl(coverArt, pixels), pixels)
         emit(if (bitmap == null) CoverArt.Missing else CoverArt.Ready(bitmap))
     }

@@ -12,15 +12,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
 import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
@@ -59,12 +59,12 @@ class AlbumGridPlaceholderTest {
     }
 
     private class PendingAlbumLibrary : FakeMediaLibrary() {
-        override fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<LazyList<Album>> =
+        override fun albumsFor(list: AlbumList): Flow<LazyList<Album>> =
             flowOf(TestLazyList((1..8).map { PendingAlbumEntry() }))
     }
 
     private class LoadingLibrary : FakeMediaLibrary() {
-        override fun coverArt(coverArt: String, size: Int): Flow<CoverArt> = flowOf(CoverArt.Loading)
+        override fun coverArt(item: MediaItem, size: Int): Flow<CoverArt> = flowOf(CoverArt.Loading)
     }
 
     private fun painted(): IntArray {

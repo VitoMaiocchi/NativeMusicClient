@@ -1,9 +1,10 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library
 
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlaylistList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
@@ -25,7 +26,7 @@ import org.junit.Test
  */
 class MediaRepositoryFlowTest {
 
-    private val library = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING)
+    private val library = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING, "")
 
     private fun repo(local: FakeLocalLibrary, remote: FakeRemoteLibrary) =
         MediaRepositoryImpl(remote, local, FakeMediaSources())
@@ -42,7 +43,7 @@ class MediaRepositoryFlowTest {
     fun `an empty track list is empty and never reaches the seams`() = runBlocking {
         val local = FakeLocalLibrary()
         val remote = FakeRemoteLibrary()
-        val rows = repo(local, remote).getTracks(TrackList.Empty).first()
+        val rows = repo(local, remote).getList(TrackList.Empty).first()
 
         assertEquals(0, rows.size)
         assertEquals(0, remote.trackPageCalls)
@@ -60,11 +61,11 @@ class MediaRepositoryFlowTest {
             delayMillis = 150
         }
 
-        val emissions = repo(local, remote).getPlaylists().takeAll(2)
+        val emissions = repo(local, remote).getList(PlaylistList).takeAll(2)
 
         // The disk answers first, then the server's copy replaces it wholesale.
-        assertEquals(listOf("Local Only"), emissions.first().map { it.name })
-        assertEquals(listOf("From Server"), emissions.last().map { it.name })
+        assertEquals(listOf("Local Only"), emissions.first().rows().map { it.name })
+        assertEquals(listOf("From Server"), emissions.last().rows().map { it.name })
     }
 
     @Test
@@ -75,7 +76,7 @@ class MediaRepositoryFlowTest {
             delayMillis = 150
         }
 
-        val sizes = repo(local, remote).getTracks(library).takeAll(2).map { it.size }
+        val sizes = repo(local, remote).getList(library).takeAll(2).map { it.size }
 
         assertEquals("the local count is the fast first paint", 1, sizes.first())
         assertEquals("the server total follows", 120, sizes.last())
@@ -88,7 +89,7 @@ class MediaRepositoryFlowTest {
         val local = FakeLocalLibrary()
         val remote = FakeRemoteLibrary().apply { seedTrackLists(*tracks(120).toTypedArray()) }
 
-        val rows = repo(local, remote).getTracks(library).firstWhere { it.size == 120 }
+        val rows = repo(local, remote).getList(library).firstWhere { it.size == 120 }
         assertEquals(120, rows.size)
         // Pull rows in each page so the whole list is cached, not just the head.
         assertEquals("t0", rows[0].observe().last()?.id)
@@ -97,7 +98,7 @@ class MediaRepositoryFlowTest {
 
         remote.online = false
         // A fresh repository, so nothing is served from memory: only disk is left.
-        val offlineRows = repo(local, remote).getTracks(library).firstWhere { it.size == 120 }
+        val offlineRows = repo(local, remote).getList(library).firstWhere { it.size == 120 }
         assertEquals("t0", offlineRows[0].observe().last()?.id)
         assertEquals("t60", offlineRows[60].observe().last()?.id)
         assertEquals("t119", offlineRows[119].observe().last()?.id)
@@ -110,7 +111,7 @@ class MediaRepositoryFlowTest {
         val local = FakeLocalLibrary()
         val remote = FakeRemoteLibrary().apply { seedTrackLists(*tracks(120).toTypedArray()) }
 
-        val rows = repo(local, remote).getTracks(library).firstWhere { it.size == 120 }
+        val rows = repo(local, remote).getList(library).firstWhere { it.size == 120 }
 
         assertEquals("t0", rows[0].observe().last()?.id)
         assertEquals("t60", rows[60].observe().last()?.id)
@@ -125,7 +126,7 @@ class MediaRepositoryFlowTest {
             seedAlbumDetail(AlbumDetail(libAlbum("big"), albumTracks))
         }
 
-        val rows = repo(local, remote).getTracks(TrackList.Album("big")).firstWhere { it.size == 120 }
+        val rows = repo(local, remote).getList(TrackList.Album("big")).firstWhere { it.size == 120 }
 
         assertEquals("a0", rows[0].observe().last()?.id)
         assertEquals("a60", rows[60].observe().last()?.id)
@@ -140,7 +141,7 @@ class MediaRepositoryFlowTest {
             seedPlaylistDetail(PlaylistDetail(libPlaylist("pl", songCount = 120), entries))
         }
 
-        val rows = repo(local, remote).getTracks(TrackList.Playlist("pl")).firstWhere { it.size == 120 }
+        val rows = repo(local, remote).getList(TrackList.Playlist("pl")).firstWhere { it.size == 120 }
 
         assertEquals("p0", rows[0].observe().last()?.id)
         assertEquals("p60", rows[60].observe().last()?.id)
@@ -155,12 +156,12 @@ class MediaRepositoryFlowTest {
         val remote = FakeRemoteLibrary().apply { seedTrackLists(*tracks(120).toTypedArray()) }
         val repository = repo(local, remote)
 
-        val first = repository.getTracks(library).firstWhere { it.size == 120 }
+        val first = repository.getList(library).firstWhere { it.size == 120 }
         assertEquals(120, first.size)
 
         // The server grows.
         remote.tracks.add(libTrack("extra", playCount = 999))
-        val after = repository.getTracks(library).firstWhere { it.size == 121 }
+        val after = repository.getList(library).firstWhere { it.size == 121 }
 
         assertEquals(121, after.size)
         // Paging writes only what was read; the refreshed head carries the new row.
@@ -181,9 +182,9 @@ class MediaRepositoryFlowTest {
         }
         val repository = repo(local, remote)
 
-        val byPlays = repository.getTracks(TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING))
+        val byPlays = repository.getList(TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING, ""))
             .firstWhere { it.size == 3 }
-        val byAdded = repository.getTracks(TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.DESCENDING))
+        val byAdded = repository.getList(TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, ""))
             .firstWhere { it.size == 3 }
 
         assertEquals(listOf("b", "c", "a"), byPlays.ids())
@@ -198,7 +199,7 @@ class MediaRepositoryFlowTest {
         val repository = MediaRepositoryImpl(FakeRemoteLibrary(), FakeLocalLibrary(), sources)
         val track = libTrack("track-1").toApi()
 
-        assertEquals(CoverArt.Missing, repository.coverArt(track.coverArt, 64).last())
+        assertEquals(CoverArt.Missing, repository.coverArt(track, 64).last())
         assertEquals(AudioSource.Network("stream://track-1"), repository.audioSource(track))
         assertEquals(listOf("art-track-1:64"), sources.covers)
         assertEquals(listOf("track-1"), sources.audios)
@@ -213,8 +214,9 @@ class MediaRepositoryFlowTest {
             playlistsById["p1"] = libPlaylist("p1", name = "Fresh")
         }
 
-        repo(local, remote).refreshPlaylists()
+        repo(local, remote).refresh(PlaylistList)
 
-        assertEquals("Fresh", local.playlistsById.getValue("p1").name)
+        // A refresh is fired and forgotten, so the write it makes is waited for.
+        awaitUntil { local.playlistsById.getValue("p1").name == "Fresh" }
     }
 }

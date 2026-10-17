@@ -30,8 +30,9 @@ internal class MemoryCache(
         remotePage: suspend (offset: Int, size: Int) -> RemotePage<T>?,
         storeLocal: suspend (List<T>) -> Unit,
         detail: Boolean = false,
+        onRemote: suspend () -> Unit = {},
     ): PagedMemory<T> = paged.getOrPut(key) {
-        PagedMemory(key, scope, localPage, localSize, remotePage, storeLocal, detail)
+        PagedMemory(key, scope, localPage, localSize, remotePage, storeLocal, detail, onRemote)
     } as PagedMemory<T>
 
     @Suppress("UNCHECKED_CAST")

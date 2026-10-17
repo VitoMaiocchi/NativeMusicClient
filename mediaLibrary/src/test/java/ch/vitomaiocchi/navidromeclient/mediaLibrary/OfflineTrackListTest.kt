@@ -1,9 +1,10 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary
 
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
@@ -21,7 +22,6 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Albu
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.ArtistDetail
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Page
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.PlaylistDetail
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.SearchPage
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.MediaRepositoryImpl
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -54,7 +55,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class OfflineTrackListTest {
 
-    private val list = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING)
+    private val list = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING, "")
 
     private fun repository(remote: FakeRemote): MediaRepositoryImpl =
         MediaRepositoryImpl(
@@ -63,15 +64,18 @@ class OfflineTrackListTest {
             NoSources,
         )
 
+    /** Polls [block] until it holds, so a background refresh can be observed. */
+    private suspend fun awaitUntil(block: suspend () -> Boolean) {
+        withTimeout(10_000) { while (!block()) delay(10) }
+    }
+
     @Test
     fun `scrolling past the cached page stays blank instead of throwing when the server is gone`() = runBlocking {
         val remote = FakeRemote()
         val repository = repository(remote)
-        repository.refreshTracks(list) // online: page 0 and the total land in the cache
+        // Online: the total and the head page land in the cache.
+        val rows = withTimeout(10_000) { repository.getList(list).first { it.size == TOTAL } }
         remote.online = false
-
-        val rows = withTimeout(10_000) { repository.getTracks(list).first() }
-        assertEquals(TOTAL, rows.size)
 
         // Row 0 is cached; a row in a page that was never fetched must resolve to
         // nothing instead of failing the read.
@@ -83,10 +87,8 @@ class OfflineTrackListTest {
     fun `a page the server could not answer is not re-requested while it stays offline`() = runBlocking {
         val remote = FakeRemote()
         val repository = repository(remote)
-        repository.refreshTracks(list)
+        val rows = withTimeout(10_000) { repository.getList(list).first { it.size == TOTAL } }
         remote.online = false
-
-        val rows = withTimeout(10_000) { repository.getTracks(list).first() }
 
         assertNull(withTimeout(10_000) { rows[60].observe().last() })
         assertEquals(1, remote.attempts(offset = 50))
@@ -99,17 +101,16 @@ class OfflineTrackListTest {
     fun `a page that failed is fetched again once the server answers`() = runBlocking {
         val remote = FakeRemote()
         val repository = repository(remote)
-        repository.refreshTracks(list)
+        val rows = withTimeout(10_000) { repository.getList(list).first { it.size == TOTAL } }
 
         remote.online = false
-        val rows = withTimeout(10_000) { repository.getTracks(list).first() }
         assertNull(withTimeout(10_000) { rows[60].observe().last() })
         assertEquals(1, remote.attempts(offset = 50))
 
         remote.online = true
-        repository.refreshTracks(list) // a successful refresh means connectivity is back
+        repository.refresh(list) // a successful refresh means connectivity is back
 
-        assertEquals("track-60", withTimeout(10_000) { rows[60].observe().last() }?.id)
+        awaitUntil { withTimeout(5_000) { rows[60].observe().last() }?.id == "track-60" }
         assertEquals(2, remote.attempts(offset = 50))
     }
 
@@ -123,6 +124,7 @@ class OfflineTrackListTest {
         override suspend fun tracksPage(
             sortType: SortType,
             sortOrder: SortOrder,
+            query: String,
             offset: Int,
             size: Int,
         ): Page<LibTrack> {
@@ -135,6 +137,7 @@ class OfflineTrackListTest {
         override suspend fun albumsPage(
             sortType: SortType,
             sortOrder: SortOrder,
+            query: String,
             offset: Int,
             size: Int,
         ): Page<LibAlbum> = unsupported()
@@ -142,6 +145,7 @@ class OfflineTrackListTest {
         override suspend fun artistsPage(
             sortType: SortType,
             sortOrder: SortOrder,
+            query: String,
             offset: Int,
             size: Int,
         ): Page<LibArtist> = unsupported()
@@ -151,7 +155,6 @@ class OfflineTrackListTest {
         override suspend fun artist(id: String): ArtistDetail = unsupported()
         override suspend fun playlists(): List<LibPlaylist> = unsupported()
         override suspend fun playlist(id: String): PlaylistDetail = unsupported()
-        override suspend fun search(query: String, offset: Int, size: Int): SearchPage = unsupported()
         override suspend fun setRating(id: String, rating: Int) = unsupported()
         override suspend fun setStarred(id: String, starred: Boolean) = unsupported()
         override suspend fun scrobble(id: String, timestampMillis: Long) = unsupported()
@@ -185,6 +188,7 @@ class OfflineTrackListTest {
 
 /** The source seam, stubbed: this test is about the read paths, not covers or audio. */
 private object NoSources : MediaSources {
-    override fun coverArt(coverArt: String, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
+    override fun coverArt(item: MediaItem, size: Int): Flow<CoverArt> =
+        flowOf(CoverArt.Missing)
     override fun audioSource(track: Track): AudioSource = AudioSource.Network("stream://${track.id}")
 }

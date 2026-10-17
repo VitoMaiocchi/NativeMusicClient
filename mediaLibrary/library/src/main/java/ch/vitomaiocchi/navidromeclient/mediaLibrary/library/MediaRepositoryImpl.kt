@@ -1,16 +1,15 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library
 
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SearchResult
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AbstractList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.ArtistList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlaylistList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.LocalLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.MediaSources
@@ -21,6 +20,7 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.Complex
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.simple.Simple
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.ConnectivityMonitor
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlin.time.Duration
 
 /**
@@ -32,7 +32,8 @@ import kotlin.time.Duration
  * protocol or an image loader. The work lives in three siblings - [Complex] for
  * the lazy lists, [Simple] for the rows, [Actions] for the writes - all sharing
  * one [MemoryCache], which holds one page per request, filled from disk and from
- * the wire together. This class just wires them together.
+ * the wire together. This class just wires them together: it takes the list the
+ * caller named and hands it to the half that answers it.
  */
 class MediaRepositoryImpl(
     private val remote: RemoteLibrary,
@@ -52,56 +53,47 @@ class MediaRepositoryImpl(
 
     // --- Lazy lists ---
 
-    override fun getTracks(trackList: TrackList): Flow<LazyList<Track>> = complex.getTracks(trackList)
-
-    override fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<LazyList<Album>> =
-        complex.getAlbums(sortType, sortOrder)
-
-    override fun getArtists(sortType: SortType, sortOrder: SortOrder): Flow<LazyList<Artist>> =
-        complex.getArtists(sortType, sortOrder)
-
-    override fun search(query: String): Flow<LazyList<SearchResult>> = complex.search(query)
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : MediaItem> getList(list: AbstractList<T>): Flow<LazyList<T>> = when (list) {
+        is TrackList -> complex.tracks(list)
+        is AlbumList -> complex.albums(list)
+        is ArtistList -> complex.artists(list)
+        PlaylistList -> complex.playlists()
+    } as Flow<LazyList<T>>
 
     // --- Rows ---
 
-    override fun getPlaylists(): Flow<List<Playlist>> = simple.getPlaylists()
-
-    override fun artistAlbums(artistId: String): Flow<List<Album>> = simple.artistAlbums(artistId)
-
-    override fun track(id: String): Flow<Track?> = simple.track(id)
-
-    override fun album(id: String): Flow<Album?> = simple.album(id)
-
-    override fun artist(id: String): Flow<Artist?> = simple.artist(id)
-
-    override fun playlist(id: String): Flow<Playlist?> = simple.playlist(id)
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : MediaItem> getItem(id: String): Flow<T?> =
+        simple.item<MediaItem>(id) as Flow<T?>
 
     // --- Writes ---
 
-    override suspend fun setRating(trackId: String, rating: Int) = actions.setRating(trackId, rating)
+    override suspend fun setRating(item: MediaItem, rating: Int) = actions.setRating(item.id, rating)
 
-    override suspend fun setStarred(id: String, starred: Boolean) = actions.setStarred(id, starred)
+    override suspend fun setStarred(item: MediaItem, starred: Boolean) = actions.setStarred(item.id, starred)
 
-    override suspend fun scrobble(trackId: String, timestamp: Duration) =
-        actions.scrobble(trackId, timestamp)
+    override suspend fun scrobble(track: Track, timestamp: Duration) =
+        actions.scrobble(track.id, timestamp)
 
     // --- Refresh ---
 
-    override suspend fun refreshTracks(trackList: TrackList) = complex.refresh(trackList)
-
-    override suspend fun refreshAlbums(sortType: SortType, sortOrder: SortOrder) =
-        complex.refreshAlbums(sortType, sortOrder)
-
-    override suspend fun refreshArtists(sortType: SortType, sortOrder: SortOrder) =
-        complex.refreshArtists(sortType, sortOrder)
-
-    override suspend fun refreshPlaylists() = simple.refreshPlaylists()
-
-    override suspend fun refreshArtistAlbums(artistId: String) = simple.refreshArtistAlbums(artistId)
+    override fun <T : MediaItem> refresh(list: AbstractList<T>) {
+        // The declaration returns nothing, so the re-read leaves on the cache's own
+        // scope: it outlives the caller and a reader sees the rewrite it makes.
+        cache.scope.launch {
+            when (list) {
+                is TrackList -> complex.refreshTracks(list)
+                is AlbumList -> complex.refreshAlbums(list)
+                is ArtistList -> complex.refreshArtists(list)
+                PlaylistList -> complex.refreshPlaylists()
+            }
+        }
+    }
 
     // --- Media sources (covers + audio), handed straight to the sources seam ---
 
-    override fun coverArt(coverArt: String, size: Int): Flow<CoverArt> = sources.coverArt(coverArt, size)
+    override fun coverArt(item: MediaItem, size: Int): Flow<CoverArt> = sources.coverArt(item, size)
 
     override fun audioSource(track: Track): AudioSource = sources.audioSource(track)
 }

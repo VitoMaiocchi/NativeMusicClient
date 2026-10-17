@@ -67,7 +67,7 @@ class BackendIntegrationTest {
 
     /** Any song id present on the server; ids are shared by both protocols. */
     private suspend fun sampleTrackId(): String {
-        backend.tracksPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, 0, 5).items
+        backend.tracksPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "", 0, 5).items
             .firstOrNull()?.let { return it.id }
         subsonic.getStarred2().songs.firstOrNull()?.let { return it.id }
         subsonic.getPlaylists().forEach { playlist ->
@@ -124,14 +124,14 @@ class BackendIntegrationTest {
 
     @Test
     fun libraryPage_total_is_the_server_total_and_offsets_do_not_overlap() = runBlocking {
-        val page = backend.tracksPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, 0, 5)
+        val page = backend.tracksPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "", 0, 5)
         assertEquals(5, page.items.size)
         assertTrue(
             "total ${page.total} should be the whole library, not one page",
             (page.total ?: 0) > 5,
         )
 
-        val next = backend.tracksPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, 5, 5)
+        val next = backend.tracksPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "", 5, 5)
         assertEquals(5, next.items.size)
         val overlap = page.items.map { it.id }.intersect(next.items.map { it.id }.toSet())
         assertTrue("page 0 and page 1 overlap: $overlap", overlap.isEmpty())
@@ -147,14 +147,14 @@ class BackendIntegrationTest {
             for (order in SortOrder.entries) {
                 assertPagesDoNotOverlap(
                     "$sort/$order albums",
-                    backend.albumsPage(sort, order, 0, 50),
+                    backend.albumsPage(sort, order, "", 0, 50),
                     { it.id },
-                ) { backend.albumsPage(sort, order, 50, 50) }
+                ) { backend.albumsPage(sort, order, "", 50, 50) }
                 assertPagesDoNotOverlap(
                     "$sort/$order artists",
-                    backend.artistsPage(sort, order, 0, 50),
+                    backend.artistsPage(sort, order, "", 0, 50),
                     { it.id },
-                ) { backend.artistsPage(sort, order, 50, 50) }
+                ) { backend.artistsPage(sort, order, "", 50, 50) }
             }
         }
     }
@@ -178,9 +178,9 @@ class BackendIntegrationTest {
     fun every_sort_type_produces_a_paged_collection() = runBlocking {
         for (sort in SortType.entries) {
             for (order in SortOrder.entries) {
-                val songs = backend.tracksPage(sort, order, 0, 5)
-                val albums = backend.albumsPage(sort, order, 0, 5)
-                val artists = backend.artistsPage(sort, order, 0, 5)
+                val songs = backend.tracksPage(sort, order, "", 0, 5)
+                val albums = backend.albumsPage(sort, order, "", 0, 5)
+                val artists = backend.artistsPage(sort, order, "", 0, 5)
 
                 if (sort == SortType.STARRED_DATE) {
                     // The starred set is only as big as what is actually starred.
@@ -200,7 +200,7 @@ class BackendIntegrationTest {
 
     @Test
     fun starredDate_returns_only_starred_items_and_honors_order() = runBlocking {
-        val candidates = backend.tracksPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, 0, 2).items
+        val candidates = backend.tracksPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "", 0, 2).items
         assertEquals(2, candidates.size)
         val older = candidates[0]
         val newer = candidates[1]
@@ -221,24 +221,24 @@ class BackendIntegrationTest {
             val starredAlbums = starred.albums.map { it.id }.toSet()
             val starredArtists = starred.artists.map { it.id }.toSet()
 
-            val songs = backend.tracksPage(SortType.STARRED_DATE, SortOrder.DESCENDING, 0, 100)
+            val songs = backend.tracksPage(SortType.STARRED_DATE, SortOrder.DESCENDING, "", 0, 100)
             assertEquals("starred songs are not filtered", starredSongs.size, songs.total)
             assertTrue("unstarred track leaked in", songs.items.all { it.id in starredSongs })
             assertTrue(songs.items.any { it.id == older.id })
             assertTrue(songs.items.any { it.id == newer.id })
 
-            val albums = backend.albumsPage(SortType.STARRED_DATE, SortOrder.DESCENDING, 0, 100)
+            val albums = backend.albumsPage(SortType.STARRED_DATE, SortOrder.DESCENDING, "", 0, 100)
             assertEquals("starred albums are not filtered", starredAlbums.size, albums.total)
             assertTrue("unstarred album leaked in", albums.items.all { it.id in starredAlbums })
             assertTrue(albums.items.any { it.id == older.albumId })
 
-            val artists = backend.artistsPage(SortType.STARRED_DATE, SortOrder.DESCENDING, 0, 100)
+            val artists = backend.artistsPage(SortType.STARRED_DATE, SortOrder.DESCENDING, "", 0, 100)
             assertEquals("starred artists are not filtered", starredArtists.size, artists.total)
             assertTrue("unstarred artist leaked in", artists.items.all { it.id in starredArtists })
             assertTrue(artists.items.any { it.id == older.artistId })
 
             val desc = songs.items.map { it.id }
-            val asc = backend.tracksPage(SortType.STARRED_DATE, SortOrder.ASCENDING, 0, 100).items.map { it.id }
+            val asc = backend.tracksPage(SortType.STARRED_DATE, SortOrder.ASCENDING, "", 0, 100).items.map { it.id }
             assertEquals("ASC is not the reverse of DESC", desc.reversed(), asc)
 
             if (!olderWasStarred && !newerWasStarred) {
@@ -265,7 +265,7 @@ class BackendIntegrationTest {
         val before = subsonic.getSong(track.id)!!.userRating ?: 0
         try {
             subsonic.setRating(track.id, 5)
-            val page = backend.tracksPage(SortType.TOP_RATED, SortOrder.DESCENDING, 0, 50).items
+            val page = backend.tracksPage(SortType.TOP_RATED, SortOrder.DESCENDING, "", 0, 50).items
             val ratedIndex = page.indexOfFirst { it.id == track.id }
             val unratedIndex = page.indexOfFirst { it.userRating == 0 }
             assertTrue("rated track missing from TOP_RATED", ratedIndex >= 0)
@@ -304,13 +304,33 @@ class BackendIntegrationTest {
     }
 
     @Test
-    fun search_returns_tracks_albums_and_artists() = runBlocking {
+    fun a_query_narrows_the_sorted_collections() = runBlocking {
         val track = backend.track(sampleTrackId())!!
-        val page = backend.search(track.artist.take(4), 0, 20)
-        assertTrue("no tracks in search result", page.tracks.isNotEmpty())
+
+        val query = track.title.take(3)
+        val songs = backend.tracksPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, query, 0, 20)
+        assertTrue("no songs for the query", songs.items.isNotEmpty())
         assertTrue(
-            "search produced no albums or artists",
-            page.albums.isNotEmpty() || page.artists.isNotEmpty(),
+            "the query must match a song's title from the start",
+            songs.items.all { it.title.startsWith(query, ignoreCase = true) },
+        )
+
+        val albumQuery = backend.albumsPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "", 0, 1)
+            .items.first().name.take(3)
+        val albums = backend.albumsPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, albumQuery, 0, 20)
+        assertTrue("no albums for the query", albums.items.isNotEmpty())
+        assertTrue(
+            "the query must match an album's name from the start",
+            albums.items.all { it.name.startsWith(albumQuery, ignoreCase = true) },
+        )
+
+        val artistQuery = backend.artistsPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "", 0, 1)
+            .items.first().name.take(3)
+        val artists = backend.artistsPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, artistQuery, 0, 20)
+        assertTrue("no artists for the query", artists.items.isNotEmpty())
+        assertTrue(
+            "the query must match an artist's name from the start",
+            artists.items.all { it.name.startsWith(artistQuery, ignoreCase = true) },
         )
     }
 
@@ -357,7 +377,7 @@ class BackendIntegrationTest {
         subsonic.setRating(id, before)
         assertEquals("rating not restored", before, subsonic.getSong(id)!!.userRating ?: 0)
 
-        val recent = backend.tracksPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, 0, 50).items
+        val recent = backend.tracksPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "", 0, 50).items
         val unstarred = recent.firstOrNull { subsonic.getSong(it.id)?.starred == null }
         if (unstarred != null) {
             subsonic.star(unstarred.id)

@@ -2,7 +2,7 @@ package ch.vitomaiocchi.navidromeclient.ui
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.ui.screens.QueueMove
 import ch.vitomaiocchi.navidromeclient.ui.screens.QueueRow
@@ -43,7 +43,7 @@ class QueueRowsTest {
     private val autoplay = listOf(FakeEntry(track("t4")), FakeEntry(track("t5")))
 
     private fun track(id: String) =
-        Track(id, id, "Artist", "cover$id", "artist$id", "album$id", 0, Duration.ZERO, false)
+        Track(id, "cover$id", id, "Artist", "artist$id", "album$id", 0, Duration.ZERO, false)
 
     private fun queue(current: FakeEntry?, queued: List<FakeEntry>, autoplay: List<FakeEntry>) = Queue(
         trackList = TrackList.Empty,

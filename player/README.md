@@ -58,7 +58,7 @@ row, so a row keeps its identity across edits.
 
 | `Player` method | Behaviour |
 | --- | --- |
-| `play(trackList, index)` | `library.getTracks(trackList).first()`; start the list at `index`; **keep the existing active queue** (it rides along after the new current row); rows before `index` are dropped; history resets; the picked row is resolved and started. A newer command during the resolve cancels it (see *generation*). |
+| `play(trackList, index)` | `library.getList(trackList).first()`; start the list at `index`; **keep the existing active queue** (it rides along after the new current row); rows before `index` are dropped; history resets; the picked row is resolved and started. A newer command during the resolve cancels it (see *generation*). |
 | `play()` | If nothing is current, make the head of the queue current and start it. If something is current and paused, resume. |
 | `pause()` | Pause if there is a current track; no-op otherwise. |
 | `next()` | If nothing is current, `play()`. Else step one row; at the end of the queue, stop and clear. |
@@ -158,7 +158,7 @@ engine's media duration (the audio file), `ZERO` until known.
 
 ## Scrobbling
 
-- Owned here; `MediaLibrary.scrobble(trackId, timestamp)`.
+- Owned here; `MediaLibrary.scrobble(track, timestamp)`.
 - Threshold: scrobble once per play when the playhead first reaches
   `min(50% of duration, 1 minute)`. Once crossed it does not fire again for that
   play; a skip before the threshold, or a re-listen, does not scrobble twice.
@@ -176,8 +176,9 @@ engine's media duration (the audio file), `ZERO` until known.
 The engine and `MediaSession` need Android and are not unit-tested; the session's
 routing is checked through the `MediaControls` seam instead.
 
-`./gradlew :player:testDebugUnitTest` passes: 26 JVM tests against the fake engine
-(`PlayerControllerTest` 16, `QueueCoreTest` 7, `MediaControlsTest` 3).
+`./gradlew :player:testDebugUnitTest` passes: 33 JVM tests against the fake engine
+(`PlayerControllerTest` 16, `PlayerResilienceTest` 7, `QueueCoreTest` 7,
+`MediaControlsTest` 3).
 
 ## Not built yet
 

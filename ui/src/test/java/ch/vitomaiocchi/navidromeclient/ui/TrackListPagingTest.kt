@@ -9,7 +9,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
@@ -56,7 +56,7 @@ class TrackListPagingTest {
     }
 
     private class LazyLibrary(private val count: Int) : FakeMediaLibrary() {
-        override fun getTracks(trackList: TrackList): Flow<LazyList<Track>> =
+        override fun tracksFor(list: TrackList): Flow<LazyList<Track>> =
             flowOf(TestLazyList((1..count).map { LazyTrackEntry(testTrack(it)) }))
     }
 
@@ -67,7 +67,7 @@ class TrackListPagingTest {
     }
 
     private class PeekedLibrary(private val count: Int) : FakeMediaLibrary() {
-        override fun getTracks(trackList: TrackList): Flow<LazyList<Track>> =
+        override fun tracksFor(list: TrackList): Flow<LazyList<Track>> =
             flowOf(TestLazyList((1..count).map { PeekedEntry(testTrack(it)) }))
     }
 
@@ -78,7 +78,7 @@ class TrackListPagingTest {
 
     private class RefreshableLibrary : FakeMediaLibrary() {
         val lists = MutableStateFlow<LazyList<Track>>(TestLazyList(emptyList()))
-        override fun getTracks(trackList: TrackList): Flow<LazyList<Track>> = lists
+        override fun tracksFor(list: TrackList): Flow<LazyList<Track>> = lists
     }
 
     @Test

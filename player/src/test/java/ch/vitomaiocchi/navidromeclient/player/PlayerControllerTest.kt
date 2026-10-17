@@ -4,7 +4,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -26,7 +26,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlayerControllerTest {
 
-    private val list = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING)
+    private val list = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING, "")
 
     private fun TestScope.controller(library: FakeLibrary, engine: FakeAudioEngine) =
         PlayerController(library, backgroundScope, { engine })

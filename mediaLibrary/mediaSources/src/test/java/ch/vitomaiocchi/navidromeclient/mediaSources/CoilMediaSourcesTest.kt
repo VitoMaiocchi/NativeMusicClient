@@ -4,7 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -50,8 +50,8 @@ class CoilMediaSourcesTest {
         val source = source(loader = { _, _ -> called = true; null })
 
         val blank = listOf<CoverArt>(CoverArt.Loading, CoverArt.Missing)
-        assertEquals(blank, source.coverArt("", 64).toList())
-        assertEquals(blank, source.coverArt("   ", 64).toList())
+        assertEquals(blank, source.coverArt(track(""), 64).toList())
+        assertEquals(blank, source.coverArt(track("   "), 64).toList())
         assertFalse(called)
     }
 
@@ -60,7 +60,7 @@ class CoilMediaSourcesTest {
         val pixels = bitmap()
         val source = source(loader = { _, _ -> pixels })
 
-        val emissions = source.coverArt("al-1", 64).toList()
+        val emissions = source.coverArt(track("al-1"), 64).toList()
 
         assertEquals(2, emissions.size)
         assertEquals(CoverArt.Loading, emissions[0])
@@ -73,7 +73,7 @@ class CoilMediaSourcesTest {
 
         assertEquals(
             listOf<CoverArt>(CoverArt.Loading, CoverArt.Missing),
-            source.coverArt("al-1", 64).toList(),
+            source.coverArt(track("al-1"), 64).toList(),
         )
     }
 
@@ -85,7 +85,7 @@ class CoilMediaSourcesTest {
             loader = { url, _ -> loaded += url; bitmap() },
         )
 
-        source.coverArt("al-42", 300).toList()
+        source.coverArt(track("al-42"), 300).toList()
 
         assertEquals(listOf("http://test/al-42/300"), loaded)
     }
@@ -98,7 +98,7 @@ class CoilMediaSourcesTest {
             loader = { url, size -> loaded += url to size; bitmap() },
         )
 
-        source.coverArt("al-42", 0).toList()
+        source.coverArt(track("al-42"), 0).toList()
 
         assertEquals(listOf("http://test/al-42/1" to 1), loaded)
     }

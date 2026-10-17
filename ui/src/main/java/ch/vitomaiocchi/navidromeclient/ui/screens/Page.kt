@@ -52,7 +52,12 @@ import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlaylistList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
@@ -90,9 +95,13 @@ import kotlinx.coroutines.flow.Flow
  * hands back a fresh one per call, and [row] and [rows] lay full width content out on a grid
  * that is otherwise built for tiles.
  */
-private val LibrarySort = TrackList.Library(SortType.TOP_RATED, SortOrder.DESCENDING)
+private const val NoQuery = ""
 
-private val StarredTracksSort = TrackList.Library(SortType.STARRED_DATE, SortOrder.DESCENDING)
+private val LibrarySort = TrackList.Library(SortType.TOP_RATED, SortOrder.DESCENDING, NoQuery)
+
+private val StarredTracksSort = TrackList.Library(SortType.STARRED_DATE, SortOrder.DESCENDING, NoQuery)
+
+private val AlbumsSort = AlbumList.Library(SortType.TOP_RATED, SortOrder.DESCENDING, NoQuery)
 
 private val TopBarHeight = 56.dp
 
@@ -138,7 +147,7 @@ internal fun AppPageWidget(
         )
 
         is AppPage.Album -> {
-            val album by rememberFlow(library, page.albumId) { library.album(page.albumId) }
+            val album by rememberFlow(library, page.albumId) { library.getItem<Album>(page.albumId) }
                 .collectAsState(initial = null)
             TrackListPage(
                 title = album?.name ?: "Album",
@@ -152,7 +161,7 @@ internal fun AppPageWidget(
         }
 
         is AppPage.Playlist -> {
-            val playlist by rememberFlow(library, page.playlistId) { library.playlist(page.playlistId) }
+            val playlist by rememberFlow(library, page.playlistId) { library.getItem<Playlist>(page.playlistId) }
                 .collectAsState(initial = null)
             TrackListPage(
                 title = playlist?.name ?: "Playlist",
@@ -171,7 +180,7 @@ internal fun AppPageWidget(
 
 @Composable
 private fun PlaylistsPage(nav: AppNavigationViewModel, library: MediaLibrary) {
-    val loaded by rememberFlow(library) { library.getPlaylists() }.collectAsState(initial = null)
+    val loaded by rememberFlow(library) { library.getList(PlaylistList) }.collectAsState(initial = null)
     val playlists = loaded ?: run {
         LoadingPage()
         return
@@ -188,7 +197,7 @@ private fun PlaylistsPage(nav: AppNavigationViewModel, library: MediaLibrary) {
             ) { nav.pushPage(AppPage.StarredTracks) }
         }
         rows(playlists.size) { i ->
-            val playlist = playlists[i]
+            val playlist = rememberEntryValue(playlists[i]) ?: return@rows
             ListItem(
                 title = playlist.name,
                 subtitle = "${playlist.songCount} songs",
@@ -203,7 +212,7 @@ private fun PlaylistsPage(nav: AppNavigationViewModel, library: MediaLibrary) {
 
 @Composable
 private fun AlbumsPage(nav: AppNavigationViewModel, library: MediaLibrary) {
-    val loaded by rememberFlow(library) { library.getAlbums(SortType.TOP_RATED, SortOrder.DESCENDING) }
+    val loaded by rememberFlow(library) { library.getList(AlbumsSort) }
         .collectAsState(initial = null)
     val albums = loaded
     if (albums == null || albums.size == 0) {
@@ -237,9 +246,9 @@ private fun AlbumsPage(nav: AppNavigationViewModel, library: MediaLibrary) {
 
 @Composable
 private fun ArtistPage(artistId: String, nav: AppNavigationViewModel, library: MediaLibrary) {
-    val loadedArtist by rememberFlow(library, artistId) { library.artist(artistId) }
+    val loadedArtist by rememberFlow(library, artistId) { library.getItem<Artist>(artistId) }
         .collectAsState(initial = null)
-    val loadedAlbums by rememberFlow(library, artistId) { library.artistAlbums(artistId) }
+    val loadedAlbums by rememberFlow(library, artistId) { library.getList(AlbumList.Artist(artistId)) }
         .collectAsState(initial = null)
     val artist = loadedArtist ?: run {
         LoadingPage()
@@ -260,22 +269,24 @@ private fun ArtistPage(artistId: String, nav: AppNavigationViewModel, library: M
         columnSpacing = ArtistColumnSpacing,
     ) {
         items(albums.size) { i ->
-            val album = albums[i]
-            Column(Modifier.clickable { nav.pushPage(AppPage.Album(album.id)) }) {
-                AlbumArt(
-                    album.cover,
-                    library,
-                    Modifier.fillMaxWidth().aspectRatio(1f),
-                    corner = AppSizes.albumArtCorner,
-                    contentDescription = album.name,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    album.name,
-                    style = AppTextStyles.listTitle,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            val album = rememberEntryValue(albums[i])
+            if (album != null) {
+                Column(Modifier.clickable { nav.pushPage(AppPage.Album(album.id)) }) {
+                    AlbumArt(
+                        album.cover,
+                        library,
+                        Modifier.fillMaxWidth().aspectRatio(1f),
+                        corner = AppSizes.albumArtCorner,
+                        contentDescription = album.name,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        album.name,
+                        style = AppTextStyles.listTitle,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -291,7 +302,7 @@ private fun TrackListPage(
     cover: CoverModel? = null,
     placeholder: Boolean = false,
 ) {
-    val loaded by rememberFlow(library, trackList) { library.getTracks(trackList) }.collectAsState(initial = null)
+    val loaded by rememberFlow(library, trackList) { library.getList(trackList) }.collectAsState(initial = null)
     val items = loaded
     if (placeholder || items == null) {
         LoadingPage()
@@ -338,7 +349,7 @@ private fun TrackRow(
 }
 
 @Composable
-private fun <T> rememberEntryValue(entry: Entry<T>): T? {
+internal fun <T> rememberEntryValue(entry: Entry<T>): T? {
     val resolved = remember { mutableStateOf(entry.peek()) }
     LaunchedEffect(entry) {
         val known = entry.peek()
@@ -563,7 +574,7 @@ private fun TitleBar(
 }
 
 @Composable
-private fun <T> rememberFlow(vararg keys: Any?, producer: () -> Flow<T>): Flow<T> =
+internal fun <T> rememberFlow(vararg keys: Any?, producer: () -> Flow<T>): Flow<T> =
     remember(*keys) { producer() }
 
 private fun LazyGridScope.row(content: @Composable () -> Unit) =

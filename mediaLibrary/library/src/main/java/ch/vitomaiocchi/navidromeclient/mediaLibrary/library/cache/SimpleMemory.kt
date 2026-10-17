@@ -2,6 +2,7 @@ package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache
 
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.Page
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,11 +39,27 @@ internal class SimpleMemory<T : Any>(
 
     private val lock = Mutex()
     private val cell = MutableStateFlow<Page<T>?>(null)
-    private var filling = false
+
+    /** The one fill this request runs, so a second reader joins it, not repeats it. */
+    private var fillJob: Deferred<*>? = null
+
+    /** What the wire answered, or null while it has not answered at all. */
+    private var answer: List<T>? = null
 
     fun flow(): Flow<List<T>> = flow {
         fill()
         emitAll(cell.filterNotNull().map { it.items }.distinctUntilChanged())
+    }
+
+    /**
+     * The rows the wire answers this request with, or null when it could not
+     * answer. A caller that must know *which* request the wire owns - the kind of
+     * an id no table holds - waits here rather than reading the page, which the
+     * disk fills first and would pass off as the wire's answer.
+     */
+    suspend fun wire(): List<T>? {
+        fill().await()
+        return lock.withLock { answer }
     }
 
     /**
@@ -56,6 +73,7 @@ internal class SimpleMemory<T : Any>(
         // value already held stands.
         val remoteItems = runCatching { remote() }.getOrNull() ?: return
         val changed = lock.withLock {
+            answer = remoteItems
             val current = cell.value
             if (current != null && current.items == remoteItems) {
                 cell.value = current.copy(remote = true)
@@ -71,37 +89,32 @@ internal class SimpleMemory<T : Any>(
         runCatching { onRemote() }
     }
 
-    private fun fill() {
-        if (cell.value != null) return
-        scope.launch {
-            val start = lock.withLock {
-                if (cell.value != null || filling) false else { filling = true; true }
-            }
-            if (!start) return@launch
-            try {
-                val fromLocal = async { runCatching { local() } }
-                val fromRemote = async { runCatching { remote() } }
+    /** Starts the fill unless one is running already; a later reader joins that one. */
+    private suspend fun fill(): Deferred<*> = lock.withLock {
+        fillJob ?: scope.async { runCatching { runFill() } }.also { fillJob = it }
+    }
 
-                val localItems = fromLocal.await()
-                lock.withLock {
-                    if (cell.value == null) {
-                        cell.value = Page(localItems.getOrDefault(emptyList()), local = localItems.isSuccess)
-                    }
-                }
+    private suspend fun CoroutineScope.runFill() {
+        val fromLocal = async { runCatching { local() } }
+        val fromRemote = async { runCatching { remote() } }
 
-                fromRemote.await().getOrNull()?.let { remoteItems ->
-                    val current = cell.value
-                    if (current == null || current.items != remoteItems) {
-                        cell.value = Page(remoteItems, remote = true)
-                        runCatching { store(remoteItems) }
-                    } else {
-                        cell.value = current.copy(remote = true)
-                    }
-                    runCatching { onRemote() }
-                }
-            } finally {
-                lock.withLock { filling = false }
+        val localItems = fromLocal.await()
+        lock.withLock {
+            if (cell.value == null) {
+                cell.value = Page(localItems.getOrDefault(emptyList()), local = localItems.isSuccess)
             }
+        }
+
+        fromRemote.await().getOrNull()?.let { remoteItems ->
+            lock.withLock { answer = remoteItems }
+            val current = cell.value
+            if (current == null || current.items != remoteItems) {
+                cell.value = Page(remoteItems, remote = true)
+                runCatching { store(remoteItems) }
+            } else {
+                cell.value = current.copy(remote = true)
+            }
+            runCatching { onRemote() }
         }
     }
 }

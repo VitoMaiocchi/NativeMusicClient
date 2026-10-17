@@ -7,7 +7,6 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Albu
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.ArtistDetail
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Page
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.PlaylistDetail
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.SearchPage
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibAlbum
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibArtist
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPlaylist
@@ -15,6 +14,7 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTra
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome.AlbumSort
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome.ArtistSort
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome.Navidrome
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome.RestQuery
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome.SongSort
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome.SortOrder as NavidromeOrder
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome.toAlbum
@@ -36,8 +36,14 @@ import java.io.IOException
  * observable past this class - the constructor is the only place the two appear
  * together, and the credentials it is built with never move further up.
  *
+ * A list carrying a query is a filtered list, and Navidrome's collections take a
+ * filter beside the sort, so a search is just a sorted page with one more
+ * parameter: the query is matched against the entity's own display field, the
+ * way the server matches it - case-insensitively, from the start of the value.
+ * No separate search endpoint is used, and no second, unfiltered read is made.
+ *
  * STARRED_DATE is served by Subsonic `getStarred2`, which is already
- * date-ordered.
+ * date-ordered and takes no filter, so there the query is applied here.
  */
 class RemoteMediaLibrary(
     baseUrl: String,
@@ -52,40 +58,52 @@ class RemoteMediaLibrary(
     override suspend fun tracksPage(
         sortType: SortType,
         sortOrder: SortOrder,
+        query: String,
         offset: Int,
         size: Int,
     ): Page<LibTrack> {
         if (sortType == SortType.STARRED_DATE) {
-            return starredPage(subsonic.getStarred2().songs.map { it.toTrack() }, sortOrder, offset, size)
+            val starred = subsonic.getStarred2().songs.map { it.toTrack() }
+            return starredPage(starred, sortOrder, query, LibTrack::title, offset, size)
         }
-        val (dtos, total) = navidrome.getSongs(offset, size, sortType.toSongSort(), sortOrder.toNavidromeOrder())
-        return Page(dtos.map { it.toTrack() }, total)
+        val page = navidrome.getSongs(songQuery(sortType, sortOrder, query, offset, size))
+        return Page(page.items.map { it.toTrack() }, page.total)
     }
 
     override suspend fun albumsPage(
         sortType: SortType,
         sortOrder: SortOrder,
+        query: String,
         offset: Int,
         size: Int,
     ): Page<LibAlbum> {
         if (sortType == SortType.STARRED_DATE) {
-            return starredPage(subsonic.getStarred2().albums.map { it.toAlbum() }, sortOrder, offset, size)
+            val starred = subsonic.getStarred2().albums.map { it.toAlbum() }
+            return starredPage(starred, sortOrder, query, LibAlbum::name, offset, size)
         }
-        val (dtos, total) = navidrome.getAlbums(offset, size, sortType.toAlbumSort(), sortOrder.toNavidromeOrder())
-        return Page(dtos.map { it.toAlbum() }, total)
+        val page = navidrome.getAlbums(
+            RestQuery.page(offset, size, sortType.toAlbumSort(), sortOrder.toNavidromeOrder())
+                .filter("name" to query.ifBlank { null }),
+        )
+        return Page(page.items.map { it.toAlbum() }, page.total)
     }
 
     override suspend fun artistsPage(
         sortType: SortType,
         sortOrder: SortOrder,
+        query: String,
         offset: Int,
         size: Int,
     ): Page<LibArtist> {
         if (sortType == SortType.STARRED_DATE) {
-            return starredPage(subsonic.getStarred2().artists.map { it.toArtist() }, sortOrder, offset, size)
+            val starred = subsonic.getStarred2().artists.map { it.toArtist() }
+            return starredPage(starred, sortOrder, query, LibArtist::name, offset, size)
         }
-        val (dtos, total) = navidrome.getArtists(offset, size, sortType.toArtistSort(), sortOrder.toNavidromeOrder())
-        return Page(dtos.map { it.toArtist() }, total)
+        val page = navidrome.getArtists(
+            RestQuery.page(offset, size, sortType.toArtistSort(), sortOrder.toNavidromeOrder())
+                .filter("name" to query.ifBlank { null }),
+        )
+        return Page(page.items.map { it.toArtist() }, page.total)
     }
 
     override suspend fun track(id: String): LibTrack? = subsonic.getSong(id)?.toTrack()
@@ -108,15 +126,6 @@ class RemoteMediaLibrary(
         return PlaylistDetail(dto.toPlaylist(), dto.entries.map { it.toTrack() })
     }
 
-    override suspend fun search(query: String, offset: Int, size: Int): SearchPage {
-        val result = subsonic.search3(query, offset, size, offset, size, offset, size)
-        return SearchPage(
-            tracks = result.songs.map { it.toTrack() },
-            albums = result.albums.map { it.toAlbum() },
-            artists = result.artists.map { it.toArtist() },
-        )
-    }
-
     override suspend fun setRating(id: String, rating: Int) = subsonic.setRating(id, rating)
 
     override suspend fun ping() = subsonic.ping()
@@ -134,12 +143,27 @@ class RemoteMediaLibrary(
     override fun streamUrl(trackId: String): String = subsonic.getStreamUrl(trackId)
 }
 
+/** The sorted song page a library list asks for, with its query as the one filter. */
+private fun songQuery(sortType: SortType, sortOrder: SortOrder, query: String, offset: Int, size: Int): RestQuery =
+    RestQuery.page(offset, size, sortType.toSongSort(), sortOrder.toNavidromeOrder())
+        .filter("title" to query.ifBlank { null })
+
 /**
- * `getStarred2` returns the starred set newest-first and takes no order
- * parameter, so `ASCENDING` is served by reversing the list client-side.
+ * `getStarred2` returns the starred set newest-first and takes no order parameter,
+ * so `ASCENDING` is served by reversing the list client-side. It takes no filter
+ * either, so the query is matched against [field] here, the same way - and with
+ * the same case-insensitive prefix - the server would match it.
  */
-private fun <T> starredPage(all: List<T>, order: SortOrder, offset: Int, size: Int): Page<T> {
-    val ordered = if (order == SortOrder.ASCENDING) all.asReversed() else all
+private fun <T> starredPage(
+    all: List<T>,
+    order: SortOrder,
+    query: String,
+    field: (T) -> String,
+    offset: Int,
+    size: Int,
+): Page<T> {
+    val matching = if (query.isBlank()) all else all.filter { field(it).startsWith(query, ignoreCase = true) }
+    val ordered = if (order == SortOrder.ASCENDING) matching.asReversed() else matching
     return Page(ordered.drop(offset).take(size), ordered.size)
 }
 

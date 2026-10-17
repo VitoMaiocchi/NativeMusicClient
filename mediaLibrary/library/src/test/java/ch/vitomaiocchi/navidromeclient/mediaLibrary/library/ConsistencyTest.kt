@@ -1,6 +1,6 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library
 
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
@@ -19,7 +19,7 @@ import org.junit.Test
  */
 class ConsistencyTest {
 
-    private val library = TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.ASCENDING)
+    private val library = TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.ASCENDING, "")
 
     private fun repo(local: FakeLocalLibrary, remote: FakeRemoteLibrary) = MediaRepositoryImpl(remote, local, FakeMediaSources())
 
@@ -34,7 +34,7 @@ class ConsistencyTest {
             seedTrackLists(libTrack("t1", title = "Fresh", createdAt = 0))
         }
 
-        val rows = repo(local, remote).getTracks(library).firstWhere { it.size == 1 }
+        val rows = repo(local, remote).getList(library).firstWhere { it.size == 1 }
         val title = (rows[0].observe().last() as Track?)?.title
 
         assertEquals("the wire-confirmed row must win", "Fresh", title)
@@ -51,11 +51,11 @@ class ConsistencyTest {
         }
         val repository = repo(local, remote)
 
-        repository.getTracks(library).firstWhere { it.size == 1 }
+        repository.getList(library).firstWhere { it.size == 1 }
         awaitUntil { local.tracksById.getValue("t1").title == "Fresh" }
 
         // A second read must come from the confirmed page, not from disk again.
-        val rows = repository.getTracks(library).firstWhere { it.size == 1 }
+        val rows = repository.getList(library).firstWhere { it.size == 1 }
         assertEquals("Fresh", (rows[0].observe().last() as Track?)?.title)
     }
 
@@ -64,16 +64,26 @@ class ConsistencyTest {
         val local = FakeLocalLibrary().apply { seedTracks(*tracks((0 until 20).map { "d$it" }).toTypedArray()) }
         val remote = FakeRemoteLibrary().apply { seedTrackLists(*tracks((0 until 3).map { "d$it" }).toTypedArray()) }
 
-        val rows = repo(local, remote).getTracks(library).firstWhere { it.size == 3 }
+        val rows = repo(local, remote).getList(library).firstWhere { it.size == 3 }
 
         assertEquals(listOf("d0", "d1", "d2"), (0 until rows.size).map { (rows[it].observe().last() as Track?)?.id })
     }
 
     // --- A detail that moved ---
 
-    private suspend fun albumTitles(repository: MediaRepositoryImpl, albumId: String): List<String?> {
-        val rows = repository.getTracks(TrackList.Album(albumId)).firstWhere { it.size > 0 }
-        return (0 until rows.size).map { (rows[it].observe().last() as Track?)?.title }
+    /**
+     * The titles the album reads as, waiting for it to have [rows] rows when one is
+     * named. A refresh is fired and forgotten, so the read is waited for rather
+     * than assumed: the flow re-emits when the refresh rewrites the cache.
+     */
+    private suspend fun albumTitles(
+        repository: MediaRepositoryImpl,
+        albumId: String,
+        rows: Int? = null,
+    ): List<String?> {
+        val list = repository.getList(TrackList.Album(albumId))
+            .firstWhere { rows?.let { expected -> it.size == expected } ?: (it.size > 0) }
+        return (0 until list.size).map { (list[it].observe().last() as Track?)?.title }
     }
 
     @Test
@@ -87,9 +97,9 @@ class ConsistencyTest {
         assertEquals(listOf("T0", "T1"), albumTitles(repository, "al"))
 
         remote.albumDetails["al"] = AlbumDetail(libAlbum("al"), grown)
-        repository.refreshTracks(TrackList.Album("al"))
+        repository.refresh(TrackList.Album("al"))
 
-        assertEquals(listOf("T0", "T1", "T2"), albumTitles(repository, "al"))
+        assertEquals(listOf("T0", "T1", "T2"), albumTitles(repository, "al", rows = 3))
     }
 
     @Test
@@ -105,9 +115,9 @@ class ConsistencyTest {
         assertEquals(listOf("T0", "T1", "T2", "T3"), albumTitles(repository, "al"))
 
         remote.albumDetails["al"] = AlbumDetail(libAlbum("al"), shrunk)
-        repository.refreshTracks(TrackList.Album("al"))
+        repository.refresh(TrackList.Album("al"))
 
-        assertEquals(listOf("T0", "T1"), albumTitles(repository, "al"))
+        assertEquals(listOf("T0", "T1"), albumTitles(repository, "al", rows = 2))
     }
 
     @Test
@@ -118,12 +128,12 @@ class ConsistencyTest {
         }
         val repository = repo(local, remote)
 
-        assertEquals(60, repository.getTracks(library).firstWhere { it.size == 60 }.size)
+        assertEquals(60, repository.getList(library).firstWhere { it.size == 60 }.size)
 
         remote.tracks.add(libTrack("late", createdAt = 100))
-        repository.refreshTracks(library)
+        repository.refresh(library)
 
-        val rows = repository.getTracks(library).firstWhere { it.size == 61 }
+        val rows = repository.getList(library).firstWhere { it.size == 61 }
         assertTrue(rows.size == 61)
     }
 }

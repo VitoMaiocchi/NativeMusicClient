@@ -1,6 +1,11 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library
 
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlaylistList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
@@ -26,7 +31,7 @@ import org.junit.Test
  */
 class DetailStateTest {
 
-    private val library = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING)
+    private val library = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING, "")
 
     /** The album's real rows, as the detail endpoint would send them. */
     private fun realTracks(): List<ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack> =
@@ -37,7 +42,7 @@ class DetailStateTest {
         (0 until 4).map { libTrack("t$it", albumId = "al", title = "Guess $it") }
 
     private suspend fun trackTitles(repository: MediaRepositoryImpl, albumId: String): List<String?> {
-        val rows = repository.getTracks(TrackList.Album(albumId)).firstWhere { it.size > 0 }
+        val rows = repository.getList(TrackList.Album(albumId)).firstWhere { it.size > 0 }
         return (0 until rows.size).map { (rows[it].observe().last() as Track?)?.title }
     }
 
@@ -61,7 +66,7 @@ class DetailStateTest {
 
             // 1. the screen opens on the row it already has; the detail must still
             //    be fetched because the row was never network-confirmed.
-            assertEquals("Album", repository.album("al").first()?.name)
+            assertEquals("Album", repository.getItem<Album>("al").first()?.name)
 
             // 3. the detail call ran and its tracklist is now the disk truth.
             assertTrue("the album detail must have been fetched", remote.albumDetailCalls >= 1)
@@ -89,8 +94,8 @@ class DetailStateTest {
         }
         val repository = MediaRepositoryImpl(remote, local, FakeMediaSources())
 
-        repository.getPlaylists().firstWhere { it.size == 1 }
-        assertEquals("Mix", repository.playlist("pl").first()?.name)
+        repository.getList(PlaylistList).firstWhere { it.size == 1 }
+        assertEquals("Mix", repository.getItem<Playlist>("pl").first()?.name)
 
         assertEquals(
             "the playlist detail must be written through even when its row is unchanged",
@@ -109,8 +114,8 @@ class DetailStateTest {
         }
         val repository = MediaRepositoryImpl(remote, local, FakeMediaSources())
 
-        repository.artistAlbums("ar").firstWhere { it.size == 2 }
-        assertEquals("Band", repository.artist("ar").first()?.name)
+        repository.getList(AlbumList.Artist("ar")).firstWhere { it.size == 2 }
+        assertEquals("Band", repository.getItem<Artist>("ar").first()?.name)
 
         assertTrue(
             "the artist detail's albums must be written through",
@@ -130,7 +135,7 @@ class DetailStateTest {
         }
         val repository = MediaRepositoryImpl(remote, local, FakeMediaSources())
 
-        val rows = repository.getTracks(TrackList.Album("al")).firstWhere { it.size == 1 }
+        val rows = repository.getList(TrackList.Album("al")).firstWhere { it.size == 1 }
 
         assertEquals("Right", (rows[0].observe().last() as Track?)?.title)
         assertEquals("the detail replaced the stale row on disk", "Right", local.tracksById.getValue("x").title)

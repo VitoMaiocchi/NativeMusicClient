@@ -1,15 +1,13 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util
 
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Artist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Playlist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SearchResult
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibAlbum
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibArtist
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPlaylist
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.LibSearchResult
 
 // Domain rows -> public rows. The public rows are the smaller, app-facing shape;
 // the domain rows never leave this tree.
@@ -45,10 +43,3 @@ internal fun LibPlaylist.toApi(): Playlist = Playlist(
     songCount = songCount,
     duration = duration,
 )
-
-internal fun LibSearchResult.toApi(): SearchResult = when (this) {
-    is LibSearchResult.TrackResult -> SearchResult.TrackResult(track)
-    is LibSearchResult.AlbumResult -> SearchResult.AlbumResult(album)
-    is LibSearchResult.ArtistResult -> SearchResult.ArtistResult(artist)
-    is LibSearchResult.PlaylistResult -> SearchResult.PlaylistResult(playlist)
-}

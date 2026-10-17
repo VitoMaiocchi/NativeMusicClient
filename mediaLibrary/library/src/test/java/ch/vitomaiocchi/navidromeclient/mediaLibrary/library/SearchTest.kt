@@ -1,8 +1,12 @@
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library
 
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SearchResult
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.SearchPage
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.ArtistList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.runBlocking
@@ -11,85 +15,88 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Search is the one read that asks the server first and the cache only when that
- * call fails. A query shorter than the minimum is empty; the server's answer is
- * capped and written to disk so the same query can still be answered offline.
+ * A search is a sorted list with one more word in it: the query is simply part of
+ * what names the request, so it is filtered by the disk and, like every other list,
+ * handed back from the cache first and revalidated against the wire.
  */
 class SearchTest {
 
-    private fun repo(local: FakeLocalLibrary, remote: FakeRemoteLibrary) = MediaRepositoryImpl(remote, local, FakeMediaSources())
+    private val tracks = TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.ASCENDING, "needle")
 
-    private suspend fun LazyList<SearchResult>.items(): List<SearchResult> =
-        (0 until size).map { this[it].observe().last()!! }
+    private fun repo(local: FakeLocalLibrary, remote: FakeRemoteLibrary) =
+        MediaRepositoryImpl(remote, local, FakeMediaSources())
+
+    private suspend fun LazyList<*>.titles(): List<String?> =
+        (0 until size).map { (this[it].observe().last() as Track?)?.title }
 
     @Test
-    fun `a query shorter than the minimum is empty and never reaches the wire`() = runBlocking {
-        val remote = FakeRemoteLibrary()
-        val results = repo(FakeLocalLibrary(), remote).search("a").first()
+    fun `a query filters the rows the disk answers with`() = runBlocking {
+        val local = FakeLocalLibrary().apply {
+            seedTracks(
+                libTrack("hit", title = "Needle in the hay", createdAt = 0),
+                libTrack("other", title = "Something else", createdAt = 1),
+            )
+        }
+        val remote = FakeRemoteLibrary().apply { online = false }
 
-        assertEquals(0, results.size)
-        assertEquals(0, remote.searchCalls)
+        val rows = repo(local, remote).getList(tracks).firstWhere { it.size == 1 }
+
+        assertEquals(listOf("Needle in the hay"), rows.titles())
     }
 
     @Test
-    fun `a blank query is trimmed and never reaches the wire`() = runBlocking {
-        val remote = FakeRemoteLibrary()
-        val results = repo(FakeLocalLibrary(), remote).search("   ").first()
-
-        assertEquals(0, results.size)
-        assertEquals(0, remote.searchCalls)
-    }
-
-    @Test
-    fun `the server's results are returned and written to disk`() = runBlocking {
+    fun `the query reaches the wire, which answers the same filtered list`() = runBlocking {
         val local = FakeLocalLibrary()
         val remote = FakeRemoteLibrary().apply {
-            seedTrackLists(libTrack("hit", title = "Needle"))
+            seedTrackLists(
+                libTrack("hit", title = "Needle in the hay", createdAt = 0),
+                libTrack("other", title = "Something else", createdAt = 1),
+            )
         }
-        val results = repo(local, remote).search("needle").first().items()
 
-        assertEquals(1, results.size)
-        assertTrue(results[0] is SearchResult.TrackResult)
+        val rows = repo(local, remote).getList(tracks).firstWhere { it.size == 1 }
+
+        assertEquals(listOf("Needle in the hay"), rows.titles())
         assertTrue("the server's hit must reach disk", local.tracksById.containsKey("hit"))
+        assertTrue("the server's non-match must not", !local.tracksById.containsKey("other"))
     }
 
     @Test
-    fun `an offline search falls back to what the cache holds`() = runBlocking {
+    fun `an offline query answers from what the cache holds`() = runBlocking {
         val local = FakeLocalLibrary().apply { seedTracks(libTrack("cached", title = "Needle")) }
         val remote = FakeRemoteLibrary().apply { online = false }
 
-        val results = repo(local, remote).search("needle").first().items()
+        val rows = repo(local, remote).getList(tracks).firstWhere { it.size == 1 }
 
-        assertEquals(1, results.size)
-        assertTrue(results[0] is SearchResult.TrackResult)
+        assertEquals(listOf("Needle"), rows.titles())
     }
 
     @Test
-    fun `the server's answer is capped at the maximum`() = runBlocking {
-        val remote = FakeRemoteLibrary().apply {
-            // Each page carries a full page of tracks, albums and artists at once,
-            // which is exactly how a result list could overshoot the cap.
-            searchProvider = { _, offset, size ->
-                SearchPage(
-                    tracks = (offset until offset + size).map { libTrack("t$it", title = "qu$it") },
-                    albums = (offset until offset + size).map { libAlbum("a$it", name = "qu$it") },
-                    artists = (offset until offset + size).map { libArtist("r$it", name = "qu$it") },
-                )
-            }
+    fun `a query that matches nothing reads as empty`() = runBlocking {
+        val local = FakeLocalLibrary().apply { seedTracks(libTrack("t1", title = "Nothing")) }
+        val remote = FakeRemoteLibrary().apply { online = false }
+
+        val rows = repo(local, remote).getList(tracks).first()
+
+        assertEquals(0, rows.size)
+    }
+
+    @Test
+    fun `albums and artists are queried the same way`() = runBlocking {
+        val local = FakeLocalLibrary().apply {
+            seedAlbums(libAlbum("a1", name = "Needle Album"), libAlbum("a2", name = "Other"))
+            seedArtists(libArtist("r1", name = "Needle Band"), libArtist("r2", name = "Other"))
         }
+        val remote = FakeRemoteLibrary().apply { online = false }
 
-        val results = repo(FakeLocalLibrary(), remote).search("qu").first()
+        val albums = repo(local, remote)
+            .getList(AlbumList.Library(SortType.RECENTLY_ADDED, SortOrder.ASCENDING, "needle"))
+            .firstWhere { it.size == 1 }
+        val artists = repo(local, remote)
+            .getList(ArtistList.Library(SortType.RECENTLY_ADDED, SortOrder.ASCENDING, "needle"))
+            .firstWhere { it.size == 1 }
 
-        assertEquals("the cap is on the results, not on the offsets asked for", 500, results.size)
-    }
-
-    @Test
-    fun `a server error still falls back to the cache`() = runBlocking {
-        val local = FakeLocalLibrary().apply { seedTracks(libTrack("cached", title = "Needle")) }
-        val remote = FakeRemoteLibrary().apply { searchProvider = { _, _, _ -> error("boom") } }
-
-        val results = repo(local, remote).search("needle").first().items()
-
-        assertEquals(1, results.size)
+        assertEquals("Needle Album", albums[0].observe().last()?.name)
+        assertEquals("Needle Band", artists[0].observe().last()?.name)
     }
 }

@@ -3,9 +3,10 @@ package ch.vitomaiocchi.navidromeclient.ui
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Album
-import ch.vitomaiocchi.navidromeclient.interfaces.types.base.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AbstractList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
@@ -34,20 +35,16 @@ class PageSortRequestTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private val topRated = TrackList.Library(SortType.TOP_RATED, SortOrder.DESCENDING)
+    private val topRatedTracks = TrackList.Library(SortType.TOP_RATED, SortOrder.DESCENDING, "")
+
+    private val topRatedAlbums = AlbumList.Library(SortType.TOP_RATED, SortOrder.DESCENDING, "")
 
     private class RecordingLibrary : FakeMediaLibrary() {
-        val albumSorts = mutableListOf<Pair<SortType, SortOrder>>()
-        val trackLists = mutableListOf<TrackList>()
+        val requests = mutableListOf<AbstractList<*>>()
 
-        override fun getAlbums(sortType: SortType, sortOrder: SortOrder): Flow<LazyList<Album>> {
-            albumSorts += sortType to sortOrder
-            return super.getAlbums(sortType, sortOrder)
-        }
-
-        override fun getTracks(trackList: TrackList): Flow<LazyList<Track>> {
-            trackLists += trackList
-            return super.getTracks(trackList)
+        override fun <T : MediaItem> getList(list: AbstractList<T>): Flow<LazyList<T>> {
+            requests += list
+            return super.getList(list)
         }
     }
 
@@ -67,12 +64,12 @@ class PageSortRequestTest {
     @Test
     fun `albums page asks the library for the top rated sort`() {
         val library = render(AppPage.Albums)
-        assertEquals(listOf(SortType.TOP_RATED to SortOrder.DESCENDING), library.albumSorts)
+        assertEquals(listOf(topRatedAlbums), library.requests.filterIsInstance<AlbumList>())
     }
 
     @Test
     fun `tracks page asks the library for the top rated sort`() {
         val library = render(AppPage.Tracks)
-        assertEquals(listOf(topRated), library.trackLists)
+        assertEquals(listOf(topRatedTracks), library.requests.filterIsInstance<TrackList>())
     }
 }
