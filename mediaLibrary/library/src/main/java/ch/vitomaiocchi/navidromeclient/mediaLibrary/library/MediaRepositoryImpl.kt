@@ -96,4 +96,15 @@ class MediaRepositoryImpl(
     override fun coverArt(item: MediaItem, size: Int): Flow<CoverArt> = sources.coverArt(item, size)
 
     override fun audioSource(track: Track): AudioSource = sources.audioSource(track)
+
+    // --- Offline cache (currently a placeholder in the sources seam) ---
+
+    override fun setOfflineCacheSize(sizes: List<Pair<AbstractList<*>, Int>>, globalMax: Int) =
+        sources.setOfflineCacheSize(sizes, globalMax)
+
+    override fun getOfflineCacheSize(): Flow<List<Triple<AbstractList<*>, Int, Int>>> =
+        sources.getOfflineCacheSize()
+
+    override fun currentlyDownloading(): Flow<Triple<Track?, Int, Int>> =
+        sources.currentlyDownloading()
 }

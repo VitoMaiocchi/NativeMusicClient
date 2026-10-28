@@ -7,6 +7,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AbstractList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
@@ -191,4 +192,10 @@ private object NoSources : MediaSources {
     override fun coverArt(item: MediaItem, size: Int): Flow<CoverArt> =
         flowOf(CoverArt.Missing)
     override fun audioSource(track: Track): AudioSource = AudioSource.Network("stream://${track.id}")
+
+    override fun setOfflineCacheSize(sizes: List<Pair<AbstractList<*>, Int>>, globalMax: Int) = Unit
+    override fun getOfflineCacheSize(): Flow<List<Triple<AbstractList<*>, Int, Int>>> =
+        flowOf(emptyList())
+    override fun currentlyDownloading(): Flow<Triple<Track?, Int, Int>> =
+        flowOf(Triple(null, 0, 0))
 }

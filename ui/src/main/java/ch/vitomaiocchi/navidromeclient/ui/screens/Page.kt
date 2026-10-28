@@ -137,6 +137,8 @@ internal fun AppPageWidget(
 
         AppPage.Search -> SearchPage(nav, library, player)
 
+        AppPage.Settings -> SettingsPage(library)
+
         AppPage.StarredTracks -> TrackListPage(
             title = "Liked Songs",
             trackList = StarredTracksSort,

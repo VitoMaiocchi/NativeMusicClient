@@ -5,6 +5,10 @@ import android.graphics.Bitmap
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -108,5 +112,16 @@ class CoilMediaSourcesTest {
         val source = source(streamUrl = { id -> "http://test/stream/$id" }, loader = { _, _ -> null })
 
         assertEquals(AudioSource.Network("http://test/stream/t1"), source.audioSource(track("al-1")))
+    }
+
+    @Test
+    fun `the offline cache echoes priorities with dummy zero usage and stays idle`() = runTest {
+        val source = source(loader = { _, _ -> null })
+        val albums = AlbumList.Library(SortType.TOP_RATED, SortOrder.DESCENDING, "")
+
+        source.setOfflineCacheSize(listOf(albums to 20), globalMax = 1024)
+
+        assertEquals(listOf(Triple(albums, 0, 0)), source.getOfflineCacheSize().first())
+        assertEquals(Triple(null, 0, 0), source.currentlyDownloading().first())
     }
 }

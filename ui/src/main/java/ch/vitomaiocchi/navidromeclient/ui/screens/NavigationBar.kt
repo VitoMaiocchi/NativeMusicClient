@@ -30,6 +30,7 @@ private val Tabs: List<Tab> = listOf(
     Tab("Albums", AppIcons.Album, AppPage.Albums),
     Tab("Tracks", AppIcons.MusicNote, AppPage.Tracks),
     Tab("Search", AppIcons.Search, AppPage.Search),
+    Tab("Settings", AppIcons.Settings, AppPage.Settings),
 )
 
 private data class Tab(val label: String, val icon: ImageVector, val page: AppPage)

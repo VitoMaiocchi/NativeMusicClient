@@ -9,6 +9,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AbstractList
 import coil3.ImageLoader
 import coil3.disk.DiskCache
 import coil3.disk.directory
@@ -18,7 +19,10 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 /** The disk cache cap. Change this constant, or pass `diskCacheBytes` to the constructor. */
 const val DEFAULT_DISK_CACHE_BYTES: Long = 1024L * 1024 * 1024 // 1 GiB
@@ -58,6 +62,13 @@ class CoilMediaSources internal constructor(
     private val streamUrl: (trackId: String) -> String,
     private val loader: CoverLoader,
 ) : MediaSources {
+
+    /**
+     * Placeholder state for the offline cache. The real downloader does not exist yet, so
+     * this only remembers what the UI configured and reports zero progress; it gives the
+     * settings screen the same flows it will later read from a real cache.
+     */
+    private val offlineCacheSizes = MutableStateFlow<List<Pair<AbstractList<*>, Int>>>(emptyList())
 
     constructor(
         context: Context,
@@ -106,6 +117,26 @@ class CoilMediaSources internal constructor(
      * files, no failure state. The url carries the request's auth.
      */
     override fun audioSource(track: Track): AudioSource = AudioSource.Network(streamUrl(track.id))
+
+    /**
+     * Remembers the priority list so the settings screen can show it. No audio is
+     * downloaded and [globalMax] is accepted but not enforced - this is a placeholder
+     * until a real offline cache exists.
+     */
+    override fun setOfflineCacheSize(sizes: List<Pair<AbstractList<*>, Int>>, globalMax: Int) {
+        offlineCacheSizes.value = sizes
+    }
+
+    /**
+     * One triple per configured priority, with dummy counts: nothing is cached yet, so
+     * every list reports zero downloaded items and zero megabytes.
+     */
+    override fun getOfflineCacheSize(): Flow<List<Triple<AbstractList<*>, Int, Int>>> =
+        offlineCacheSizes.map { sizes -> sizes.map { (list, _) -> Triple(list, 0, 0) } }
+
+    /** Nothing is downloading, so the placeholder is always idle. */
+    override fun currentlyDownloading(): Flow<Triple<Track?, Int, Int>> =
+        flowOf(Triple(null, 0, 0))
 }
 
 /**

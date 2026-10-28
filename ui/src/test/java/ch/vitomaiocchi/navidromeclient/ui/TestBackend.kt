@@ -106,6 +106,14 @@ internal open class FakeMediaLibrary(val playlists: List<Playlist> = emptyList()
     override fun coverArt(item: MediaItem, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
 
     override fun audioSource(track: Track): AudioSource = AudioSource.Network("stream://${track.id}")
+
+    override fun setOfflineCacheSize(sizes: List<Pair<AbstractList<*>, Int>>, globalMax: Int) = Unit
+
+    override fun getOfflineCacheSize(): Flow<List<Triple<AbstractList<*>, Int, Int>>> =
+        flowOf(emptyList())
+
+    override fun currentlyDownloading(): Flow<Triple<Track?, Int, Int>> =
+        flowOf(Triple(null, 0, 0))
 }
 
 internal class FakePlayer : Player {
