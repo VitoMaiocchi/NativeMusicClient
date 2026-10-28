@@ -107,10 +107,18 @@ internal open class FakeMediaLibrary(val playlists: List<Playlist> = emptyList()
 
     override fun audioSource(track: Track): AudioSource = AudioSource.Network("stream://${track.id}")
 
-    override fun setOfflineCacheSize(sizes: List<Pair<AbstractList<*>, Int>>, globalMax: Int) = Unit
+    /** The priorities the page has submitted, reported back like the real source does. */
+    val cacheSizes = MutableStateFlow<List<Pair<AbstractList<*>, Int>>>(emptyList())
+
+    val cacheBudget = mutableListOf<Int>()
+
+    override fun setOfflineCacheSize(sizes: List<Pair<AbstractList<*>, Int>>, globalMax: Int) {
+        cacheBudget += globalMax
+        cacheSizes.value = sizes
+    }
 
     override fun getOfflineCacheSize(): Flow<List<Triple<AbstractList<*>, Int, Int>>> =
-        flowOf(emptyList())
+        cacheSizes.map { sizes -> sizes.map { (list, _) -> Triple(list, 0, 0) } }
 
     override fun currentlyDownloading(): Flow<Triple<Track?, Int, Int>> =
         flowOf(Triple(null, 0, 0))
