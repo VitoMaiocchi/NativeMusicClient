@@ -26,4 +26,30 @@ interface MediaLibrary {
     //Media Sources
     fun coverArt(item: MediaItem, size: Int): Flow<CoverArt>
     fun audioSource(track: Track): AudioSource
+
+    //Offline Audio Cache
+    /**
+     *  Defines the priority of cached audio files.
+     *  The first item in the list gets filled first.
+     *  the Int in sizes Pair means the max amount of items,
+     *  for example max amount of top albums to download.
+     *  globalMax tells the maximal space that can be used in MB
+     */
+    fun setOfflineCacheSize(sizes: List<Pair<AbstractList<*>, Int>>, globalMax: Int)
+
+    /**
+     * This just shows the space used, for each Abstract list
+     * the first Int is the amount of items downloaded
+     * and the second Int is the space in MB used.
+     * Items That are already required from previous item in list
+     * are not included in the space used (but included in the item count).
+     */
+    fun getOfflineCacheSize(): Flow<List<Triple<AbstractList<*>, Int, Int>>>
+
+    /**
+     * Track: currently downloading (null if nothing is downloading)
+     * Int: count of current tracks
+     * Int: total tracks downloading
+     */
+    fun currentlyDownloading(): Flow<Triple<Track?, Int, Int>>
 }
