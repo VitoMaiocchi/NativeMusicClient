@@ -187,4 +187,5 @@ private object NoSources : MediaSources {
         flowOf(emptyList())
     override fun currentlyDownloading(): Flow<Triple<Track?, Int, Int>> =
         flowOf(Triple(null, 0, 0))
+    override fun isAvailableOffline(track: Track): Boolean = false
 }
