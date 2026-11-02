@@ -20,6 +20,7 @@ internal data class AudioRequest(
     val artist: String,
     val durationMs: Long,
     val headers: Map<String, String> = emptyMap(),
+    val isFile: Boolean = false,
 )
 
 internal sealed interface AudioEngineEvent {
@@ -47,6 +48,8 @@ internal interface AudioEngine {
     fun pause()
 
     fun seekTo(positionMs: Long)
+
+    fun updateArtwork(mediaId: String, artwork: ByteArray?) = Unit
 
     fun release()
 }

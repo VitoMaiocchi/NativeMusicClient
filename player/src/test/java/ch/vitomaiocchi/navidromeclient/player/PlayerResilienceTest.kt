@@ -144,7 +144,47 @@ class PlayerResilienceTest {
         runCurrent()
 
         assertEquals("/music/track1.mp3", engine.loaded.last().uri)
+        assertTrue(engine.loaded.last().isFile)
         assertTrue(engine.loaded.last().headers.isEmpty())
+    }
+
+    @Test
+    fun `a stream that keeps failing is retried past the old small limit`() = runTest {
+        val library = FakeLibrary(tracks(5))
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        engine.failOnPlay = true
+        val player = controller(library, engine, maxLoadRetries = Int.MAX_VALUE)
+
+        player.play(list, 0)
+        runCurrent()
+        repeat(10) {
+            advanceTimeBy(1.seconds)
+            runCurrent()
+        }
+        assertTrue(engine.loaded.size > 5)
+
+        engine.failOnPlay = false
+        advanceTimeBy(1.seconds)
+        runCurrent()
+
+        assertEquals(PlayerState.PLAYING, player.state.first())
+        assertEquals("track1", player.currentTrack.first()?.id)
+    }
+
+    @Test
+    fun `the engine receives accurate notification metadata`() = runTest {
+        val library = FakeLibrary(tracks(5))
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine)
+
+        player.play(list, 1)
+        runCurrent()
+
+        val request = engine.loaded.single()
+        assertEquals("track2", request.mediaId)
+        assertEquals("Track 2", request.title)
+        assertEquals("Artist", request.artist)
+        assertEquals(180_000L, request.durationMs)
     }
 
     @Test

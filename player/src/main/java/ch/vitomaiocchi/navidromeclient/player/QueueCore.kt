@@ -40,6 +40,8 @@ internal class QueueCore {
         trackList = list
     }
 
+    fun trackList(): TrackList = trackList
+
     fun setCurrent(track: Track) {
         currentTrack = track
     }
@@ -52,6 +54,24 @@ internal class QueueCore {
         segments.clear()
         segments.addAll(kept)
         val tailStart = from + 1
+        val tailSize = list.size - tailStart
+        if (tailSize > 0) segments.add(RunSegment(nextOrigin++, list, tailStart, tailSize))
+        activeSize = kept.sumOf { it.size }
+        coalesce()
+
+        history.clear()
+        currentTrack = null
+        return list[from]
+    }
+
+    fun stage(list: LazyList<Track>, index: Int): Entry<Track>? {
+        if (list.size <= 0) return null
+        val from = index.coerceIn(0, list.size - 1)
+        val kept = leadingSegments(activeSize)
+
+        segments.clear()
+        segments.addAll(kept)
+        val tailStart = from
         val tailSize = list.size - tailStart
         if (tailSize > 0) segments.add(RunSegment(nextOrigin++, list, tailStart, tailSize))
         activeSize = kept.sumOf { it.size }
@@ -84,6 +104,54 @@ internal class QueueCore {
         if (activeSize > 0) activeSize--
         currentTrack = null
         return entry
+    }
+
+    fun peekHead(): Entry<Track>? {
+        if (currentTrack != null || segments.isEmpty()) return null
+        return entryAt(0)
+    }
+
+    fun peekNext(): Entry<Track>? = segments.firstOrNull()?.let { entryAt(0) }
+
+    fun peekPrevious(): Track? = history.lastOrNull()
+
+    fun export(): StoredQueue = StoredQueue(
+        segments = segments.map { segment ->
+            when (segment) {
+                is RunSegment -> StoredSegment.Run(segment.start, segment.size)
+                is ResolvedSegment -> StoredSegment.Item(segment.track)
+                else -> error("unknown queue segment")
+            }
+        },
+        activeSize = activeSize,
+        current = currentTrack,
+        history = history.toList(),
+    )
+
+    fun restore(stored: StoredQueue, source: LazyList<Track>?): Boolean {
+        val restored = mutableListOf<QueueSegment>()
+        for (segment in stored.segments) {
+            when (segment) {
+                is StoredSegment.Run -> {
+                    if (source == null) continue
+                    if (segment.start < 0 || segment.size <= 0) continue
+                    if (segment.start + segment.size > source.size) continue
+                    restored += RunSegment(nextOrigin++, source, segment.start, segment.size)
+                }
+                is StoredSegment.Item -> restored += ResolvedSegment(nextOrigin++, segment.track)
+            }
+        }
+        if (restored.isEmpty() && stored.current == null) return false
+
+        segments.clear()
+        segments.addAll(restored)
+        coalesce()
+        activeSize = stored.activeSize.coerceIn(0, totalSize())
+        currentTrack = stored.current
+        history.clear()
+        history.addAll(stored.history)
+        entryCache.clear()
+        return true
     }
 
     fun back(): Back {

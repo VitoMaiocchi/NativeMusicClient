@@ -23,16 +23,20 @@ import java.io.File
 internal object StreamingCache {
 
     private const val DIRECTORY = "media_cache"
-    private const val MAX_BYTES = 512L * 1024 * 1024
+    private const val MAX_BYTES = 64L * 1024 * 1024
 
     @Volatile
     private var cache: SimpleCache? = null
 
-    fun get(context: Context): Cache = cache ?: synchronized(this) {
-        cache ?: SimpleCache(
-            File(context.applicationContext.filesDir, DIRECTORY),
-            LeastRecentlyUsedCacheEvictor(MAX_BYTES),
-            StandaloneDatabaseProvider(context.applicationContext),
-        ).also { cache = it }
+    fun get(context: Context): Cache? = cache ?: synchronized(this) {
+        cache ?: try {
+            SimpleCache(
+                File(context.applicationContext.filesDir, DIRECTORY),
+                LeastRecentlyUsedCacheEvictor(MAX_BYTES),
+                StandaloneDatabaseProvider(context.applicationContext),
+            ).also { cache = it }
+        } catch (e: Exception) {
+            null
+        }
     }
 }

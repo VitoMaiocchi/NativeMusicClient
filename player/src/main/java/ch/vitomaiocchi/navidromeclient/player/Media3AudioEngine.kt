@@ -14,6 +14,7 @@ package ch.vitomaiocchi.navidromeclient.player
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -31,6 +32,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.session.MediaSession
+import java.io.File
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -113,19 +115,43 @@ internal class Media3AudioEngine(
         SessionRegistry.publish(session)
         val item = MediaItem.Builder()
             .setMediaId(request.mediaId)
-            .setUri(request.uri)
+            .setUri(uriFor(request))
             .setMediaMetadata(
                 MediaMetadata.Builder()
                     .setTitle(request.title)
                     .setArtist(request.artist)
+                    .setAlbumArtist(request.artist)
+                    .setDurationMs(request.durationMs)
                     .build()
             )
             .build()
-        player.setMediaSource(mediaSourceFactory(request.headers).createMediaSource(item))
+        player.setMediaSource(
+            mediaSourceFactory(request.headers, cache = !request.isFile).createMediaSource(item)
+        )
         player.prepare()
     }
 
-    private fun mediaSourceFactory(headers: Map<String, String>): MediaSource.Factory {
+    override fun updateArtwork(mediaId: String, artwork: ByteArray?) {
+        if (artwork == null) return
+        for (index in 0 until player.mediaItemCount) {
+            val item = player.getMediaItemAt(index)
+            if (item.mediaId != mediaId) continue
+            val metadata = item.mediaMetadata.buildUpon()
+                .setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                .build()
+            player.replaceMediaItem(index, item.buildUpon().setMediaMetadata(metadata).build())
+            return
+        }
+    }
+
+    private fun uriFor(request: AudioRequest): Uri =
+        if (request.isFile && !request.uri.contains("://")) {
+            Uri.fromFile(File(request.uri))
+        } else {
+            Uri.parse(request.uri)
+        }
+
+    private fun mediaSourceFactory(headers: Map<String, String>, cache: Boolean): MediaSource.Factory {
         val upstream = DefaultDataSource.Factory(
             appContext,
             DefaultHttpDataSource.Factory()
@@ -134,11 +160,16 @@ internal class Media3AudioEngine(
                 .setAllowCrossProtocolRedirects(true)
                 .setDefaultRequestProperties(headers),
         )
-        val cached = CacheDataSource.Factory()
-            .setCache(StreamingCache.get(appContext))
-            .setUpstreamDataSourceFactory(upstream)
-            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-        return DefaultMediaSourceFactory(cached)
+        val cache = if (cache) StreamingCache.get(appContext) else null
+        val dataSource = if (cache != null) {
+            CacheDataSource.Factory()
+                .setCache(cache)
+                .setUpstreamDataSourceFactory(upstream)
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        } else {
+            upstream
+        }
+        return DefaultMediaSourceFactory(dataSource)
             .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(LOAD_RETRIES))
     }
 

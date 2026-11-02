@@ -51,6 +51,7 @@ internal class FakeLazyList<T>(private val entries: List<Entry<T>>) : LazyList<T
 
 internal class FakeLibrary(
     private val tracks: List<Track>,
+    private val offlineFlow: Flow<Boolean> = flowOf(false),
     private val sourceFor: (Track) -> AudioSource = { AudioSource.Network("stream/${it.id}") },
 ) : MediaLibrary {
 
@@ -61,7 +62,7 @@ internal class FakeLibrary(
 
     val items: List<Entry<Track>> = tracks.map { track -> FakeEntry(track) { fetchCount++ } }
 
-    override fun offline(): Flow<Boolean> = flowOf(false)
+    override fun offline(): Flow<Boolean> = offlineFlow
 
     @Suppress("UNCHECKED_CAST")
     override fun <T : MediaItem> getList(list: AbstractList<T>): Flow<LazyList<T>> {
@@ -104,6 +105,17 @@ internal class FakeEntry(val track: Track, private val onFetch: () -> Unit) : En
         fetched = true
         onFetch()
         return flowOf(track)
+    }
+}
+
+internal class InMemoryPlayerStore : PlayerStore {
+
+    var saved: StoredPlayer? = null
+
+    override fun load(): StoredPlayer? = saved
+
+    override fun save(player: StoredPlayer) {
+        saved = player
     }
 }
 

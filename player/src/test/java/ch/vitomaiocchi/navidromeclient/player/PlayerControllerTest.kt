@@ -131,6 +131,24 @@ class PlayerControllerTest {
     }
 
     @Test
+    fun `a track ending while paused does not start the next one`() = runTest {
+        val library = FakeLibrary(tracks(5))
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine)
+        player.play(list, 0)
+        runCurrent()
+
+        player.pause()
+        runCurrent()
+        engine.finishTrack()
+        runCurrent()
+
+        assertEquals("track1", player.currentId())
+        assertEquals(PlayerState.PAUSED, player.state.first())
+        assertEquals(1, engine.loaded.size)
+    }
+
+    @Test
     fun `seek stops at the ends of the track`() = runTest {
         val library = FakeLibrary(tracks(5))
         val engine = FakeAudioEngine { testScheduler.currentTime }
