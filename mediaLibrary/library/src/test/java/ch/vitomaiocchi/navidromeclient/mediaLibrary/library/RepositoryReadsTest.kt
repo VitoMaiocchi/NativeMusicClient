@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Tests the single-row and whole-list reads: local answers, remote write-through and refresh behavior while offline.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
@@ -17,15 +28,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The row and whole-list reads: they hand back what the disk holds, write the
- * server's copy through, and a refresh while offline is a non-event.
- */
 class RepositoryReadsTest {
 
     private fun repo(local: FakeLocalLibrary, remote: FakeRemoteLibrary) = MediaRepositoryImpl(remote, local, FakeMediaSources())
-
-    // --- Single rows ---
 
     @Test
     fun `a track read offline answers from the disk`() = runBlocking {
@@ -75,8 +80,6 @@ class RepositoryReadsTest {
         assertTrue("the tracklist must reach disk", local.tracksById.containsKey("x"))
     }
 
-    // --- Whole lists ---
-
     @Test
     fun `playlists read offline answer from the disk`() = runBlocking {
         val local = FakeLocalLibrary().apply { seedPlaylists(libPlaylist("pl", name = "On disk")) }
@@ -106,7 +109,6 @@ class RepositoryReadsTest {
         repository.getList(PlaylistList).firstWhere { it.size == 1 }
         remote.online = false
 
-        // Must not throw; the list the cache holds stands.
         repository.refresh(PlaylistList)
 
         assertEquals("On disk", repository.getList(PlaylistList).first().rows().single().name)
@@ -142,7 +144,6 @@ class RepositoryReadsTest {
     fun `an artist's albums whose list is unchanged still persist the artist row`() = runBlocking {
         val local = FakeLocalLibrary()
         val album = libAlbum("a1", artistId = "ar")
-        // A previous read cached the album, but never the artist row.
         local.seedAlbums(album)
         val remote = FakeRemoteLibrary().apply {
             seedArtistDetail(ArtistDetail(libArtist("ar", name = "Band"), listOf(album)))
@@ -150,9 +151,6 @@ class RepositoryReadsTest {
 
         repo(local, remote).getList(AlbumList.Artist("ar")).firstWhere { it.size == 1 }
 
-        // The disk already knew the length, so the read came back before the wire
-        // did: the row the call carries is written in the background, so it is
-        // waited for.
         awaitUntil { local.artistsById["ar"] != null }
         assertNotNull(
             "the artist row must reach disk even when the album list did not change",

@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui
 
 import androidx.activity.ComponentActivity
@@ -31,12 +39,6 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], qualifiers = "w400dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-/**
- * A long tracklist has to draw every row, not just the ones whose tracks are already
- * cached. The rows the real library hands out resolve in two beats - null while the page is
- * still missing, then the track - so anything that takes only the first emission loses the
- * whole list past the cached page.
- */
 class TrackListPagingTest {
 
     @get:Rule

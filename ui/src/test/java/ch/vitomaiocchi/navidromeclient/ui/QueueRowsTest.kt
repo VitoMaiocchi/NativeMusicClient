@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
@@ -18,13 +26,6 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The rows the queue draws, the arithmetic a drop goes through, and the reads the list
- * costs. The first two have to match what the player does with the same numbers, or the
- * list and the queue it came from disagree the moment a row is dragged; the third is why
- * rows are kept as entries and not as tracks - a queue is put together without reading a
- * row, so a long autoplay tail costs nothing until it is on screen.
- */
 class QueueRowsTest {
 
     private class FakeEntry(val track: Track) : ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry<Track> {

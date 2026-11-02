@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui.util
 
 import androidx.compose.foundation.clickable
@@ -24,13 +32,6 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
 
-/**
- * The rows every list is built from. [ListItem] is art, a title, a subtitle and an
- * optional trailing slot, and the track variants on top of it are what a list, the queue
- * and the player use. The subtitle line is always drawn, even when empty, so rows keep
- * the same height whether or not they carry one, and [MutedInk] and [FaintInk] are the
- * greys those trailing slots are drawn in.
- */
 internal val MutedInk = Color(0x8AFFFFFF)
 
 internal val FaintInk = Color(0x61FFFFFF)

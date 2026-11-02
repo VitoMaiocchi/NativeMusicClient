@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+A thin synchronous wrapper around SQLite. It opens the cache database, runs queries, replaces rows and exposes transactions for the rest of the database module.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.database
 
 import android.content.ContentValues
@@ -6,17 +17,6 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-/**
- * The persistent cache, as a plain synchronous SQLite database.
- *
- * It only ever stores rows: there is no table for a list's order or its length,
- * because every list the library asks for is *derived* from the rows with an
- * `ORDER BY`. That is what keeps the store small - a list is a query, not a
- * thing to maintain.
- *
- * The cache is disposable: it mirrors what the server already has, so a schema
- * change simply drops it and starts again.
- */
 class MusicCache(private val helper: SQLiteOpenHelper) {
 
     fun <T> query(query: String, args: Array<String>? = null, map: (Cursor) -> T): List<T> =
@@ -52,7 +52,6 @@ class MusicCache(private val helper: SQLiteOpenHelper) {
         }
     }
 
-    /** Runs [block] in one transaction, so a page or a playlist lands all at once. */
     fun <T> transaction(block: (SQLiteDatabase) -> T): T {
         val db = helper.writableDatabase
         db.beginTransaction()
@@ -66,7 +65,6 @@ class MusicCache(private val helper: SQLiteOpenHelper) {
     companion object {
         fun open(context: Context): MusicCache = MusicCache(CacheDbHelper(context))
 
-        /** A throwaway cache in memory, for tests. */
         fun inMemory(context: Context): MusicCache = MusicCache(InMemoryDbHelper(context))
     }
 }
@@ -84,12 +82,6 @@ private class InMemoryDbHelper(context: Context) : SQLiteOpenHelper(
     override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = resetSchema(db)
 }
 
-/**
- * Bumped above the version the Room-backed `music.db` shipped with, so a device
- * that already has that file rebuilds it here instead of trying to read tables
- * this schema does not have. The file name stays the same on purpose: the old
- * cache *is* this cache's predecessor, and replacing it is the whole point.
- */
 private const val SCHEMA_VERSION = 3
 
 private class CacheDbHelper(context: Context) : SQLiteOpenHelper(
@@ -105,10 +97,6 @@ private class CacheDbHelper(context: Context) : SQLiteOpenHelper(
     override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = resetSchema(db)
 }
 
-/**
- * Drops every table the file happens to hold, whatever wrote it, and recreates
- * this schema. The cache is disposable, so there is nothing worth migrating.
- */
 private fun resetSchema(db: SQLiteDatabase) {
     val tables = ArrayList<String>()
     db.rawQuery(
@@ -204,9 +192,6 @@ private fun createSchema(db: SQLiteDatabase) {
     db.execSQL("CREATE INDEX tracks_albumId ON tracks(albumId)")
     db.execSQL("CREATE INDEX albums_artistId ON albums(artistId)")
 
-    // One index per sort column and direction, always carrying the `id` tiebreak
-    // the reads append. A page read can then walk the index in order and stop at
-    // its slice, instead of sorting the whole table just to drop all but 50 rows.
     for (column in listOf("createdAt", "playDate", "userRating", "starredAt", "playCount")) {
         db.execSQL("CREATE INDEX tracks_${column}_asc ON tracks($column ASC, id ASC)")
         db.execSQL("CREATE INDEX tracks_${column}_desc ON tracks($column DESC, id ASC)")
@@ -216,7 +201,6 @@ private fun createSchema(db: SQLiteDatabase) {
         db.execSQL("CREATE INDEX artists_${column}_desc ON artists($column DESC, id ASC)")
     }
 
-    // The two fixed orders the detail reads use.
     db.execSQL("CREATE INDEX tracks_album_order ON tracks(albumId, discNumber, trackNumber, id)")
     db.execSQL("CREATE INDEX albums_artist_order ON albums(artistId, year, name)")
 }

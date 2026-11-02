@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Tests that session transport commands drive the custom queue instead of the engine playlist.
+*/
+
 package ch.vitomaiocchi.navidromeclient.player
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
@@ -13,13 +24,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * The session's transport - what the notification, lock screen and Bluetooth
- * buttons call - must move the custom queue, not the engine's one-item playlist.
- * `SessionRoutingPlayer` turns those commands into these [MediaControls] calls;
- * the engine's ExoPlayer needs Android, so the routing is checked through the
- * seam [PlayerController] exposes.
- */
 @OptIn(ExperimentalCoroutinesApi::class)
 class MediaControlsTest {
 

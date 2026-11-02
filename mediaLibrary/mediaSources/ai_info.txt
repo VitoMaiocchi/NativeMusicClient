@@ -1,0 +1,8 @@
+MODULE: :mediaLibrary:mediaSources (Type III)
+PURPOSE: MediaSources implementation: Coil cover art and track audio sources.
+ENTRY POINTS:
+- CoilMediaSources(context, coverArtUrl, streamUrl, diskCacheBytes): MediaSources
+DEPENDS ON: :interfaces, :mediaLibrary:interfaces, Coil
+NOTES:
+- The public constructor hides Coil, Context and URLs from callers.
+- An internal constructor exists so JVM tests can avoid a real image loader.

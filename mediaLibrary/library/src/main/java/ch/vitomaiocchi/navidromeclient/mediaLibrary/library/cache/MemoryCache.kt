@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+A registry of in-memory caches keyed by request. It hands out paged or simple caches so repeated reads of the same request share state.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache
 
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.RemotePage
@@ -6,15 +17,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
-/**
- * One cache per possible request. A paginated request keeps a [PagedMemory]; a
- * whole list or a single row keeps a [SimpleMemory]. Keying by the request means
- * the state outlives the per-read objects built to name it, and two readers of
- * the same request share one dispatch.
- *
- * The cache owns the scope the two sources are dispatched on, so a fill outlives
- * the reader that asked for it and a page is fetched exactly once.
- */
 internal class MemoryCache(
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {

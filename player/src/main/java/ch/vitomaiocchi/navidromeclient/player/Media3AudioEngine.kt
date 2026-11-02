@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+The real audio engine over one ExoPlayer. It plays a single item at a time, builds the MediaSession and serves the streaming cache.
+*/
+
 package ch.vitomaiocchi.navidromeclient.player
 
 import android.app.PendingIntent
@@ -24,24 +35,6 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 
-/**
- * The real backend: one ExoPlayer, one item at a time, driven entirely by the
- * [AudioEngine] contract. Nothing about the queue lives here.
- *
- * It also owns the [MediaSession] the system drives, built over a
- * [SessionRoutingPlayer] that turns the transport into [MediaControls] calls, so
- * the notification and lock-screen buttons move the custom queue rather than
- * this one-item playlist. The session is published through [SessionRegistry] for
- * [PlayerSessionService] to serve, and playback starts that service so the
- * platform has somewhere to post the notification. Artwork is not built yet - see
- * player/README.md.
- *
- * The player is configured for a lossy mobile connection: a network wake lock so
- * playback survives the screen turning off, an audio-focus-aware attribute set,
- * a data source with connect/read timeouts and a retry policy, a larger buffer,
- * per-item request headers, and an on-disk [StreamingCache] so a replay or a
- * short drop never goes back to the network.
- */
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 internal class Media3AudioEngine(
     context: Context,
@@ -56,22 +49,17 @@ internal class Media3AudioEngine(
                 .setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                 .build(),
-            // Take audio focus, so a call or another player pauses or ducks this.
-            /* handleAudioFocus= */ true,
+                                    true,
         )
-        // Pause when the headphones are unplugged rather than blasting the speaker.
         .setHandleAudioBecomingNoisy(true)
-        // Hold the cpu and the radio while audio is playing, so a stream is not cut
-        // when the screen turns off. Needs the WAKE_LOCK permission (the manifest).
         .setWakeMode(C.WAKE_MODE_NETWORK)
         .setLoadControl(
             DefaultLoadControl.Builder()
-                // Buffer a healthy amount so a short drop is absorbed, not heard.
                 .setBufferDurationsMs(
-                    /* minBufferMs= */ 20_000,
-                    /* maxBufferMs= */ 60_000,
-                    /* bufferForPlaybackMs= */ 2_500,
-                    /* bufferForPlaybackAfterRebufferMs= */ 5_000,
+                                       20_000,
+                                       60_000,
+                                               2_500,
+                                                            5_000,
                 )
                 .build()
         )
@@ -81,10 +69,6 @@ internal class Media3AudioEngine(
         context,
         SessionRoutingPlayer(player, controls),
     )
-        // Media3 requires the id to be unique across every session in the process.
-        // Production builds exactly one engine, but tests build one per composition
-        // root, so the id carries a per-instance suffix. Nothing looks the session up
-        // by id - the service takes it from [SessionRegistry].
         .setId("$SESSION_ID-${INSTANCE_IDS.incrementAndGet()}")
         .apply {
             launchIntent(appContext)?.let { setSessionActivity(it) }
@@ -120,20 +104,12 @@ internal class Media3AudioEngine(
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                // Nothing binds to PlayerSessionService (the app drives the
-                // player in-process), so the platform has no service to post the
-                // notification from. Start it once audio is really playing - not
-                // on play() - so Media3 can always put it in the foreground, and a
-                // stream that errors before it plays never leaves a service that
-                // must go foreground within the platform's deadline.
                 if (isPlaying) startSessionService()
             }
         })
     }
 
     override fun load(request: AudioRequest) {
-        // A service destroyed with the notification is recreated by the next bind;
-        // re-publishing here means it finds a live session instead of none.
         SessionRegistry.publish(session)
         val item = MediaItem.Builder()
             .setMediaId(request.mediaId)
@@ -145,18 +121,10 @@ internal class Media3AudioEngine(
                     .build()
             )
             .build()
-        // Built per load so the request's own headers ride along; the cache and the
-        // http timeouts are the same for every load.
         player.setMediaSource(mediaSourceFactory(request.headers).createMediaSource(item))
         player.prepare()
     }
 
-    /**
-     * The source chain for one load: on-disk cache in front of http. The cache is
-     * consulted first, so a replayed or already-buffered track never touches the
-     * network; a miss fetches through [DefaultHttpDataSource] with the load's
-     * headers and fails fast enough (the timeouts) for the retry policy to act.
-     */
     private fun mediaSourceFactory(headers: Map<String, String>): MediaSource.Factory {
         val upstream = DefaultDataSource.Factory(
             appContext,
@@ -169,11 +137,8 @@ internal class Media3AudioEngine(
         val cached = CacheDataSource.Factory()
             .setCache(StreamingCache.get(appContext))
             .setUpstreamDataSourceFactory(upstream)
-            // A cached stream the cache cannot serve falls back to the network.
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         return DefaultMediaSourceFactory(cached)
-            // More retries than the default, so a transient drop is retried at the
-            // source before the player ever hears about it.
             .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(LOAD_RETRIES))
     }
 
@@ -200,9 +165,6 @@ internal class Media3AudioEngine(
         try {
             appContext.startForegroundService(Intent(appContext, PlayerSessionService::class.java))
         } catch (e: IllegalStateException) {
-            // Playback was started where a foreground service may not be (a
-            // background restriction); the audio still plays, just without the
-            // notification until the next foreground start.
             Log.w(TAG, "Could not start the media session service", e)
         }
     }
@@ -211,19 +173,14 @@ internal class Media3AudioEngine(
         const val SESSION_ID = "navidrome-client"
         const val TAG = "Media3AudioEngine"
 
-        /** Give up on a connect after this long, then let the retry policy act. */
         const val CONNECT_TIMEOUT_MS = 15_000
 
-        /** A silent socket this long is treated as a drop rather than hanging. */
         const val READ_TIMEOUT_MS = 15_000
 
-        /** Transient load failures the source retries before the player sees them. */
         const val LOAD_RETRIES = 6
 
-        /** Distinguishes the sessions of several engines in one process (tests). */
         val INSTANCE_IDS = java.util.concurrent.atomic.AtomicLong()
 
-        /** Tapping the notification's body opens the app. */
         fun launchIntent(context: Context): PendingIntent? =
             context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
                 PendingIntent.getActivity(

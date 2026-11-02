@@ -1,13 +1,16 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui.theme
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/**
- * The few sizes the ui hardcodes. [trackAlbumArt] doubles as the low resolution cover
- * size: anything drawn at or below it uses the small image as-is, anything larger puts
- * a blurred copy underneath while the big one loads.
- */
 internal object AppSizes {
     val trackAlbumArt: Dp = 48.dp
     val trackArtCorner: Dp = 6.dp

@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui
 
 import androidx.activity.ComponentActivity
@@ -23,12 +31,6 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/**
- * A library whose connectivity the test decides up front. The page chrome must mark every
- * title while the server is unreachable and stay quiet the rest of the time, and the mark
- * is glued to whichever title is on screen - the header's at the top, the bar's once the
- * page has scrolled - never drawn over it.
- */
 private class OfflineLibrary(
     offline: Boolean,
     playlists: List<Playlist> = emptyList(),

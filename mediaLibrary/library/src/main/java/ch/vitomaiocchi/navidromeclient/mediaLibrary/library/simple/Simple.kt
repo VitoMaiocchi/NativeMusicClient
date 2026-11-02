@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+The single-row half of the MediaLibrary implementation. It reads tracks, albums, artists and playlists by id through simple memory caches.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.simple
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Album as ApiAlbum
@@ -21,31 +32,12 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
-/**
- * The single-row half of [MediaLibrary][ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary]:
- * one entity read by its id, each one page of memory filled from disk and from the
- * wire together.
- *
- * An album or an artist detail call carries more than the row it names - a
- * tracklist, an albums list - and that part is written straight to disk, which is
- * what makes an offline read of the list possible.
- */
 internal class Simple(
     private val remote: RemoteLibrary,
     private val local: LocalLibrary,
     private val cache: MemoryCache,
 ) {
 
-    /**
-     * The row an id names, whichever of the four kinds it is.
-     *
-     * The public read names a type as well as an id, but an id does not say which
-     * kind it belongs to - the four share one namespace - and the type parameter is
-     * not something the call can see once it is inside here. The disk often can say,
-     * though: a row lives in exactly one of the four tables. When no table holds it,
-     * the wire settles it. Either way the read then goes through the one memory that
-     * kind owns, exactly as a read of a known kind would.
-     */
     @Suppress("UNCHECKED_CAST")
     fun <T : MediaItem> item(id: String): Flow<T?> = flow {
         val row: Flow<MediaItem?> = when (knownKind(id) ?: wireKind(id)) {
@@ -58,7 +50,6 @@ internal class Simple(
         emitAll(row.map { it as T? })
     }
 
-    /** Which table holds [id]; null when none of them does. */
     private suspend fun knownKind(id: String): ItemKind? = when {
         local.track(id) != null -> ItemKind.Track
         local.album(id) != null -> ItemKind.Album
@@ -67,13 +58,6 @@ internal class Simple(
         else -> null
     }
 
-    /**
-     * Which kind the wire holds [id] as, for an id no table holds. Each kind is
-     * asked in turn, on the memory that owns it, so the call the answer costs is the
-     * same one that fills the cache and writes the detail through. Only the wire's
-     * own answer counts - the page the disk filled first is empty and would name a
-     * kind the id does not belong to.
-     */
     private suspend fun wireKind(id: String): ItemKind? = when {
         trackMemory(id).wire()?.isNotEmpty() == true -> ItemKind.Track
         albumMemory(id).wire()?.isNotEmpty() == true -> ItemKind.Album
@@ -97,10 +81,6 @@ internal class Simple(
         albumMemory(id).flow().map { rows -> rows.firstOrNull()?.toApi() }
 
     private fun albumMemory(id: String): SimpleMemory<LibAlbum> {
-        // The detail call yields the album and its tracklist together. Only the
-        // album row is cached; the tracklist is written straight to disk, which is
-        // what makes an offline album read possible. That write must happen even
-        // when the row is one an albums list already cached, so it rides [onRemote].
         var children: List<LibTrack> = emptyList()
         return cache.simple(
             key = "album-row:$id",
@@ -115,7 +95,6 @@ internal class Simple(
         artistMemory(id).flow().map { rows -> rows.firstOrNull()?.toApi() }
 
     private fun artistMemory(id: String): SimpleMemory<LibArtist> {
-        // As above: the artist row is cached, the albums the call carries are not.
         var children: List<LibAlbum> = emptyList()
         return cache.simple(
             key = "artist-row:$id",
@@ -130,8 +109,6 @@ internal class Simple(
         playlistMemory(id).flow().map { rows -> rows.firstOrNull()?.toApi() }
 
     private fun playlistMemory(id: String): SimpleMemory<LibPlaylist> {
-        // The playlist and its entries arrive together; the entries are rewritten
-        // on every answered call so a cached row cannot hide a stale tracklist.
         var row: LibPlaylist? = null
         var children: List<LibTrack> = emptyList()
         return cache.simple(
@@ -146,5 +123,4 @@ internal class Simple(
     }
 }
 
-/** The four kinds an id can name, in the order they are looked up. */
 private enum class ItemKind { Track, Album, Artist, Playlist }

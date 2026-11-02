@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
 import androidx.compose.foundation.clickable
@@ -77,24 +85,6 @@ import ch.vitomaiocchi.navidromeclient.ui.util.cover
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 
-/**
- * The page shape and every page drawn in it.
- *
- * [AppPageWidget] routes an [AppPage] to its page: playlists, albums, an artist, search,
- * and the one tracklist page that backs Top Tracks, Liked Songs, an album and a playlist.
- * [PageTemplate] is the chrome they share - a header that scrolls away under a pinned title
- * bar whose title fades in as the header's slides under it - and [PageHeader], [HeaderTitle]
- * and [TitleBar] are its pieces. The offline mark travels with whichever title is on
- * screen: exactly one of the two is composed at a time.
- *
- * The lazy rows resolve their own entry through [rememberEntryValue], which remembers the
- * value as the row's rather than the entry's, so a refresh - which re-emits fresh entries
- * for every row - does not blank the whole list. While a page is loading, [LoadingPage]
- * holds still for [SpinnerDelayMillis] so a warm read never flashes a spinner on the way to
- * content it already had. [rememberFlow] pins the flow a page reads, because the library
- * hands back a fresh one per call, and [row] and [rows] lay full width content out on a grid
- * that is otherwise built for tiles.
- */
 private const val NoQuery = ""
 
 private val LibrarySort = TrackList.Library(SortType.TOP_RATED, SortOrder.DESCENDING, NoQuery)

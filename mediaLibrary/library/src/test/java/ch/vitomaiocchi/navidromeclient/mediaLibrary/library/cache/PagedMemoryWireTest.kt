@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Tests the wire side of a paged cache: which pages are requested, how often, and how detail answers are spread across pages.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache
 
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.RemotePage
@@ -15,15 +26,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The wire half of a paginated cache: which page is asked for, how many times, and
- * how a whole-list detail answer is spread over the pages it covers.
- *
- * A page is fetched while the wire has not confirmed it; once confirmed, or once
- * the wire said it has nothing, it is never asked again. A detail call answers for
- * the whole request rather than one page, so its rows are split across every page
- * they cover and written through as one list.
- */
 class PagedMemoryWireTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -67,7 +69,6 @@ class PagedMemoryWireTest {
         assertEquals((0 until 120).map { "d$it" }, memory.read(0, 120))
         assertEquals("only the offset the detail was asked at reaches the wire", listOf(0), offsets)
 
-        // Pages one and two were filled by the split and are wire-confirmed.
         assertEquals((50 until 110).map { "d$it" }, memory.read(50, 60))
         assertEquals(listOf(0), offsets)
     }
@@ -148,7 +149,6 @@ class PagedMemoryWireTest {
         memory.read(PAGE_SIZE, 1)
         assertEquals("a failed page is not hammered", 1, calls.count { it == PAGE_SIZE })
 
-        // A page never seen before is still worth one attempt.
         memory.read(2 * PAGE_SIZE, 1)
         assertEquals(1, calls.count { it == 2 * PAGE_SIZE })
     }
@@ -169,7 +169,6 @@ class PagedMemoryWireTest {
         val versionBefore = memory.version.value
         val storesBefore = stores.get()
 
-        // A row appears past the first page; the head page is unchanged.
         rows.set((0 until 61).map { "d$it" })
         memory.refresh()
 
@@ -212,7 +211,7 @@ class PagedMemoryWireTest {
         val version = memory.version.value
 
         online = false
-        memory.refresh() // must not throw
+        memory.refresh()
 
         assertEquals("an unanswered refresh must not re-emit", version, memory.version.value)
         assertEquals("an unanswered refresh must keep the pages it holds", (0 until 120).toList(), memory.read(0, 120))
@@ -232,7 +231,6 @@ class PagedMemoryWireTest {
             detail = true,
         )
 
-        // Only the head page is read; page one stays unconfirmed.
         assertEquals((0 until 10).map { "d$it" }, memory.read(0, 10))
         val version = memory.version.value
         val storesBefore = stores.get()

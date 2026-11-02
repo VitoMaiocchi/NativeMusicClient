@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
 import androidx.compose.foundation.Canvas
@@ -66,21 +74,6 @@ import ch.vitomaiocchi.navidromeclient.ui.util.cover
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberAccentColor
 import kotlin.time.Duration
 
-/**
- * The player in one piece: the mini row that sits on the navigation bar and the full screen
- * sheet it grows into. [PlayerWidget] takes a factor running 0..1 over that growth, and past
- * [ExpandFade] the mini row has crossfaded away and the sheet has taken its place at
- * whatever height it currently has.
- *
- * The full size is laid out at its natural height and revealed by the height of the box
- * around it, so nothing inside reflows while the sheet is dragged, and the half that is not
- * being drawn is not composed at all: an invisible row would still take taps off the top of
- * the sheet. [MiniPlayer] fills the unplayed part of its bar with the surface colour and
- * draws the played part over the top of it, and [ExpandedPlayer] puts the blurred cover
- * outside its padded column so the art reaches the very top of the sheet. [SeekBar] is
- * drawn rather than themed: a track, a thumb and the quiet circle under it while it is
- * held.
- */
 @Composable
 internal fun PlayerWidget(
     player: Player,

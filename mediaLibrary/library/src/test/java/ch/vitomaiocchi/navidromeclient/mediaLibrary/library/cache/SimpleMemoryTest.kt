@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Tests the whole-list cache: local answers, unchanged refreshes and stable readers.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache
 
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.awaitUntil
@@ -14,10 +25,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * The whole-list cache answers with what it holds, and a refresh that finds the
- * value unchanged neither writes it back nor disturbs the reader.
- */
 class SimpleMemoryTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -35,7 +42,7 @@ class SimpleMemoryTest {
         }
 
         assertEquals(listOf("a"), memory.flow().first())
-        delay(50) // let the wire half land
+        delay(50)
         val afterFill = stores.get()
 
         memory.refresh()
@@ -73,7 +80,6 @@ class SimpleMemoryTest {
         assertEquals(listOf("a"), memory.flow().first())
         delay(50)
 
-        // Must not throw; the value the disk gave stands.
         memory.refresh()
 
         assertEquals(listOf("a"), memory.flow().first())
@@ -123,7 +129,6 @@ class SimpleMemoryTest {
         ) { stored.incrementAndGet() }
 
         assertEquals("the disk answer is handed back first", listOf("a"), memory.flow().first())
-        // The wire answer then supersedes it.
         delay(200)
         assertEquals(listOf("b"), memory.flow().first())
         assertEquals("the server's rows must be written through", 1, stored.get())

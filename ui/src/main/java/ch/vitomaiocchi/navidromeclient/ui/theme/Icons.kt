@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui.theme
 
 import androidx.compose.ui.graphics.Color
@@ -6,13 +14,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 
-/**
- * Placeholder icons: the shapes are Material's, so the layout is the one the design
- * calls for, but the project has no icon set of its own yet. Everything the ui draws
- * comes from here, so swapping in the real set means editing this file and nothing else.
- * Every icon is built with a black fill because Compose's `Icon` tints whatever it is
- * given.
- */
 internal object AppIcons {
     val PlayArrow = icon("PlayArrow", "M8 5v14l11-7z")
 

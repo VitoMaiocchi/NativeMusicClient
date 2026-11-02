@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
@@ -33,17 +41,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/**
- * Regression test for a cache read that is invalidated while it is being
- * collected.
- *
- * A cache-first read loads rows from Room, then a background revalidation writes
- * new rows. That write invalidates what the reader is holding, so the flow has to
- * hand back a fresh list rather than reuse the stale one. The backend is a
- * loopback HTTP stub, so the test is deterministic and does not need a server. It
- * also counts requests: the revalidation must converge rather than spin in a
- * write -> invalidate -> refresh loop.
- */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class PagedLibraryInvalidationTest {
@@ -99,8 +96,6 @@ class PagedLibraryInvalidationTest {
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { _, error -> escaped.compareAndSet(null, error) }
         try {
-            // Seed the cache: the first read has to hit the backend. The refresh is
-            // fired in the background, so wait until it has reached the wire.
             runBlocking {
                 withTimeout(30_000) {
                     revalidate(repository)
@@ -109,8 +104,6 @@ class PagedLibraryInvalidationTest {
             }
             val seededCalls = calls()
 
-            // A revalidation lands *while* the presenter is collecting the cached
-            // list. The flow must deliver a fresh, non-empty list.
             val page = runBlocking {
                 withTimeout(20_000) {
                     launch(Dispatchers.IO) {
@@ -121,8 +114,6 @@ class PagedLibraryInvalidationTest {
                 }
             }
 
-            // Let any invalidation-triggered read settle, and catch a crash on the
-            // way if the list it re-used was stale.
             val deadline = System.currentTimeMillis() + 3_000
             while (System.currentTimeMillis() < deadline &&
                 escaped.get() == null &&
@@ -143,7 +134,6 @@ class PagedLibraryInvalidationTest {
         }
     }
 
-    /** A minimal loopback Navidrome-ish backend: `/auth/login` plus paged lists. */
     private class StubBackend {
         private val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
         private val running = AtomicReference(true)

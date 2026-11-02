@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
 import androidx.activity.compose.BackHandler
@@ -48,18 +56,6 @@ import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
 import kotlin.math.roundToInt
 
-/**
- * The whole app: the page that is open, the player above it and the queue above that. The
- * three are one sheet pulled up in two steps - collapsed shows the mini player above the
- * navigation bar, expanded the player alone, queue the queue - so the drag between them is
- * one gesture on one value: the [AnchoredDraggableState] anchors sit at 0, -growth and
- * -2 * growth, and factor() maps the live offset onto 0..2, read only from layout and draw.
- * With nothing playing the sheet is pinned collapsed, the queue running out taking the
- * player with it, and back closes the sheet one stop at a time before it pops pages.
- * SheetConnection lets upward drags through to the sheet until it is fully open and passes
- * leftover downward ones to the top of the queue, and animatedHeight sizes a box from a
- * pixel value that is still moving.
- */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun HomeScreen(

@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+The Player implementation. It owns the queue and player state, drives an AudioEngine and retries failed loads.
+*/
+
 package ch.vitomaiocchi.navidromeclient.player
 
 import android.content.Context
@@ -24,36 +35,16 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
-/**
- * The player. It owns the queue, decides what plays and when, and holds the
- * state the ui watches; everything below it - the actual decoding, buffering and
- * output - is an [AudioEngine].
- *
- * Laziness is the point. A tracklist is handed over as a [LazyList] whose rows
- * nobody has read yet; the player reads exactly one row, the row about to play,
- * and only when it is about to play. Skipping reads one more. The tail of a ten
- * thousand row list is never touched, which is why the queue stores runs of rows
- * rather than rows, and never a materialized track.
- *
- * Construction is by hand: :app builds it with the real engine, tests build it
- * with a fake. See the secondary constructor.
- */
 class PlayerController internal constructor(
     private val library: MediaLibrary,
     private val scope: CoroutineScope,
     engineFactory: (MediaControls) -> AudioEngine,
-    /**
-     * How many times a failed load is retried before the player gives up and holds
-     * the track paused. Bounded so a permanently unreachable url does not spin.
-     */
     private val maxLoadRetries: Int = DEFAULT_MAX_LOAD_RETRIES,
-    /** How long to wait before retry number `n` (1-based). Backs off by default. */
     private val retryDelay: (Int) -> Duration = { attempt ->
         DEFAULT_RETRY_BASE * (1 shl (attempt - 1).coerceIn(0, MAX_RETRY_SHIFT))
     },
 ) : Player, MediaControls {
 
-    /** The real thing: an ExoPlayer in this context's process. */
     constructor(context: Context, library: MediaLibrary, scope: CoroutineScope) : this(
         library,
         scope,
@@ -64,11 +55,6 @@ class PlayerController internal constructor(
     private val scrobbler = Scrobbler(library, scope)
     private val queueCore = QueueCore()
 
-    /**
-     * Rows already read, so a track that has played before is not fetched again
-     * when [previous] walks back to it. Identity-keyed: rows are told apart by
-     * identity, as the ui tells them apart.
-     */
     private val resolved = IdentityHashMap<Entry<Track>, Track>()
 
     private val _state = MutableStateFlow(PlayerState.STOPPED)
@@ -79,25 +65,16 @@ class PlayerController internal constructor(
 
     private var playWhenReady = false
 
-    /**
-     * Bumped by every command that changes what should be playing. A resolve
-     * that finishes after a newer command is stale and is dropped, so a slow
-     * fetch cannot resurrect the track the user already skipped past.
-     */
     private var generation = 0
 
     private var ticker: Job? = null
 
-    /** The request the current track is (or should be) playing, for a retry/reload. */
     private var lastRequest: AudioRequest? = null
 
-    /** The pending automatic retry, if any. Cancelled by any newer command. */
     private var retryJob: Job? = null
 
-    /** How many retries of the current track have already been spent. */
     private var retryAttempt = 0
 
-    /** True when the current track failed to load and needs a reload before playing. */
     private var needsReload = false
 
     override val state: Flow<PlayerState> = _state.asStateFlow()
@@ -108,8 +85,6 @@ class PlayerController internal constructor(
 
     init {
         scope.launch { engine.events.collect(::onEngineEvent) }
-        // One poller for the life of the player: the engine's clock only has to
-        // be watched while something is playing.
         ticker = scope.launch {
             while (true) {
                 delay(POSITION_POLL_MS)
@@ -124,7 +99,6 @@ class PlayerController internal constructor(
             val items = library.getList(trackList).first()
             if (gen != generation || items.size == 0) return@launch
 
-            // The user's own queue outlives the tracklist it was built on.
             val picked = queueCore.start(items, index) ?: return@launch
             queueCore.setTrackList(trackList)
             emitQueue()
@@ -140,10 +114,6 @@ class PlayerController internal constructor(
             resolveAndStart(head, 0, gen)
             return
         }
-        // A load that died has nothing loaded to resume, so "play" means reload
-        // and carry on from where it stopped rather than a silent no-op. A track
-        // the library could not resolve at all has nothing to reload: it stays
-        // held, and the user skips past it.
         if (needsReload && lastRequest == null) return
         playWhenReady = true
         if (needsReload) {
@@ -179,19 +149,14 @@ class PlayerController internal constructor(
     override fun previous() {
         generation++
         when (val back = queueCore.back()) {
-            // The track is already in hand, so there is nothing to read.
             is Back.Move -> {
                 emitQueue()
                 beginTrack(back.track, 0)
             }
-            // The first track of the tracklist: there is nowhere to go, so play
-            // it again from the top.
             Back.Restart -> {
                 retryAttempt = 0
                 val request = lastRequest
                 if (needsReload && request != null) {
-                    // It failed and has nothing loaded, so seeking would be a
-                    // no-op: load it again instead.
                     needsReload = false
                     _position.value = Duration.ZERO
                     engine.load(request)
@@ -213,8 +178,6 @@ class PlayerController internal constructor(
         _position.value = clamped
     }
 
-    // The media controls (notification / lock screen / Bluetooth) route here, so
-    // they move the queue above rather than the engine's one-item playlist.
     override fun onPlay() {
         play()
     }
@@ -236,7 +199,6 @@ class PlayerController internal constructor(
     }
 
     override fun queueAdd(track: Track) {
-        // The track is in hand, so the row it becomes never has to be read.
         queueCore.add(track)
         emitQueue()
     }
@@ -251,7 +213,6 @@ class PlayerController internal constructor(
         emitQueue()
     }
 
-    /** Stops the engine and the poller. Called once, from the process owner. */
     fun release() {
         ticker?.cancel()
         ticker = null
@@ -261,7 +222,6 @@ class PlayerController internal constructor(
         engine.release()
     }
 
-    /** Reads the row and, if it is still the one that should play, starts it. */
     private fun resolveAndStart(item: Entry<Track>, positionMs: Long, gen: Int) {
         scope.launch {
             val track = resolve(item) ?: return@launch
@@ -272,8 +232,6 @@ class PlayerController internal constructor(
 
     private suspend fun resolve(item: Entry<Track>): Track? {
         resolved[item]?.let { return it }
-        // A row something already read comes straight from peek; only a row that
-        // is still unknown is worth a flow.
         val track = item.peek() ?: item.observe().firstOrNull { it != null } ?: return null
         resolved[item] = track
         return track
@@ -288,15 +246,12 @@ class PlayerController internal constructor(
         _state.value = PlayerState.BUFFERING
         emitQueue()
 
-        // A new track starts with a fresh retry budget.
         retryJob?.cancel()
         retryJob = null
         retryAttempt = 0
 
         val request = requestFor(track)
         if (request == null) {
-            // The library could not resolve a source for this row: hold so the
-            // user can move on, rather than tear the queue down over one bad row.
             lastRequest = null
             needsReload = false
             _state.value = PlayerState.PAUSED
@@ -308,7 +263,6 @@ class PlayerController internal constructor(
         scrobbler.onTrack(track)
     }
 
-    /** Turns a track into something the engine can load, or null if it cannot. */
     private fun requestFor(track: Track): AudioRequest? =
         when (val source = library.audioSource(track)) {
             is AudioSource.Network -> AudioRequest(
@@ -328,11 +282,9 @@ class PlayerController internal constructor(
                 durationMs = track.duration.inWholeMilliseconds,
             )
 
-            // Nothing to point the engine at.
             AudioSource.Failed -> null
         }
 
-    /** Loads a request and, if asked, resumes at [positionMs] before playing. */
     private fun loadCurrent(request: AudioRequest, positionMs: Long) {
         _position.value = positionMs.milliseconds
         engine.load(request)
@@ -340,7 +292,6 @@ class PlayerController internal constructor(
         engine.play()
     }
 
-    /** Reloads the current track from scratch, resuming where it stopped. */
     private fun restartCurrent() {
         val request = lastRequest ?: return
         retryJob?.cancel()
@@ -350,23 +301,15 @@ class PlayerController internal constructor(
         loadCurrent(request, _position.value.inWholeMilliseconds)
     }
 
-    /**
-     * A load failed while the user wanted it playing: reload it after a backoff,
-     * up to [maxLoadRetries] times. This is what turns a one-second drop on a
-     * train into a brief silence instead of a dead player.
-     */
     private fun scheduleRetry() {
         val request = lastRequest ?: return
         if (retryAttempt >= maxLoadRetries) return
         retryAttempt++
         val wait = retryDelay(retryAttempt)
-        // Remember where it died: the reload must not start the track over.
         val positionMs = _position.value.inWholeMilliseconds
         retryJob?.cancel()
         retryJob = scope.launch {
             delay(wait)
-            // A pause, a skip or a stop in the meantime wins: only a track that is
-            // still the one wanted gets reloaded.
             if (!playWhenReady || !queueCore.hasCurrent || lastRequest !== request) return@launch
             needsReload = false
             loadCurrent(request, positionMs)
@@ -380,21 +323,16 @@ class PlayerController internal constructor(
 
             AudioEngineEvent.Ready -> {
                 if (!queueCore.hasCurrent) return
-                // It played, so the connection is back: a later drop gets a fresh
-                // budget rather than inheriting this track's spent retries.
                 retryAttempt = 0
                 needsReload = false
                 _state.value = if (playWhenReady) PlayerState.PLAYING else PlayerState.PAUSED
                 refreshPosition()
             }
 
-            // The track ran out on its own: move on as if the user had skipped.
             AudioEngineEvent.Ended -> next()
 
             is AudioEngineEvent.Failed -> {
                 if (!queueCore.hasCurrent) return
-                // The engine has nothing loaded any more, so it cannot be resumed
-                // where it stopped; a reload is needed before it can play again.
                 needsReload = true
                 _state.value = PlayerState.PAUSED
                 if (playWhenReady) scheduleRetry()
@@ -435,10 +373,8 @@ class PlayerController internal constructor(
     private companion object {
         const val POSITION_POLL_MS = 250L
 
-        /** Retries of one failed load before the player gives up and waits. */
         const val DEFAULT_MAX_LOAD_RETRIES = 3
 
-        /** Ceiling on the exponential backoff: retryN = base * 2^(N-1). */
         const val MAX_RETRY_SHIFT = 5
 
         val DEFAULT_RETRY_BASE = 1.seconds

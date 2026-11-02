@@ -1,6 +1,4 @@
 # Gradle
-# Anchored to nothing, so every module's outputs are covered - which is what
-# makes a new module safe by default rather than needing its own .gitignore.
 .gradle/
 build/
 .kotlin/

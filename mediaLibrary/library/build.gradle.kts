@@ -1,9 +1,18 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Gradle configuration for the library module. It declares the Android library and the coroutine test dependencies.
+*/
+
 plugins {
     alias(libs.plugins.android.library)
 }
 
-// The library logic. Implements the public MediaLibrary purely in terms of the
-// two seams, so it never names a protocol or a table.
 android {
     namespace = "ch.vitomaiocchi.navidromeclient.mediaLibrary.library"
     compileSdk {

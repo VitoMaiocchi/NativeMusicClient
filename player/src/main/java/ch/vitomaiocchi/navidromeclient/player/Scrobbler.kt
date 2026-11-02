@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Watches playback position and reports a play once enough of the track has been heard.
+*/
+
 package ch.vitomaiocchi.navidromeclient.player
 
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
@@ -6,14 +17,6 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/**
- * Reports a play once the listener has heard enough of it: at least half the
- * track, or a minute, whichever comes first. Each play is counted once - a
- * second look at the position, however many the ticker makes, reports nothing
- * more. A new track (or the same track started again) begins a new play.
- *
- * The report leaves on [scope] so a slow server never blocks the clock.
- */
 internal class Scrobbler(
     private val library: MediaLibrary,
     private val scope: CoroutineScope,
@@ -36,7 +39,6 @@ internal class Scrobbler(
         if (reported || positionMs < thresholdMs) return
         reported = true
         scope.launch {
-            // A failed scrobble is not worth taking playback down for.
             runCatching { library.scrobble(playing, now().milliseconds) }
         }
     }

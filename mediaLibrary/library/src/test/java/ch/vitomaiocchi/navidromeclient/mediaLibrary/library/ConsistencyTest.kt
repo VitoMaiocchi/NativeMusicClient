@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Tests that rows and detail pages held stale on disk are corrected by the server before they are handed back.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
@@ -12,11 +23,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Disk and server disagree, and the server wins: a row the cache holds stale is
- * corrected before it is handed back, and a detail that shrank or grew is
- * reflected once it has been re-read.
- */
 class ConsistencyTest {
 
     private val library = TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.ASCENDING, "")
@@ -54,7 +60,6 @@ class ConsistencyTest {
         repository.getList(library).firstWhere { it.size == 1 }
         awaitUntil { local.tracksById.getValue("t1").title == "Fresh" }
 
-        // A second read must come from the confirmed page, not from disk again.
         val rows = repository.getList(library).firstWhere { it.size == 1 }
         assertEquals("Fresh", (rows[0].observe().last() as Track?)?.title)
     }
@@ -69,13 +74,6 @@ class ConsistencyTest {
         assertEquals(listOf("d0", "d1", "d2"), (0 until rows.size).map { (rows[it].observe().last() as Track?)?.id })
     }
 
-    // --- A detail that moved ---
-
-    /**
-     * The titles the album reads as, waiting for it to have [rows] rows when one is
-     * named. A refresh is fired and forgotten, so the read is waited for rather
-     * than assumed: the flow re-emits when the refresh rewrites the cache.
-     */
     private suspend fun albumTitles(
         repository: MediaRepositoryImpl,
         albumId: String,

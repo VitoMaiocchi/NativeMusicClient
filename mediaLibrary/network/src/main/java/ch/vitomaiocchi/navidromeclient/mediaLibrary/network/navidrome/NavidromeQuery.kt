@@ -1,15 +1,19 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Query enums, the shared JSON configuration and the URL builder for the Navidrome REST API.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome
 
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
-/**
- * Shared Json instance for every Navidrome payload.
- *
- * `encodeDefaults = false` / `explicitNulls = false` matter for PUT/POST: the
- * REST layer treats the keys present in the body as the fields to update, so a
- * DTO serialised with defaults omitted becomes a partial update for free.
- */
 internal val ndJson = Json {
     ignoreUnknownKeys = true
     coerceInputValues = true
@@ -17,13 +21,11 @@ internal val ndJson = Json {
     explicitNulls = false
 }
 
-/** `_order` values. */
 enum class SortOrder(val wire: String) {
     ASC("ASC"),
     DESC("DESC"),
 }
 
-/** Values accepted by Navidrome's `_sort` query parameter for `GET /api/song`. */
 enum class SongSort(val wire: String) {
     PLAY_DATE("playDate"),
     RECENTLY_ADDED("recently_added"),
@@ -47,7 +49,6 @@ enum class SongSort(val wire: String) {
     RANDOM("random"),
 }
 
-/** Values accepted by `GET /api/album` `_sort`. */
 enum class AlbumSort(val wire: String) {
     RECENTLY_ADDED("recently_added"),
     PLAY_DATE("playDate"),
@@ -63,7 +64,6 @@ enum class AlbumSort(val wire: String) {
     RANDOM("random"),
 }
 
-/** Values accepted by `GET /api/artist` `_sort`. */
 enum class ArtistSort(val wire: String) {
     RECENTLY_ADDED("recently_added"),
     PLAY_DATE("playDate"),
@@ -78,16 +78,6 @@ enum class ArtistSort(val wire: String) {
     RANDOM("random"),
 }
 
-/**
- * Query options understood by every Navidrome REST collection.
- *
- * The server's grammar (`deluan/rest`):
- * - `_start` / `_end`  offset pagination, `_end` is exclusive;
- * - `_sort` / `_order` field + `ASC|DESC`;
- * - any non-underscore parameter is a filter; a repeated parameter is an `IN`
- *   list. Fields ending in `id` match exactly, everything else is a
- *   case-insensitive `LIKE 'value%'`.
- */
 data class RestQuery(
     val offset: Int? = null,
     val size: Int? = null,
@@ -95,7 +85,6 @@ data class RestQuery(
     val order: SortOrder? = null,
     val filters: Map<String, Any?> = emptyMap(),
 ) {
-    /** Appends this query to [base] (`base` must already be an absolute URL). */
     fun toUrl(base: String): String {
         val builder = base.toHttpUrl().newBuilder()
         offset?.let { builder.addQueryParameter("_start", it.toString()) }
@@ -147,5 +136,4 @@ data class RestQuery(
     }
 }
 
-/** A page of a collection plus the server's `X-Total-Count`. */
 data class NavidromePage<T>(val items: List<T>, val total: Int)

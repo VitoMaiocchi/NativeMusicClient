@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui
 
 import android.graphics.Bitmap
@@ -37,12 +45,6 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], qualifiers = "w400dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-/**
- * What the player draws on, read off the pixels: the page behind it, the mini row along
- * the bottom, and the colour the cover art lends both. A drawing bug is the kind of thing
- * a semantics tree cannot see, so these tests look at what was painted rather than at what
- * was composed.
- */
 class PlayerSheetTest {
 
     @get:Rule

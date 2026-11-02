@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
 import androidx.compose.foundation.background
@@ -20,11 +28,6 @@ import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 
-/**
- * The bottom tab bar: one icon per tab, evenly spaced and kept clear of the system
- * navigation bar. Each tab pushes with `newStack = true`, so it opens a stack of its own
- * instead of piling onto whatever was being browsed under another one.
- */
 private val Tabs: List<Tab> = listOf(
     Tab("Playlists", AppIcons.QueueMusic, AppPage.Playlists),
     Tab("Albums", AppIcons.Album, AppPage.Albums),

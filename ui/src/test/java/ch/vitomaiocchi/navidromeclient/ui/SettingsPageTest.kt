@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui
 
 import androidx.activity.ComponentActivity
@@ -27,12 +35,6 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], qualifiers = "w400dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-/**
- * The settings tab's cache editor: picking a kind and then a sort becomes one priority the
- * library is asked to fill, a second pick appends rather than replaces, and removing a row
- * sends the rest. The fake reports the priorities back, so the page is checked against what
- * it actually submitted.
- */
 class SettingsPageTest {
 
     @get:Rule

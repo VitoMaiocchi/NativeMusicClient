@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Tests queue playback, advancing, seeking and state under virtual time.
+*/
+
 package ch.vitomaiocchi.navidromeclient.player
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
@@ -22,7 +33,6 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Virtual time throughout, so three minute tracks cost nothing. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlayerControllerTest {
 
@@ -33,7 +43,6 @@ class PlayerControllerTest {
 
     private fun tracks(n: Int) = (1..n).map { testTrack(it) }
 
-    /** Reads each row's track, which is how a row is named in the assertions. */
     private suspend fun ids(items: LazyList<Track>): List<String> =
         (0 until items.size).map { items[it].observe().first()!!.id }
 
@@ -55,7 +64,6 @@ class PlayerControllerTest {
         assertEquals("track6", player.currentId())
         assertEquals(PlayerState.PLAYING, player.state.first())
         assertEquals(3.minutes, player.duration.first())
-        // The row that plays is the only row read: the 114 behind it are not.
         assertEquals(1, library.fetchCount)
         assertEquals(114, player.passive().size)
     }
@@ -163,12 +171,10 @@ class PlayerControllerTest {
         player.queueAdd(testTrack(51))
         assertEquals(listOf("track50", "track51"), ids(player.queued()))
 
-        // Index 0 is the first queued row; dropping it at index 3 leaves the queued section.
         player.queueMove(0, 3)
         assertEquals(listOf("track51"), ids(player.queued()))
         assertEquals(listOf("track2", "track3", "track50"), ids(player.passive()).take(3))
 
-        // And back up again: it is queued once more.
         player.queueMove(3, 0)
         assertEquals(listOf("track50", "track51"), ids(player.queued()))
     }
@@ -205,14 +211,12 @@ class PlayerControllerTest {
         runCurrent()
 
         assertEquals("track1", player.currentId())
-        // The track that was playing is queued again, so it is not lost.
         assertEquals(listOf("track2"), ids(player.queued()))
 
         player.next()
         runCurrent()
         assertEquals("track2", player.currentId())
         assertTrue(ids(player.queued()).isEmpty())
-        // Walking back replayed a row already read; nothing new was fetched.
         assertEquals(2, library.fetchCount)
     }
 
@@ -278,12 +282,10 @@ class PlayerControllerTest {
         runCurrent()
         player.queueAdd(testTrack(50))
 
-        // Index 0 is the first queued row, not the current track.
         player.queueRemove(0)
         assertTrue(ids(player.queued()).isEmpty())
         assertEquals("track1", player.currentId())
 
-        // The queue is now track2, track3, track4, ... so index 2 is track4.
         player.queueRemove(2)
         assertFalse(ids(player.passive()).contains("track4"))
     }
@@ -327,12 +329,10 @@ class PlayerControllerTest {
         runCurrent()
         assertTrue(library.scrobbles.isEmpty())
 
-        // Past the one minute threshold for a three minute track.
         advanceTimeBy(31.seconds)
         runCurrent()
         assertEquals(listOf("track1"), library.scrobbles)
 
-        // And never twice for the same play.
         advanceTimeBy(60.seconds)
         runCurrent()
         assertEquals(listOf("track1"), library.scrobbles)

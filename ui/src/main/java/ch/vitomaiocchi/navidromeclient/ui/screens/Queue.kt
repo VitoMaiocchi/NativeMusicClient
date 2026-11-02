@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
 import androidx.compose.foundation.background
@@ -55,23 +63,6 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.ReorderableLazyListState
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-/**
- * The queue: one list under three headings - the track that is playing, the rows the user
- * queued behind it, then what will follow on its own - where only the queued rows can be
- * dragged and they carry a handle that says so. The track that is playing alone has no
- * handle, which is what keeps it in place, and the sheet is told a drag is in the air so it
- * does not read the gesture as a pull towards the player.
- *
- * [QueueRows] mirrors the player's queue and keeps the rows as the player's own [Entry]
- * handles, reading one only when it is drawn, so a queue whose autoplay tail is a ten
- * thousand row tracklist costs the same to sync as an empty one. A dropped row is moved
- * there and told to the player in the same breath, so the list never waits for the player
- * before it shows the drop. Where a row sits is not fixed to a section: both halves are one
- * list with one boundary, and a row in the air carries the boundary with it, so a queued row
- * dropped among the autoplay rows stays there - the player counts the queued rows, so a row
- * crossing the split takes one with it, and [pinned] mirrors that rule while the drag is
- * still in the air.
- */
 private val SectionHeading = TextStyle(
     fontSize = 11.sp,
     fontWeight = FontWeight.Bold,

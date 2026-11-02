@@ -1,14 +1,17 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui.theme
 
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-/**
- * The text styles the ui names. Same caveat as [AppColors]: the Flutter side keeps them
- * in a `theme.dart` that was not handed over, so these are Material's sizes at the
- * weights the layouts imply.
- */
 internal object AppTextStyles {
     val listTitle = TextStyle(
         fontSize = 16.sp,

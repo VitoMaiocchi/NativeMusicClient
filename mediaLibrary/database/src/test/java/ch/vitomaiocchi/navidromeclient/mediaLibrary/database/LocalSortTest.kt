@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Tests that every sort type and order maps to the correct SQLite ordering, and that updates and playlist order survive a round trip.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.database
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
@@ -19,12 +30,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/**
- * The cache has to be orderable by every [SortType] on its own: sorting is what
- * lets a list survive the server being away, and the rows carry one column per
- * sort key for exactly that. This pins each column to its [SortType], and pins
- * the list shapes the library reads a tracklist through.
- */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class LocalSortTest {
@@ -74,7 +79,6 @@ class LocalSortTest {
         library.updatePlaylistContent(playlist("p1"), listOf(tracks[2], tracks[0], tracks[1]))
 
         assertEquals(listOf("c", "a", "b"), library.getTracks(TrackList.Playlist("p1"), 0, IDS.size).map { it.id })
-        // The album list is a filter, not the whole cache.
         assertEquals(IDS, library.getTracks(TrackList.Album("album"), 0, IDS.size).map { it.id })
         assertEquals(emptyList<String>(), library.getTracks(TrackList.Album("nope"), 0, IDS.size).map { it.id })
     }
@@ -185,8 +189,6 @@ class LocalSortTest {
         )
     }
 
-    // --- Fixture ---
-
     private fun expected(sort: SortType, order: SortOrder): List<String> =
         VALUES.getValue(sort).entries.sortedBy { it.value }.let { ascending ->
             (if (order == SortOrder.ASCENDING) ascending else ascending.reversed()).map { it.key }
@@ -242,7 +244,6 @@ class LocalSortTest {
     private companion object {
         val IDS = listOf("a", "b", "c")
 
-        // Distinct values per column per row, so an expected order is unambiguous.
         val VALUES = mapOf(
             SortType.MOST_PLAYED to mapOf("a" to 1L, "b" to 3L, "c" to 2L),
             SortType.RECENTLY_LISTENED to mapOf("a" to 10L, "b" to 30L, "c" to 20L),

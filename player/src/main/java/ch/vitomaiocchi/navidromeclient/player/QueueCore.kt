@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+The queue as plain data. It stores runs of a source list, resolves rows lazily and tracks the current track and history.
+*/
+
 package ch.vitomaiocchi.navidromeclient.player
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
@@ -8,23 +19,6 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
-/**
- * The queue, as plain data. It stores *runs* of a source list, not items: a
- * fifty thousand song album is one segment, and a hand-picked track is a segment
- * of size 1. Nothing here materializes a track; a row is resolved only when it
- * is about to play.
- *
- * Layout:
- * ```
- *   segments:  [ active ][ passive ]        // everything after the current row
- *                ^activeSize
- *   history:   [ already played ]
- *   current:   the track that is playing
- * ```
- * [activeSize] counts the leading rows the user queued. The rest is the autoplay
- * continuation of the tracklist. Only [snapshot] exposes the queue, and it does
- * so as two [LazyList]s that read their runs on demand.
- */
 internal class QueueCore {
 
     private val segments = mutableListOf<QueueSegment>()
@@ -33,11 +27,9 @@ internal class QueueCore {
     private val history = ArrayDeque<Track>()
     private var trackList: TrackList = TrackList.Empty
 
-    /** One entry per row ever asked for, so a row keeps its identity across edits. */
     private val entryCache = HashMap<RowKey, Entry<Track>>()
     private var nextOrigin = 1L
 
-    /** The track that is playing, or the one that will when it is resolved. */
     val current: Track? get() = currentTrack
 
     val hasCurrent: Boolean get() = currentTrack != null
@@ -52,11 +44,6 @@ internal class QueueCore {
         currentTrack = track
     }
 
-    /**
-     * Begins a tracklist at [index]. What the user already queued rides along
-     * after the new current row; the rows before [index] are dropped because
-     * they never played, and history is cleared. Returns the row to resolve.
-     */
     fun start(list: LazyList<Track>, index: Int): Entry<Track>? {
         if (list.size <= 0) return null
         val from = index.coerceIn(0, list.size - 1)
@@ -75,19 +62,11 @@ internal class QueueCore {
         return list[from]
     }
 
-    /**
-     * Queues [track] at the end of the user's rows. The track is already in
-     * hand, so the segment it becomes never has to be read.
-     */
     fun add(track: Track) {
         insertItemAt(activeSize, ResolvedSegment(nextOrigin++, track))
         activeSize++
     }
 
-    /**
-     * Steps to the next row, or null at the end of the queue. The row is returned
-     * as an [Entry] and becomes current only once the caller resolves it.
-     */
     fun advance(): Entry<Track>? {
         if (segments.isEmpty()) return null
         currentTrack?.let { history.addLast(it) }
@@ -98,7 +77,6 @@ internal class QueueCore {
         return entry
     }
 
-    /** Makes the head of the queue current without a tracklist behind it. */
     fun playHead(): Entry<Track>? {
         if (currentTrack != null || segments.isEmpty()) return null
         val entry = entryAt(0)
@@ -108,11 +86,6 @@ internal class QueueCore {
         return entry
     }
 
-    /**
-     * Steps back one row, if there is history. The row being left behind is
-     * re-pinned into the queued section, so going back and then forward plays
-     * the same track again instead of silently losing it.
-     */
     fun back(): Back {
         val cur = currentTrack ?: return Back.None
         if (history.isEmpty()) return Back.Restart
@@ -123,11 +96,6 @@ internal class QueueCore {
         return Back.Move(previous)
     }
 
-    /**
-     * Moves a queue row, in the interface's indices: the queue with the current
-     * row left out. Crossing the queued/autoplay boundary moves the boundary
-     * with it.
-     */
     fun move(from: Int, to: Int) {
         val size = totalSize()
         if (from !in 0 until size || to !in 0 until size) return
@@ -146,7 +114,6 @@ internal class QueueCore {
         }
     }
 
-    /** Drops a queue row by the interface's index. The current row is never one of them. */
     fun remove(index: Int) {
         if (index !in 0 until totalSize()) return
         splitAt(index)
@@ -165,10 +132,6 @@ internal class QueueCore {
         entryCache.clear()
     }
 
-    /**
-     * The queue as the interface hands it out: two immutable views over the same
-     * short segment list. Building one copies segment references, never rows.
-     */
     fun snapshot(): Queue {
         val snapshotSegments = segments.toList()
         val total = snapshotSegments.sumOf { it.size }
@@ -180,8 +143,6 @@ internal class QueueCore {
             passiveQueue = QueueLazyList(snapshotSegments, active, total - active, entryCache),
         )
     }
-
-    // --- Segment plumbing ---
 
     private fun totalSize(): Int = segments.sumOf { it.size }
 
@@ -196,7 +157,6 @@ internal class QueueCore {
         if (first.size == 1) segments.removeAt(0) else segments[0] = first.sub(1, first.size - 1)
     }
 
-    /** Inserts [segment] so that it starts at row [index]. */
     private fun insertItemAt(index: Int, segment: QueueSegment) {
         if (index >= totalSize()) {
             segments.add(segment)
@@ -207,7 +167,6 @@ internal class QueueCore {
         segments.add(segmentIndex, segment)
     }
 
-    /** Makes sure a segment boundary exists at [index]. */
     private fun splitAt(index: Int) {
         if (index <= 0 || index >= totalSize()) return
         val (segmentIndex, segment, offset) = locate(segments, index)
@@ -236,10 +195,6 @@ internal class QueueCore {
         return out
     }
 
-    /**
-     * Merges neighbours that are the same run of the same source, so moving a row
-     * away and back does not leave the segment count creeping up.
-     */
     private fun coalesce() {
         var i = 0
         while (i < segments.size - 1) {
@@ -255,10 +210,8 @@ internal class QueueCore {
     }
 }
 
-/** How a queued row is told from every other one. */
 private data class RowKey(val origin: Long, val index: Int)
 
-/** A window into an immutable source list, or a single already-resolved track. */
 private interface QueueSegment {
     val origin: Long
     val size: Int
@@ -291,11 +244,6 @@ private class ResolvedSegment(override val origin: Long, val track: Track) : Que
     override fun sub(from: Int, count: Int): QueueSegment = this
 }
 
-/**
- * One of the queue's two halves. It is a window over the whole segment list, so
- * slicing is O(1) and a row is only looked up - and its entry only created -
- * when the caller asks for it by index.
- */
 private class QueueLazyList(
     private val segments: List<QueueSegment>,
     private val from: Int,
@@ -327,14 +275,10 @@ private fun locate(segments: List<QueueSegment>, index: Int): Triple<Int, QueueS
     throw IndexOutOfBoundsException("index $index is outside the queue")
 }
 
-/** What [QueueCore.back] found behind the current row. */
 internal sealed interface Back {
-    /** There is history: play [track] from the top. */
     data class Move(val track: Track) : Back
 
-    /** This is the first track of the tracklist: play it again. */
     data object Restart : Back
 
-    /** Nothing is playing. */
     data object None : Back
 }

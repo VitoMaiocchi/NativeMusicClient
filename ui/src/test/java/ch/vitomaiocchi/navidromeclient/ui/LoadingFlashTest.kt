@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui
 
 import androidx.activity.ComponentActivity
@@ -27,12 +35,6 @@ import org.robolectric.annotation.GraphicsMode
 private val FlashAlbums: List<Album> =
     (1..20).map { Album("album$it", "cover$it", "Album $it", "Artist $it", "artist$it", 0) }
 
-/**
- * Opening a screen whose rows are already in hand must not flash the loading spinner,
- * which is earned only by a read that genuinely has to wait. The page is driven a frame at
- * a time so the first moments after it opens can be inspected, and the fakes hold their
- * answer until the test releases it.
- */
 private class GateLibrary : FakeMediaLibrary() {
     private val gate = CompletableDeferred<Unit>()
 

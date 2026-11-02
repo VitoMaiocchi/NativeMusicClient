@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Tests the write actions against fake seams: optimistic local writes, rollback on refusal and fire-and-forget scrobbling.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library
 
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.toApi
@@ -10,15 +21,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The writes: a rating is optimistic and rolls back when refused, a star is
- * mirrored on whichever row the cache holds, and a scrobble is fire-and-forget.
- */
 class ActionsTest {
 
     private fun repo(local: FakeLocalLibrary, remote: FakeRemoteLibrary) = MediaRepositoryImpl(remote, local, FakeMediaSources())
-
-    // --- Rating ---
 
     @Test
     fun `a rating is written to disk at once and sent to the server`() = runBlocking {
@@ -52,8 +57,6 @@ class ActionsTest {
         assertEquals(listOf("missing" to 3), remote.ratingCalls)
         assertEquals(0, local.tracksById.size)
     }
-
-    // --- Starred ---
 
     @Test
     fun `starring a track records when it was starred`() = runBlocking {
@@ -107,8 +110,6 @@ class ActionsTest {
 
         assertEquals(listOf("unknown" to true), remote.starredCalls)
     }
-
-    // --- Scrobble ---
 
     @Test
     fun `a scrobble is sent with its timestamp in milliseconds`() = runBlocking {

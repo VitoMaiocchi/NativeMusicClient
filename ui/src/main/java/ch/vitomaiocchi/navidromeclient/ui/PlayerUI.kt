@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui
 
 import androidx.compose.runtime.Composable
@@ -10,16 +18,6 @@ import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.ui.screens.HomeScreen
 import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
 
-/**
- * The ui's entry point and the state it is driven by. [PlayerUI] is the one way in: the app
- * hands over the two interfaces it has wired and gets the whole ui back, theme included,
- * while everything below it stays internal. [AppPage] is one screen, the variants that take
- * an id being the ones the user drilled into. [AppNavigationViewModel] holds the stack of
- * pages and how far the player is pulled up, in place of the riverpod notifier the Flutter
- * side uses: a tab opens a stack of its own rather than piling onto whatever was being
- * browsed, and the root page is never popped. [PlayerSheet] is named after the sheet rather
- * than after `PlayerState`, which in `:interfaces` already means playing or paused.
- */
 @Composable
 fun PlayerUI(library: MediaLibrary, player: Player) {
     val nav = remember { AppNavigationViewModel() }

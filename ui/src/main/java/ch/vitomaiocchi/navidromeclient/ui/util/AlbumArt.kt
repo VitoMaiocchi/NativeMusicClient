@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui.util
 
 import androidx.compose.animation.Crossfade
@@ -44,20 +52,6 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.paletteOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
-/**
- * Everything drawn from cover art, plus the colours the art lends to the ui.
- *
- * [CoverModel] names the art without holding it, and the extension properties below turn
- * a track, album, artist or playlist into one; the two data objects are the covers the ui
- * makes up itself, Liked Songs (drawn by [StarArt]) and nothing.
- *
- * [AlbumArt] fills the caller's constraints: up to [AppSizes.trackAlbumArt] the small
- * image is used as it is, above it a blurred copy holds the space while the crisp one
- * fades in over it, and [PlaceholderArt] sits underneath so a slot never collapses.
- * [AlbumArtBlurred] is that same art faded out towards the bottom, for a page header or
- * the expanded player. [rememberAccentColor] takes the loudest swatch out of the art so
- * the player can tint the swipe reveal, the progress bar and the seek bar to it.
- */
 internal sealed interface CoverModel {
     val id: String
 
@@ -78,7 +72,6 @@ internal sealed interface CoverModel {
         override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(artist, sizePx)
     }
 
-    // A playlist cover is minted per request, so both sizes the ui asks it for must match.
     data class OfPlaylist(val playlist: Playlist) : CoverModel {
         override val id get() = playlist.coverArt
         override fun flow(library: MediaLibrary, sizePx: Int) =

@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui.util
 
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -30,12 +38,6 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/**
- * A row that can be pulled to the right to reveal [color], running [onSwipe] if it is let
- * go past [SwipeThreshold] and always springing back, so the action stays repeatable
- * instead of removing the row. The reveal is capped at [SwipeMaxDrag] so the colour
- * behind it never runs out.
- */
 private val SwipeThreshold = 40.dp
 private val SwipeMaxDrag = 80.dp
 private const val SwipeSnapBackMillis = 200
@@ -95,7 +97,6 @@ internal fun SwipeableTile(
     }
 }
 
-/** Holds the spring-back animation so a new drag can cut it short. */
 private class SnapBack {
     var job: Job? = null
 }

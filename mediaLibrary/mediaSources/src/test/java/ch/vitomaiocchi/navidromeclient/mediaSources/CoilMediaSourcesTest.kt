@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Tests the internal Coil seam: cover requests, sizes and audio source construction without a real network or image loader.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaSources
 
 import android.content.Context
@@ -39,7 +50,6 @@ class CoilMediaSourcesTest {
         offline = false,
     )
 
-    /** Uses the internal seam, so no network or real Coil loader is involved. */
     private fun source(
         coverArtUrl: (String, Int) -> String = { id, size -> "http://test/$id/$size" },
         streamUrl: (String) -> String = { id -> "http://test/stream/$id" },

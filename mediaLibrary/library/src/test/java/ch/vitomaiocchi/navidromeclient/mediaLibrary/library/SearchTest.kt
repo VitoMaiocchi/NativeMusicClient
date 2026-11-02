@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Tests that a search query is part of the cache key and flows through the same cache-first, revalidate-later path.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
@@ -14,11 +25,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * A search is a sorted list with one more word in it: the query is simply part of
- * what names the request, so it is filtered by the disk and, like every other list,
- * handed back from the cache first and revalidated against the wire.
- */
 class SearchTest {
 
     private val tracks = TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.ASCENDING, "needle")

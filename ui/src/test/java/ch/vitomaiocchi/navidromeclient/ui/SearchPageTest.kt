@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui
 
 import androidx.activity.ComponentActivity
@@ -37,11 +45,6 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], qualifiers = "w400dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-/**
- * The search tab: a query goes to the library after typing pauses, and the three typed answers
- * are split into one group per kind under its own heading. The grouping is checked both as a
- * plain list and on the running page.
- */
 class SearchPageTest {
 
     @get:Rule
@@ -51,7 +54,6 @@ class SearchPageTest {
     private val album = Album("albumX", "coverX", "An Album", "Album Artist", "artistX", 0)
     private val artist = Artist("artistX", "coverX", "An Artist")
 
-    /** Records the query each kind was read with, as that is what the page sends. */
     private class SearchLibrary(
         private val trackHits: List<Track> = emptyList(),
         private val albumHits: List<Album> = emptyList(),

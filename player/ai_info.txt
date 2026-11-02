@@ -1,0 +1,10 @@
+MODULE: :player (Type III)
+PURPOSE: Player implementation over Media3/ExoPlayer with a custom persistent queue and a media session.
+ENTRY POINTS:
+- PlayerController(context, library, scope): Player
+- PlayerSessionService: foreground media service
+- PlaybackHost: process-wide player holder
+DEPENDS ON: :interfaces, Media3
+NOTES:
+- PlayerController owns the queue; ExoPlayer plays one item at a time through AudioEngine.
+- Tests use the internal PlayerController constructor with a fake AudioEngine.

@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Tests retry and recovery when a stream drops or a source cannot be loaded.
+*/
+
 package ch.vitomaiocchi.navidromeclient.player
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
@@ -17,14 +28,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The "the network blipped and the player died" cases: a stream that drops for a
- * moment must be picked back up where it stopped, a stream that never comes back
- * must give up rather than spin, and a source the library cannot resolve must not
- * take the queue with it.
- *
- * Virtual time throughout, with a one second retry so the tests stay instant.
- */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlayerResilienceTest {
 
@@ -57,12 +60,10 @@ class PlayerResilienceTest {
         assertEquals(20.seconds, player.position.first())
         assertEquals(1, engine.loaded.size)
 
-        // The connection dies mid-track.
         engine.fail()
         runCurrent()
         assertEquals(PlayerState.PAUSED, player.state.first())
 
-        // A second later the same track is playing again, from where it stopped.
         advanceTimeBy(1.seconds)
         runCurrent()
         assertEquals(2, engine.loaded.size)
@@ -75,7 +76,6 @@ class PlayerResilienceTest {
     fun `a source that never comes back stops retrying instead of spinning`() = runTest {
         val library = FakeLibrary(tracks(5))
         val engine = FakeAudioEngine { testScheduler.currentTime }
-        // Every load fails: the url is dead, not merely dropped.
         engine.failOnPlay = true
         val player = controller(library, engine, maxLoadRetries = 2)
 
@@ -87,11 +87,9 @@ class PlayerResilienceTest {
         runCurrent()
         advanceTimeBy(1.seconds)
         runCurrent()
-        // Long after the budget was spent, nothing is still looping.
         advanceTimeBy(60.seconds)
         runCurrent()
 
-        // The first load plus exactly two retries, then it gave up and holds.
         assertEquals(3, engine.loaded.size)
         assertEquals(PlayerState.PAUSED, player.state.first())
     }
@@ -100,7 +98,6 @@ class PlayerResilienceTest {
     fun `pressing play after a failure reloads rather than staying stuck`() = runTest {
         val library = FakeLibrary(tracks(5))
         val engine = FakeAudioEngine { testScheduler.currentTime }
-        // No automatic retry: this is only about the user's play recovering it.
         val player = controller(library, engine, maxLoadRetries = 0)
 
         player.play(list, 0)
@@ -133,7 +130,6 @@ class PlayerResilienceTest {
         advanceTimeBy(30.seconds)
         runCurrent()
 
-        // One load, and the user's pause was respected: no reload loop.
         assertEquals(1, engine.loaded.size)
         assertEquals(PlayerState.PAUSED, player.state.first())
     }
@@ -177,8 +173,6 @@ class PlayerResilienceTest {
         player.play(list, 0)
         runCurrent()
 
-        // Nothing was loadable, so it holds on the track - but the queue survives,
-        // so the user can move on.
         assertTrue(engine.loaded.isEmpty())
         assertEquals(PlayerState.PAUSED, player.state.first())
         assertEquals("track1", player.currentTrack.first()?.id)

@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Maps Subsonic DTOs to the internal library row types.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.network.subsonic
 
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibAlbum

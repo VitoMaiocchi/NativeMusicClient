@@ -1,17 +1,13 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui.theme
 
-/**
- * The colours a piece of cover art lends to the ui, in the spirit of the Flutter side's
- * `palette_generator`: one loud "vibrant" swatch and one quiet "muted" one, each also
- * offered light and dark, so the player can tint the swipe reveal, the progress bar and
- * the seek bar to whatever is playing. A null means the art had nothing to give and the
- * caller falls back.
- *
- * [paletteOf] makes one pass over the pixels, bucketed by hue, whether they are vibrant
- * at all and how light they are. Vibrant swatches are ranked by how colourful they are,
- * muted ones by how much of the art they cover, and the dominant one is the busiest
- * bucket.
- */
 internal data class Palette(
     val vibrant: Int? = null,
     val lightVibrant: Int? = null,
@@ -28,7 +24,6 @@ private const val DarkestVibrant = 0.25f
 
 private const val HueBins = 12
 
-/** Hue bin, then muted-or-not, then lightness: six buckets per hue bin. */
 private const val Buckets = HueBins * 6
 
 internal fun paletteOf(pixels: IntArray): Palette {

@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+The LocalLibrary implementation backed by SQLite. It maps each library read and write to a query over the cached rows, with paging, sorting and text filters.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.database
 
 import android.content.ContentValues
@@ -18,20 +29,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * The one [LocalLibrary]: a SQLite cache.
- *
- * It stores rows and answers with queries. A list is only ever a `WHERE` plus an
- * `ORDER BY` over the rows it holds, so there is no second structure to keep in
- * sync with them.
- *
- * The cache is a *fallback*: it holds whatever the network already produced, is
- * read for a fast first paint, and answers alone when the server is unreachable.
- */
 class SqliteLocalLibrary(private val cache: MusicCache) : LocalLibrary {
-
-    // --- Reads. Each one walks its sort index with LIMIT/OFFSET, so a page costs
-    // the page rather than the whole table. The sizes are counts: cheap to ask. ---
 
     override suspend fun getTracks(trackList: TrackList, offset: Int, size: Int): List<LibTrack> = io {
         if (size <= 0 || offset < 0) return@io emptyList()
@@ -151,8 +149,6 @@ class SqliteLocalLibrary(private val cache: MusicCache) : LocalLibrary {
         cache.queryFirst("SELECT * FROM playlists WHERE id = ?", arrayOf(id), ::playlist)
     }
 
-    // --- Writes ---
-
     override suspend fun updateTracks(tracks: List<LibTrack>) = io {
         cache.replaceAll("tracks", tracks.map { it.toValues() })
     }
@@ -191,7 +187,6 @@ class SqliteLocalLibrary(private val cache: MusicCache) : LocalLibrary {
         }
     }
 
-    /** SQLite is blocking, so every call above hops off the caller's thread here. */
     private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
     private fun count(sql: String, args: Array<String>? = null): Int =
@@ -201,9 +196,6 @@ class SqliteLocalLibrary(private val cache: MusicCache) : LocalLibrary {
         fun create(context: Context): SqliteLocalLibrary = SqliteLocalLibrary(MusicCache.open(context))
     }
 }
-
-// --- SQL bits. A column or a direction cannot be bound, so they come from fixed
-// maps (never from user input) and are interpolated; only the page is bound. ---
 
 private fun orderColumn(sortType: SortType): String = when (sortType) {
     SortType.RECENTLY_ADDED -> "createdAt"
@@ -219,23 +211,11 @@ private fun direction(order: SortOrder): String =
 private fun likeEscape(value: String): String =
     value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
-/**
- * The `WHERE` clause a list's query adds, or nothing when it is blank: one query
- * matches the rows whose [clause] fields match it. It is a `LIKE` so a partial
- * word finds its rows, and it is wrapped in `%` on both sides so the match can
- * start anywhere in the field - the disk answers with every row that could be
- * meant, and the server, which matches from the start, narrows that answer when
- * it answers.
- */
 private fun filter(clause: String, query: String): String =
     if (query.isBlank()) "" else "WHERE $clause"
 
-/** The bound values [filter] needs, one per `?` its clause carries; empty for no query. */
 private fun filterArgs(query: String, count: Int): Array<String> =
     if (query.isBlank()) emptyArray() else Array(count) { "%${likeEscape(query)}%" }
-
-// --- Row <-> domain mapping. Durations are stored as milliseconds because SQLite
-// has no Duration; timestamps are already epoch millis so they sort in SQL. ---
 
 private fun Cursor.text(column: String): String = getString(getColumnIndexOrThrow(column))
 

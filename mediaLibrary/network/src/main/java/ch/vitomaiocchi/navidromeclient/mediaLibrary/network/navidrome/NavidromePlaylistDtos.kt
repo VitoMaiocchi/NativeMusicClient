@@ -1,9 +1,19 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Serializable DTOs for the Navidrome playlist payloads.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 
-/** `model.Playlist` as returned by `/api/playlist`. */
 @Serializable
 data class NavidromePlaylistDto(
     val id: String,
@@ -21,17 +31,11 @@ data class NavidromePlaylistDto(
     val externalImageUrl: String? = null,
     val createdAt: String? = null,
     val updatedAt: String? = null,
-    /** Smart-playlist criteria; opaque because its shape is user-defined. */
     val rules: JsonElement? = null,
     val evaluatedAt: String? = null,
     val tracks: List<NavidromeSongDto>? = null,
 )
 
-/**
- * `model.PlaylistTrack`. The server marshals the embedded `MediaFile` inline,
- * so this is not `@Serializable`: [Navidrome] decodes the raw JSON object into a
- * [NavidromeSongDto] and keeps the three playlist-specific columns alongside it.
- */
 data class NavidromePlaylistTrackDto(
     val id: String,
     val mediaFileId: String,

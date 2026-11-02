@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+LazyList implementations over lists that are already resident in memory.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.lazy
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
@@ -5,11 +16,8 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
-/** A [LazyList] over a list that is already in memory. */
 internal class EagerLazyList<T>(private val items: List<T>) : LazyList<T> {
 
-    // Entries are handles, not values, and a caller may ask for the same row many
-    // times: hand back the one it already has so a row's identity is stable.
     private val entries = HashMap<Int, Entry<T>>()
 
     override val size: Int get() = items.size
@@ -19,7 +27,6 @@ internal class EagerLazyList<T>(private val items: List<T>) : LazyList<T> {
         entries[index]?.let { return it }
         val value = items[index]
         return object : Entry<T> {
-            // The whole list is in memory, so the row is always already known.
             override fun peek(): T = value
             override fun observe(): Flow<T?> = flowOf(value)
         }.also { entries[index] = it }
@@ -34,19 +41,11 @@ internal class EagerLazyList<T>(private val items: List<T>) : LazyList<T> {
 
 internal fun <T> emptyLazyList(): LazyList<T> = EagerLazyList(emptyList())
 
-/**
- * A [LazyList] of a known [size] whose rows are produced on demand. Only the
- * indices a caller actually asks for cost an [Entry], so a list that names a
- * hundred thousand rows stays free until something looks at one.
- */
 internal class LambdaLazyList<T>(
     override val size: Int,
     private val entryAt: (Int) -> Entry<T>,
 ) : LazyList<T> {
 
-    // Only the rows that have been asked for are held, so a list that names a
-    // hundred thousand rows still costs the handful it has actually shown. The
-    // same index hands back the same entry, which lets a caller remember on it.
     private val entries = HashMap<Int, Entry<T>>()
 
     override fun get(index: Int): Entry<T> {

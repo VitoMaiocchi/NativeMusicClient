@@ -1,12 +1,15 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 plugins {
     alias(libs.plugins.android.library)
 }
 
-// The composition root of the mediaLibrary tree. This is the only project in the
-// subtree that sees network, database and library; it builds them from the
-// credentials, wires them together and hands :app a MediaLibrary. The three
-// collaborators are `implementation` dependencies and never appear in a
-// signature :app can reach.
 android {
     namespace = "ch.vitomaiocchi.navidromeclient.mediaLibrary"
     compileSdk {
@@ -24,8 +27,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
-    // The offline paths are verified on the JVM against a real SQLite cache:
-    // Robolectric supplies the Context and SQLite without a device.
     testOptions {
         unitTests {
             isIncludeAndroidResources = true

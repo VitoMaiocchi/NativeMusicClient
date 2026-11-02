@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Fake seams for the library tests, including a local library and a remote library whose writes can be made to fail.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
@@ -37,8 +48,6 @@ import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withTimeout
-
-// --- Builders. Defaults are deterministic so a row can be compared by value. ---
 
 internal fun libTrack(
     id: String,
@@ -104,10 +113,6 @@ internal fun libPlaylist(
     updatedAt: Long? = null,
     ownerName: String = "owner",
 ): LibPlaylist = LibPlaylist(id, name, coverArt, songCount, duration, createdAt, updatedAt, ownerName)
-
-// --- Local seam: an in-memory stand-in for the SQLite cache. It mirrors the real
-// ORDER BY / LIMIT OFFSET behaviour and upserts by id, and counts its writes so a
-// test can assert that an unchanged answer is not written back. ---
 
 internal class FakeLocalLibrary : LocalLibrary {
 
@@ -263,9 +268,6 @@ internal class FakeLocalLibrary : LocalLibrary {
     }
 }
 
-// --- Remote seam: mirrors the real wire layer, and can be taken offline or made
-// slow. It records calls so a test can assert what was asked and how often. ---
-
 internal class FakeRemoteLibrary : RemoteLibrary {
 
     var online = true
@@ -297,7 +299,6 @@ internal class FakeRemoteLibrary : RemoteLibrary {
     val starredCalls = ArrayList<Pair<String, Boolean>>()
     val scrobbles = ArrayList<Pair<String, Long>>()
 
-    /** Makes every write throw, the way a refused or offline server would. */
     var writeFails = false
 
     fun seedTrackLists(vararg rows: LibTrack) = tracks.addAll(rows)
@@ -425,7 +426,6 @@ internal class FakeRemoteLibrary : RemoteLibrary {
     override fun streamUrl(trackId: String): String = "stream://$trackId"
 }
 
-/** Sorting shared by the two fakes so both agree on the order of a request. */
 internal object FakesSort {
     fun sortTracks(items: List<LibTrack>, type: SortType, order: SortOrder): List<LibTrack> {
         val by = when (type) {
@@ -461,23 +461,19 @@ internal object FakesSort {
     }
 }
 
-/** Reads every row of a lazy list, waiting for each one to load. */
 internal suspend fun <T> LazyList<T>.rows(): List<T> =
     (0 until size).mapNotNull { this[it].observe().last() }
 
-/** Collects [count] emissions, failing the test if the flow does not produce them. */
 internal suspend fun <T> Flow<T>.takeAll(
     count: Int,
     timeoutMillis: Long = 10_000,
 ): List<T> = withTimeout(timeoutMillis) { take(count).toList() }
 
-/** Waits for the first emission matching [predicate]. */
 internal suspend fun <T> Flow<T>.firstWhere(
     timeoutMillis: Long = 10_000,
     predicate: (T) -> Boolean,
 ): T = withTimeout(timeoutMillis) { first(predicate) }
 
-/** Polls [block] until it holds, so a background write can be observed. */
 internal suspend fun awaitUntil(
     timeoutMillis: Long = 10_000,
     block: () -> Boolean,
@@ -485,11 +481,6 @@ internal suspend fun awaitUntil(
     while (!block()) delay(5)
 }
 
-/**
- * The source seam, faked: it records what the library asked for and answers
- * deterministically, so a test can tell that the library forwards rather than
- * computing covers or urls itself.
- */
 internal class FakeMediaSources : MediaSources {
     val covers = mutableListOf<String>()
     val audios = mutableListOf<String>()

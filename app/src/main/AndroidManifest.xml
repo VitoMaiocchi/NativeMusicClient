@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+-->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- The library talks to the user's Navidrome server, so it needs the network. -->
     <uses-permission android:name="android.permission.INTERNET" />
-
-    <!-- The player holds a wake lock while audio is playing, so a stream is not
-         cut when the screen turns off (ExoPlayer's C.WAKE_MODE_NETWORK). -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-
-    <!-- Media playback runs in a foreground service so the system can show the
-         media notification and keep the session alive while the app is background. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -37,8 +37,6 @@
             </intent-filter>
         </activity>
 
-        <!-- The system's doorway to the player's MediaSession: notification,
-             lock-screen and Bluetooth controls. The class lives in :player. -->
         <service
             android:name="ch.vitomaiocchi.navidromeclient.player.PlayerSessionService"
             android:exported="true"

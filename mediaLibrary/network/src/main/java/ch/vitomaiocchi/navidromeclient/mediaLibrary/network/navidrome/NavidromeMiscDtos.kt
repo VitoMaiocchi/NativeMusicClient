@@ -1,9 +1,19 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Serializable DTOs for the Navidrome tag, radio and other miscellaneous payloads.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
-/** `model.Tag` from `/api/tag`. */
 @Serializable
 data class NavidromeTagDto(
     val id: String? = null,
@@ -13,7 +23,6 @@ data class NavidromeTagDto(
     val songCount: Int? = null,
 )
 
-/** `model.Radio` from `/api/radio`. */
 @Serializable
 data class NavidromeRadioDto(
     val id: String? = null,
@@ -25,7 +34,6 @@ data class NavidromeRadioDto(
     val updatedAt: String? = null,
 )
 
-/** `model.Share` from `/api/share`. */
 @Serializable
 data class NavidromeShareDto(
     val id: String? = null,
@@ -47,7 +55,6 @@ data class NavidromeShareDto(
     val albums: List<NavidromeAlbumDto>? = null,
 )
 
-/** `model.Player` from `/api/player`. */
 @Serializable
 data class NavidromePlayerDto(
     val userName: String? = null,
@@ -64,7 +71,6 @@ data class NavidromePlayerDto(
     val scrobbleEnabled: Boolean = false,
 )
 
-/** `model.Transcoding` from `/api/transcoding`. */
 @Serializable
 data class NavidromeTranscodingDto(
     val id: String? = null,
@@ -74,7 +80,6 @@ data class NavidromeTranscodingDto(
     val defaultBitRate: Int? = null,
 )
 
-/** `model.PlayQueue` from `/api/queue`. */
 @Serializable
 data class NavidromePlayQueueDto(
     val id: String? = null,
@@ -87,7 +92,6 @@ data class NavidromePlayQueueDto(
     val updatedAt: String? = null,
 )
 
-/** `model.User` from `/api/user`. Admin-only. */
 @Serializable
 data class NavidromeUserDto(
     val id: String? = null,
@@ -100,13 +104,10 @@ data class NavidromeUserDto(
     val createdAt: String? = null,
     val updatedAt: String? = null,
     val libraries: List<NavidromeLibraryDto>? = null,
-    /** Write-only: accepted by POST/PUT. */
     val password: String? = null,
-    /** Write-only: required by PUT when changing your own password. */
     val currentPassword: String? = null,
 )
 
-/** `model.Library` from `/api/library`. Admin-only. */
 @Serializable
 data class NavidromeLibraryDto(
     val id: Int? = null,
@@ -129,7 +130,6 @@ data class NavidromeLibraryDto(
     val defaultNewUsers: Boolean = false,
 )
 
-/** `model.Plugin` from `/api/plugin`. Admin-only. */
 @Serializable
 data class NavidromePluginDto(
     val id: String? = null,
@@ -148,7 +148,6 @@ data class NavidromePluginDto(
     val updatedAt: String? = null,
 )
 
-/** Full-case translation metadata from `/api/translation`. Public. */
 @Serializable
 data class NavidromeTranslationDto(
     val id: String? = null,
@@ -156,14 +155,12 @@ data class NavidromeTranslationDto(
     val data: String? = null,
 )
 
-/** `GET /api/keepalive/` response. */
 @Serializable
 data class NavidromeKeepAliveDto(
     val response: String? = null,
     val id: String? = null,
 )
 
-/** `GET /api/insights/` response. */
 @Serializable
 data class NavidromeInsightsDto(
     val id: String? = null,
@@ -171,7 +168,6 @@ data class NavidromeInsightsDto(
     val success: Boolean = false,
 )
 
-/** `GET /api/config` response (DevUIShowConfig builds only). */
 @Serializable
 data class NavidromeConfigDto(
     val id: String? = null,
@@ -179,7 +175,6 @@ data class NavidromeConfigDto(
     val config: JsonObject? = null,
 )
 
-/** `POST /auth/login` and `POST /auth/createAdmin` response. */
 @Serializable
 data class NavidromeAuthDto(
     val id: String? = null,
@@ -189,15 +184,9 @@ data class NavidromeAuthDto(
     val avatar: String? = null,
     val subsonicSalt: String? = null,
     val subsonicToken: String? = null,
-    /** The bearer token used for every other native call. */
     val token: String? = null,
 )
 
-/**
- * Response of the write endpoints. `POST` returns `{"id": ...}`, playlist track
- * mutations return `{"id": ...}`/`{"ids": [...]}`/`{"added": n}` and image
- * uploads return `{"status": "ok"}`.
- */
 @Serializable
 data class NavidromeMutationDto(
     val id: String? = null,
@@ -206,14 +195,12 @@ data class NavidromeMutationDto(
     val status: String? = null,
 )
 
-/** Body accepted by `POST /auth/login` / `POST /auth/createAdmin`. */
 @Serializable
 data class NavidromeCredentialsDto(
     val username: String,
     val password: String,
 )
 
-/** Body accepted by `GET /api/plugin/{id}` PUT. */
 @Serializable
 data class NavidromePluginUpdateDto(
     val config: String? = null,
@@ -225,7 +212,6 @@ data class NavidromePluginUpdateDto(
     val enabled: Boolean? = null,
 )
 
-/** `core.InspectOutput` from `/api/inspect` (admin, `Inspect.Enabled`). */
 @Serializable
 data class NavidromeInspectDto(
     val file: String? = null,

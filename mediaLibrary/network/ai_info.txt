@@ -1,0 +1,10 @@
+MODULE: :mediaLibrary:network (Type III)
+PURPOSE: RemoteLibrary implementation over the Subsonic API and the native Navidrome REST API.
+ENTRY POINTS:
+- RemoteMediaLibrary(baseUrl, user, password, salt): RemoteLibrary
+- Subsonic(...): Subsonic XML client
+- Navidrome(...): Navidrome REST client
+DEPENDS ON: :mediaLibrary:interfaces
+NOTES:
+- RemoteMediaLibrary routes each call to Subsonic or Navidrome depending on the query.
+- Integration tests need -Pnd.host, -Pnd.user and -Pnd.pass.

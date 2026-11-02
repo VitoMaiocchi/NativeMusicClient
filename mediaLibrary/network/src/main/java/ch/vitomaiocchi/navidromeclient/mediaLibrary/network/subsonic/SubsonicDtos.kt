@@ -1,7 +1,16 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Serializable DTOs for the Subsonic XML responses.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.network.subsonic
 import com.fleeksoft.ksoup.nodes.Element
-
-// --- Song ---
 
 data class SubsonicSongDto(
     val id: String,
@@ -34,8 +43,6 @@ data class SubsonicSongDto(
 
 data class ArtistRefDto(val id: String? = null, val name: String? = null)
 
-// --- Album ---
-
 data class SubsonicAlbumDto(
     val id: String,
     val name: String,
@@ -58,8 +65,6 @@ data class SubsonicAlbumDto(
     val artists: List<ArtistRefDto> = emptyList(),
 )
 
-// --- Playlist ---
-
 data class SubsonicPlaylistDto(
     val id: String,
     val name: String,
@@ -74,8 +79,6 @@ data class SubsonicPlaylistDto(
     val entries: List<SubsonicSongDto> = emptyList(),
 )
 
-// --- Artist ---
-
 data class SubsonicArtistDto(
     val id: String,
     val name: String,
@@ -88,8 +91,6 @@ data class SubsonicArtistDto(
     val roles: List<String> = emptyList(),
     val albums: List<SubsonicAlbumDto> = emptyList(),
 )
-
-// --- Parsing ---
 
 fun Element.toArtistRef(): ArtistRefDto = ArtistRefDto(
     id = attr("id").ifEmpty { null },
@@ -172,8 +173,6 @@ fun Element.toArtist(): SubsonicArtistDto = SubsonicArtistDto(
     roles = select("roles").map { it.text() },
     albums = select("album").map { it.toAlbum() },
 )
-
-// --- Compound responses (getStarred2 / search3) ---
 
 data class SubsonicStarredDto(
     val artists: List<SubsonicArtistDto> = emptyList(),

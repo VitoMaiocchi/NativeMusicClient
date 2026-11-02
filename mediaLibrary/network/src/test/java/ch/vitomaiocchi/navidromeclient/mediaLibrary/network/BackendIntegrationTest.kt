@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+An opt-in integration test that exercises both wire clients and the remote router against a real Navidrome server.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.network
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
@@ -24,26 +35,9 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 
-/**
- * Integration test for the wire layer against a real Navidrome server.
- *
- * Nothing here is mocked: it exercises the salted-token Subsonic client, the
- * Navidrome native client, and the routing in [RemoteMediaLibrary] end to end.
- *
- * Clients are shared across tests because Navidrome rate-limits `/auth/login`
- * and because production holds a single [Navidrome] instance too.
- *
- * Tests that need a non-empty starred/rated library **seed it themselves** and
- * restore the previous state, so they prove something on a server that has
- * never been starred or rated.
- *
- * Skipped unless credentials are supplied as Gradle properties:
- * `-Pnd.host=... -Pnd.user=... -Pnd.pass=...`.
- */
 class BackendIntegrationTest {
 
     private companion object {
-        /** Fixed salt: proves auth works with a stable, per-install salt. */
         const val SALT = "0123456789abcdef0123456789abcdef"
 
         val subsonic: Subsonic by lazy { Subsonic(host, user, pass, SALT) }
@@ -65,7 +59,6 @@ class BackendIntegrationTest {
         )
     }
 
-    /** Any song id present on the server; ids are shared by both protocols. */
     private suspend fun sampleTrackId(): String {
         backend.tracksPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "", 0, 5).items
             .firstOrNull()?.let { return it.id }
@@ -115,7 +108,6 @@ class BackendIntegrationTest {
         val descCreated = desc.map { Instant.parse(it.createdAt!!) }
         assertEquals("DESC is not newest-first", descCreated.sortedDescending(), descCreated)
 
-        // The newest row is also the very last row when the same sort runs ascending.
         if (total > 10) {
             val (tail, _) = navidrome.getSongs(total - 1, 1, SongSort.RECENTLY_ADDED, NavidromeOrder.ASC)
             assertEquals(desc.first().id, tail.first().id)
@@ -139,10 +131,6 @@ class BackendIntegrationTest {
 
     @Test
     fun album_and_artist_pages_share_one_total_and_do_not_overlap() = runBlocking {
-        // The paging source pages by absolute offset and trusts the server total
-        // to know where the list ends. That only works while the total is stable
-        // and consecutive pages are disjoint; assert both, even under the heavy
-        // ties of a TOP_RATED ordering.
         for (sort in SortType.entries) {
             for (order in SortOrder.entries) {
                 assertPagesDoNotOverlap(
@@ -183,7 +171,6 @@ class BackendIntegrationTest {
                 val artists = backend.artistsPage(sort, order, "", 0, 5)
 
                 if (sort == SortType.STARRED_DATE) {
-                    // The starred set is only as big as what is actually starred.
                     val starred = subsonic.getStarred2()
                     assertEquals("$order starred songs", starred.songs.size, songs.total)
                     assertEquals("$order starred albums", starred.albums.size, albums.total)
@@ -346,7 +333,6 @@ class BackendIntegrationTest {
             )
         }
 
-        // Navidrome-synthesized cover ids (README 11): mf-<songId> must resolve too.
         get(subsonic.getCoverArtUrl("mf-${track.id}", 64)).use { response ->
             assertTrue("synthetic cover HTTP ${response.code}", response.isSuccessful)
         }
@@ -392,7 +378,6 @@ class BackendIntegrationTest {
             assertNotNull("star not restored", subsonic.getSong(starred.id)!!.starred)
         }
 
-        // The real RemoteLibrary path (submission = true). Adds one play to the sample.
         backend.scrobble(id, System.currentTimeMillis())
     }
 }

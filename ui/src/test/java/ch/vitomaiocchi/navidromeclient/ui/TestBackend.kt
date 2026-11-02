@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui
 
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
@@ -25,11 +33,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
-/**
- * The smallest stand-ins the ui needs: fixed data and no async, plus a player whose queue
- * is a real list that moves when it is asked to and that writes down every move, so a test
- * can tell what a drag asked the player for from what the list chose to draw.
- */
 internal fun testTrack(i: Int) = Track(
     id = "track$i",
     title = "Track $i",
@@ -70,7 +73,6 @@ internal fun testTrackList(tracks: List<Track>): LazyList<Track> =
 
 internal open class FakeMediaLibrary(val playlists: List<Playlist> = emptyList()) : MediaLibrary {
 
-    /** The rows a list read answers with; a test overrides the kind it cares about. */
     protected open fun tracksFor(list: TrackList): Flow<LazyList<Track>> =
         flowOf(testTrackList((1..5).map { testTrack(it) }))
 
@@ -107,7 +109,6 @@ internal open class FakeMediaLibrary(val playlists: List<Playlist> = emptyList()
 
     override fun audioSource(track: Track): AudioSource = AudioSource.Network("stream://${track.id}")
 
-    /** The priorities the page has submitted, reported back like the real source does. */
     val cacheSizes = MutableStateFlow<List<Pair<AbstractList<*>, Int>>>(emptyList())
 
     val cacheBudget = mutableListOf<Int>()

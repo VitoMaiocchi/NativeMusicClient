@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui
 
 import androidx.activity.ComponentActivity
@@ -22,12 +30,6 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], qualifiers = "w400dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-/**
- * A drag at the level of the gesture: which row the finger carries where, what the list
- * asks the player for, and where the playing track sits while a row is held over it. The
- * arithmetic behind a drop is covered on its own in [QueueRowsTest]; this is the plumbing
- * that reaches it.
- */
 class QueueDragTest {
 
     @get:Rule

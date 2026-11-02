@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+The LazyList half of the MediaLibrary implementation. It exposes track, album, artist and playlist lists and their refresh operations.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Album as ApiAlbum
@@ -27,19 +38,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
-/**
- * The lazy-list half of [MediaLibrary][ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary]:
- * every read that hands back a [LazyList], plus the refresh that re-reads it.
- *
- * Each [AbstractList][ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AbstractList]
- * names one request, and is answered the same way whatever it is: the list it
- * names, read page by page out of the memory cache, which asks the disk and the
- * wire together and revalidates what the disk answered. A library list carries a
- * query, and that query is simply part of what names the request - a search is
- * the same sorted list with one more word in it, not a different kind of read.
- * The only read that is not paged is a playlist list, which the server hands back
- * whole.
- */
 internal class Complex(
     private val remote: RemoteLibrary,
     private val local: LocalLibrary,
@@ -47,8 +45,6 @@ internal class Complex(
 ) {
 
     private val loader = TrackListLoader(remote, local, cache)
-
-    // --- Track lists ---
 
     fun tracks(trackList: TrackList): Flow<LazyList<ApiTrack>> {
         val memory = loader.memory(trackList) ?: return flowOf(emptyLazyList())
@@ -60,8 +56,6 @@ internal class Complex(
         loader.memory(trackList)?.refresh()
     }
 
-    // --- Album lists---
-
     fun albums(albumList: AlbumList): Flow<LazyList<ApiAlbum>> {
         val memory = albumsMemory(albumList)
         return memory.asLazyList { album -> album.toApi() }
@@ -71,8 +65,6 @@ internal class Complex(
     suspend fun refreshAlbums(albumList: AlbumList) {
         albumsMemory(albumList).refresh()
     }
-
-    // --- Artist lists ---
 
     fun artists(artistList: ArtistList): Flow<LazyList<ApiArtist>> {
         val memory = artistsMemory(artistList)
@@ -84,8 +76,6 @@ internal class Complex(
         artistsMemory(artistList).refresh()
     }
 
-    // --- Playlist lists ---
-
     fun playlists(): Flow<LazyList<ApiPlaylist>> =
         playlistsMemory().flow().map { rows -> EagerLazyList(rows.map { it.toApi() }) }
 
@@ -95,10 +85,6 @@ internal class Complex(
 
     private fun albumsMemory(albumList: AlbumList): PagedMemory<LibAlbum> = when (albumList) {
         is AlbumList.Artist -> {
-            // The artist's albums arrive with the artist, in one call, but they are
-            // still cached page by page, which is what makes them readable offline.
-            // The row rides the wire hook rather than the store, so it reaches disk
-            // even when the albums are the ones an earlier read already cached.
             var artist: LibArtist? = null
             cache.paged(
                 key = "artistAlbums:${albumList.artistId}",

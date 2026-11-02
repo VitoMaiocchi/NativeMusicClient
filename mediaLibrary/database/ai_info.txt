@@ -1,0 +1,10 @@
+MODULE: :mediaLibrary:database (Type III)
+PURPOSE: SQLite implementation of LocalLibrary. Stores cached library rows and answers paged, sorted and filtered queries.
+ENTRY POINTS:
+- SqliteLocalLibrary.create(context): LocalLibrary
+- SqliteLocalLibrary(cache): constructible with an in-memory MusicCache for tests
+- MusicCache.open, MusicCache.inMemory, MusicCache.transaction
+DEPENDS ON: :interfaces, :mediaLibrary:interfaces
+NOTES:
+- There are no list-order tables; every list is derived with ORDER BY over the row tables.
+- The cache is disposable; a schema change drops it and repopulates from the server.

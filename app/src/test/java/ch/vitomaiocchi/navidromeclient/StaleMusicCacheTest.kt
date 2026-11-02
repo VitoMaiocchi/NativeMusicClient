@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient
 
 import android.database.sqlite.SQLiteDatabase
@@ -15,14 +23,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/**
- * Reproduces the launch crash: a device that had already run an older build
- * carries a `music.db` whose schema no longer matches the code but whose version
- * number was never bumped, so Room's identity check rejects it on first open.
- *
- * The cache is disposable, so opening it must rebuild it instead - a crash here
- * is the app dying on the first frame that reads the library.
- */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class StaleMusicCacheTest {
@@ -33,7 +33,6 @@ class StaleMusicCacheTest {
         val file = context.getDatabasePath("music.db")
         file.parentFile?.mkdirs()
 
-        // What the device had: the right file, an old schema, a foreign identity.
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
             db.execSQL("CREATE TABLE room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT)")
             db.execSQL("INSERT INTO room_master_table (id, identity_hash) VALUES (42, 'stale-hash')")
@@ -47,7 +46,6 @@ class StaleMusicCacheTest {
             credentials = BackendCredentials("https://nd.example", "listener", "secret"),
         )
 
-        // Opening the cache used to throw; it must now drop and rebuild it.
         runBlocking { withTimeout(10_000) { backend.mediaLibrary.getList(PlaylistList).first() } }
 
         SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->

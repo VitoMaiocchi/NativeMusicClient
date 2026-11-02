@@ -1,11 +1,18 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Gradle configuration for the media sources module. It declares Coil, its OkHttp network fetcher and the JVM test dependencies.
+*/
+
 plugins {
     alias(libs.plugins.android.library)
 }
 
-// Implements MediaSources (the source half of MediaLibrary): Coil for cover art,
-// and a stream url for audio. Wired to the rest of the library by the
-// :mediaLibrary composition root - it never imports :mediaLibrary:network or
-// :mediaLibrary:library, only the seam in :mediaLibrary:interfaces.
 android {
     namespace = "ch.vitomaiocchi.navidromeclient.mediaSources"
     compileSdk {
@@ -23,7 +30,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
-    // Verified on the JVM: Robolectric supplies a Context and real Bitmaps.
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -49,8 +55,6 @@ dependencies {
     api(project(":interfaces"))
     implementation(project(":mediaLibrary:interfaces"))
 
-    // Coil owns the image caches. The network fetcher auto-registers through
-    // coil-network-okhttp, so no OkHttp type appears in this module's code.
     implementation(libs.coil)
     implementation(libs.coil.network.okhttp)
 

@@ -1,10 +1,16 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.compose)
 }
 
-// Display layer. Consumes the three interfaces plus the raw URL accessors on
-// MediaLibrary. Knows nothing about caching, networking or playback internals.
 android {
     namespace = "ch.vitomaiocchi.navidromeclient.ui"
     compileSdk {
@@ -26,11 +32,9 @@ android {
         compose = true
     }
 
-    // The ui is tested on the JVM: Robolectric renders Compose off a device.
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            // Robolectric reaches into the JDK's own modules.
             all { test ->
                 test.jvmArgs(
                     "--add-opens=java.base/java.lang=ALL-UNNAMED",

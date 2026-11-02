@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+The MediaLibrary implementation. It composes the remote, local and media-source seams and exposes reads, writes, offline state and cache configuration.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library
 
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
@@ -23,18 +34,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
 
-/**
- * The single implementation of the public [MediaLibrary].
- *
- * It knows only the three seams: it reads and writes through [LocalLibrary],
- * revalidates through [RemoteLibrary], and turns a row into drawable/playable
- * media through [MediaSources] - without ever naming a table, a DAO, a wire
- * protocol or an image loader. The work lives in three siblings - [Complex] for
- * the lazy lists, [Simple] for the rows, [Actions] for the writes - all sharing
- * one [MemoryCache], which holds one page per request, filled from disk and from
- * the wire together. This class just wires them together: it takes the list the
- * caller named and hands it to the half that answers it.
- */
 class MediaRepositoryImpl(
     private val remote: RemoteLibrary,
     private val local: LocalLibrary,
@@ -47,11 +46,7 @@ class MediaRepositoryImpl(
     private val actions = Actions(remote, local)
     private val monitor = ConnectivityMonitor(remote)
 
-    // --- Connectivity ---
-
     override fun offline(): Flow<Boolean> = monitor.offline
-
-    // --- Lazy lists ---
 
     @Suppress("UNCHECKED_CAST")
     override fun <T : MediaItem> getList(list: AbstractList<T>): Flow<LazyList<T>> = when (list) {
@@ -61,13 +56,9 @@ class MediaRepositoryImpl(
         PlaylistList -> complex.playlists()
     } as Flow<LazyList<T>>
 
-    // --- Rows ---
-
     @Suppress("UNCHECKED_CAST")
     override fun <T : MediaItem> getItem(id: String): Flow<T?> =
         simple.item<MediaItem>(id) as Flow<T?>
-
-    // --- Writes ---
 
     override suspend fun setRating(item: MediaItem, rating: Int) = actions.setRating(item.id, rating)
 
@@ -76,11 +67,7 @@ class MediaRepositoryImpl(
     override suspend fun scrobble(track: Track, timestamp: Duration) =
         actions.scrobble(track.id, timestamp)
 
-    // --- Refresh ---
-
     override fun <T : MediaItem> refresh(list: AbstractList<T>) {
-        // The declaration returns nothing, so the re-read leaves on the cache's own
-        // scope: it outlives the caller and a reader sees the rewrite it makes.
         cache.scope.launch {
             when (list) {
                 is TrackList -> complex.refreshTracks(list)
@@ -91,13 +78,9 @@ class MediaRepositoryImpl(
         }
     }
 
-    // --- Media sources (covers + audio), handed straight to the sources seam ---
-
     override fun coverArt(item: MediaItem, size: Int): Flow<CoverArt> = sources.coverArt(item, size)
 
     override fun audioSource(track: Track): AudioSource = sources.audioSource(track)
-
-    // --- Offline cache (currently a placeholder in the sources seam) ---
 
     override fun setOfflineCacheSize(sizes: List<Pair<AbstractList<*>, Int>>, globalMax: Int) =
         sources.setOfflineCacheSize(sizes, globalMax)

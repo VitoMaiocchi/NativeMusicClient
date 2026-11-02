@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Maps the internal library row types to the public API types.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
@@ -9,9 +20,6 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibArt
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPlaylist
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
 
-// Domain rows -> public rows. The public rows are the smaller, app-facing shape;
-// the domain rows never leave this tree.
-
 internal fun LibTrack.toApi(): Track = Track(
     id = id,
     title = title,
@@ -21,7 +29,6 @@ internal fun LibTrack.toApi(): Track = Track(
     albumId = albumId,
     userRating = userRating,
     duration = duration,
-    // Nothing tracks on-disk audio yet, so every row is reported as stream-only.
     offline = false,
 )
 

@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
 import androidx.compose.foundation.clickable
@@ -47,32 +55,16 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
 
-/**
- * The settings tab: the offline cache the library reports, plus the editor that decides
- * which lists it fills. Every entry is a priority, so the order shown is the order the
- * cache would fill them, and each row names the list it caches, how much of it is
- * downloaded and what is downloading right now.
- *
- * Adding a list is a two step pick: what to cache (tracks, albums, playlists), then - for
- * the two kinds that are sorted - which slice of it, so "starred tracks" and "top rated
- * albums" are one entry each. The whole priority list is handed to
- * [MediaLibrary.setOfflineCacheSize] on every edit, because that is the only shape the
- * interface offers. The cache behind it is still a placeholder, so every count comes back
- * as a dummy zero - the page exists so the ui is wired up before the downloader does.
- */
 internal const val SettingsPageTag = "settings-page"
 
 internal const val AddCacheListButtonTag = "settings-add-cache-list"
 
 internal const val AddCacheListDialogTag = "settings-add-cache-list-dialog"
 
-/** How many items each priority asks the cache for. Not editable yet. */
 private const val DefaultListLimit = 50
 
-/** The space the cache may use overall, in MB. Not editable yet. */
 private const val DefaultGlobalMaxMb = 4096
 
-/** Newest first, which is what a cache wants to fill first. */
 private val CacheSortOrder = SortOrder.DESCENDING
 
 @Composable
@@ -84,9 +76,6 @@ internal fun SettingsPage(library: MediaLibrary) {
 
     var addingList by rememberSaveable { mutableStateOf(false) }
 
-    // The reported cache is the only read the interface offers, so it is what the editor
-    // starts from: an add appends one priority to the lists already configured, a remove
-    // sends the same lists without that one.
     val priorities = cache.map { (list, _, _) -> list to DefaultListLimit }
 
     fun configure(lists: List<Pair<AbstractList<*>, Int>>) =
@@ -177,11 +166,6 @@ internal fun SettingsPage(library: MediaLibrary) {
     }
 }
 
-/**
- * The add flow: a kind of list first, then - for tracks and albums - the sort that names
- * the slice to cache. A playlist list is one answer, so picking it adds it straight away.
- * Entries already on the page are drawn as taken, so nothing is queued twice.
- */
 @Composable
 private fun AddCacheListDialog(
     configured: Set<AbstractList<*>>,
@@ -293,7 +277,6 @@ private fun DownloadingRow(title: String?, current: Int, total: Int) {
     }
 }
 
-/** The kinds of list the editor offers: the ones that hold audio. */
 private enum class CacheListKind(val label: String) {
     Tracks("Tracks"),
     Albums("Albums"),

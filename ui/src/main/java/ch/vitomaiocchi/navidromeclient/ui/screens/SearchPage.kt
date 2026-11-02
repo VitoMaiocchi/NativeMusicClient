@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
 import androidx.compose.foundation.layout.Box
@@ -53,20 +61,6 @@ import ch.vitomaiocchi.navidromeclient.ui.util.TrackTile
 import ch.vitomaiocchi.navidromeclient.ui.util.cover
 import kotlinx.coroutines.delay
 
-/**
- * The search tab: a field pinned at the top and the grouped results below it. The query is
- * the only state the page owns and the library answers it, a keystroke only moving the
- * deadline so a word costs one read rather than one per letter, and a blank query dropping
- * what was shown.
- *
- * A search is a query on three typed lists, so the page reads a track list, an album list and
- * an artist list and flattens the three answers into [SearchRow]s, one heading per kind that
- * has hits, in a fixed order, so a page of nothing but tracks does not announce three empty
- * headings. Like every other list each read is answered from the disk first and revalidated
- * against the wire, so the rows are handles the page reads as it draws them. A lone track hit
- * has no tracklist to play from, so tapping it opens the album it sits on. [SearchFieldTag]
- * and [SearchResultsTag] are the handles the tests type into and read.
- */
 internal const val SearchFieldTag = "search-field"
 
 internal const val SearchResultsTag = "search-results"
@@ -84,9 +78,6 @@ internal fun SearchPage(
     player: Player,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    // The debounced query, and the word the three lists below are named after. It stays
-    // blank until the typed word has settled, which is what keeps a blank answer showing
-    // before the first read.
     var searched by remember { mutableStateOf("") }
 
     LaunchedEffect(query) {
@@ -252,11 +243,6 @@ internal sealed interface SearchRow {
     data class ArtistRow(val artist: Entry<Artist>) : SearchRow
 }
 
-/**
- * The three answers as one list: a heading in front of the hits of each kind that has any, in
- * a fixed order. The hits are the lists' own handles, so naming every row costs a handle and
- * not a read; only the rows the page actually draws are read.
- */
 internal fun searchRows(
     tracks: LazyList<Track>?,
     albums: LazyList<Album>?,

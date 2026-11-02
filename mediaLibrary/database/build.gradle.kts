@@ -1,9 +1,18 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Gradle configuration for the database module. It declares the Android library and the JVM test dependencies used by the SQLite cache tests.
+*/
+
 plugins {
     alias(libs.plugins.android.library)
 }
 
-// The persistent cache. Implements LocalLibrary over a plain SQLite database:
-// no code generation, just tables and ORDER BY.
 android {
     namespace = "ch.vitomaiocchi.navidromeclient.mediaLibrary.database"
     compileSdk {

@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Tests the queue arithmetic in isolation: start, advance, move and remove.
+*/
+
 package ch.vitomaiocchi.navidromeclient.player
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
@@ -14,7 +25,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The queue arithmetic on its own, with no engine or clock in the way. */
 class QueueCoreTest {
 
     private fun entry(index: Int): Entry<Track> = object : Entry<Track> {
@@ -22,7 +32,6 @@ class QueueCoreTest {
         override fun observe(): Flow<Track?> = flowOf(testTrack(index))
     }
 
-    /** A tracklist that names its rows by index, so a row can be checked by id. */
     private fun listOfTracks(vararg indices: Int): LazyList<Track> =
         FakeLazyList(indices.map { entry(it) })
 
@@ -39,11 +48,9 @@ class QueueCoreTest {
         val first = core.start(listOfTracks(1, 2, 3), index = 2)!!
         core.setCurrent(testTrack(3))
 
-        // The row that plays is handed back to be resolved; it is not in the queue.
         assertEquals("track3", first.id())
         val queue = core.snapshot()
         assertEquals("track3", queue.current!!.id)
-        // The row the user queued before is still queued, after the new current.
         assertEquals(listOf("track4"), ids(queue.activeQueue))
         assertTrue(queue.passiveQueue.size == 0)
     }
@@ -83,7 +90,6 @@ class QueueCoreTest {
 
         assertEquals(listOf("track9"), ids(core.snapshot().activeQueue))
 
-        // Index 0 is the queued row; dropping it later in the queue unqueues it.
         core.move(0, 2)
 
         assertTrue(core.snapshot().activeQueue.size == 0)
@@ -98,7 +104,6 @@ class QueueCoreTest {
 
         val waiting = core.snapshot()
         assertNull(waiting.current)
-        // The second swipe goes after the first, not in front of it.
         assertEquals(listOf("track1", "track2"), ids(waiting.activeQueue))
 
         assertEquals("track1", core.playHead()!!.id())
@@ -117,7 +122,6 @@ class QueueCoreTest {
 
         assertEquals("track1", (back as Back.Move).track.id)
         assertEquals("track1", core.snapshot().current!!.id)
-        // The track that was playing is queued again, so next replays it.
         assertEquals(listOf("track2"), ids(core.snapshot().activeQueue))
     }
 

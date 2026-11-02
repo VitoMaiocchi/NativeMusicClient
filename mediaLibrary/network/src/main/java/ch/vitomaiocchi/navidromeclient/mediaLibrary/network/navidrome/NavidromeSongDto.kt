@@ -1,18 +1,22 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+The serializable DTO for a Navidrome song as returned by the song endpoints.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome
 
 import kotlinx.serialization.Serializable
 
-/**
- * `model.MediaFile` as returned by `GET /api/song` and `GET /api/song/{id}`.
- *
- * Every field is nullable / defaulted because Navidrome marshals most of the
- * struct with `omitempty`: absent means "not set".
- */
 @Serializable
 data class NavidromeSongDto(
     val id: String,
 
-    // Annotations (embedded model.Annotations)
     val playCount: Long? = null,
     val playDate: String? = null,
     val rating: Int? = null,
@@ -21,17 +25,14 @@ data class NavidromeSongDto(
     val starredAt: String? = null,
     val averageRating: Double? = null,
 
-    // Bookmarkable
     val bookmarkPosition: Long? = null,
 
-    // Library / location
     val libraryId: Int? = null,
     val libraryPath: String? = null,
     val libraryName: String? = null,
     val folderId: String? = null,
     val path: String? = null,
 
-    // Names
     val title: String? = null,
     val album: String? = null,
     val artistId: String? = null,
@@ -41,12 +42,10 @@ data class NavidromeSongDto(
     val albumId: String? = null,
     val hasCoverArt: Boolean = false,
 
-    // Track / disc
     val trackNumber: Int? = null,
     val discNumber: Int? = null,
     val discSubtitle: String? = null,
 
-    // Dates
     val year: Int? = null,
     val date: String? = null,
     val originalYear: Int? = null,
@@ -54,7 +53,6 @@ data class NavidromeSongDto(
     val releaseYear: Int? = null,
     val releaseDate: String? = null,
 
-    // Technical
     val size: Long? = null,
     val suffix: String? = null,
     val duration: Double? = null,
@@ -66,7 +64,6 @@ data class NavidromeSongDto(
     val genre: String? = null,
     val genres: List<NavidromeGenreDto>? = null,
 
-    // Sorting helpers
     val sortTitle: String? = null,
     val sortAlbumName: String? = null,
     val sortArtistName: String? = null,
@@ -76,7 +73,6 @@ data class NavidromeSongDto(
     val orderArtistName: String? = null,
     val orderAlbumArtistName: String? = null,
 
-    // Flags / text
     val compilation: Boolean = false,
     val comment: String? = null,
     val lyrics: String = "[]",
@@ -84,7 +80,6 @@ data class NavidromeSongDto(
     val explicitStatus: String? = null,
     val catalogNum: String? = null,
 
-    // MusicBrainz
     val mbzRecordingID: String? = null,
     val mbzReleaseTrackId: String? = null,
     val mbzAlbumId: String? = null,
@@ -94,17 +89,14 @@ data class NavidromeSongDto(
     val mbzAlbumType: String? = null,
     val mbzAlbumComment: String? = null,
 
-    // ReplayGain
     val rgAlbumGain: Double? = null,
     val rgAlbumPeak: Double? = null,
     val rgTrackGain: Double? = null,
     val rgTrackPeak: Double? = null,
 
-    // Freeform and participants
     val tags: Map<String, List<String>>? = null,
     val participants: Map<String, List<NavidromeArtistDto>>? = null,
 
-    // State / timestamps
     val missing: Boolean = false,
     val birthTime: String? = null,
     val createdAt: String? = null,

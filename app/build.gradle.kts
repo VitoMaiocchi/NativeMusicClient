@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 import java.util.Properties
 
 plugins {
@@ -55,8 +63,6 @@ android {
         buildConfig = true
     }
 
-    // The composition root is verified on the JVM: Robolectric supplies a Context
-    // and a Room database without a device.
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -79,8 +85,6 @@ android {
 }
 
 dependencies {
-    // Root module: the only one allowed to see every module, because it is where
-    // the two implementations get constructed and wired to each other.
     implementation(project(":interfaces"))
     implementation(project(":mediaLibrary"))
     implementation(project(":player"))

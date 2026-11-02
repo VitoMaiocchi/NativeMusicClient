@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Maps Navidrome DTOs to the internal library row types.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.network.navidrome
 
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibAlbum
@@ -6,14 +17,9 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTra
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.toEpochMillis
 import kotlin.time.Duration.Companion.seconds
 
-// Navidrome's native rows carry no cover-art id; synthesize the stable
-// `mf-`/`al-`/`ar-` ids described in README 11.
-
-/** Best-effort display artist for a song, falling back through participants. */
 private fun NavidromeSongDto.displayArtist(): String =
     artist ?: albumArtist ?: participants?.get("artist")?.firstOrNull()?.name ?: ""
 
-/** Best-effort artist id for a song, falling back through participants. */
 private fun NavidromeSongDto.displayArtistId(): String =
     artistId ?: albumArtistId ?: participants?.get("artist")?.firstOrNull()?.id ?: ""
 

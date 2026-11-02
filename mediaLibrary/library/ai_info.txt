@@ -1,0 +1,11 @@
+MODULE: :mediaLibrary:library (Type III)
+PURPOSE: MediaLibrary implementation built from the RemoteLibrary, LocalLibrary and MediaSources seams, with in-memory and on-disk caching.
+ENTRY POINTS:
+- MediaRepositoryImpl(remote, local, sources): MediaLibrary
+- cache/: MemoryCache, PagedMemory, SimpleMemory
+- complex/: LazyList reads and refresh
+- simple/: single-row reads
+DEPENDS ON: :interfaces, :mediaLibrary:interfaces
+NOTES:
+- Reads are cache-first and revalidated against the wire.
+- Internal rows are Lib* types; util/Mappings.kt converts them to the public API types.

@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Fake library, lazy list and audio engine helpers used by the player tests.
+*/
+
 package ch.vitomaiocchi.navidromeclient.player
 
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
@@ -16,7 +27,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flowOf
 
-/** A track with a predictable id, so a test can name the row it expects. */
 internal fun testTrack(index: Int, duration: Duration = 3.minutes): Track = Track(
     id = "track$index",
     title = "Track $index",
@@ -29,7 +39,6 @@ internal fun testTrack(index: Int, duration: Duration = 3.minutes): Track = Trac
     offline = false,
 )
 
-/** A [LazyList] over entries that are already made, so the test does not build one. */
 internal class FakeLazyList<T>(private val entries: List<Entry<T>>) : LazyList<T> {
     override val size: Int get() = entries.size
     override fun get(index: Int): Entry<T> = entries[index]
@@ -40,11 +49,6 @@ internal class FakeLazyList<T>(private val entries: List<Entry<T>>) : LazyList<T
     }
 }
 
-/**
- * Hands out rows that count how often they are read. That counter is how the
- * laziness rule is checked: playing a tracklist must read one row, not all of
- * them.
- */
 internal class FakeLibrary(
     private val tracks: List<Track>,
     private val sourceFor: (Track) -> AudioSource = { AudioSource.Network("stream/${it.id}") },
@@ -94,8 +98,6 @@ internal class FakeLibrary(
 internal class FakeEntry(val track: Track, private val onFetch: () -> Unit) : Entry<Track> {
     private var fetched = false
 
-    // A row counts as read only once it has been observed; before that there is
-    // nothing to peek, which is what keeps the fetch count honest.
     override fun peek(): Track? = if (fetched) track else null
 
     override fun observe(): Flow<Track?> {
@@ -105,11 +107,6 @@ internal class FakeEntry(val track: Track, private val onFetch: () -> Unit) : En
     }
 }
 
-/**
- * An engine with a clock the test controls. Position is derived from [clock], so
- * virtual time advances it exactly as a real decoder would; [finishTrack] and
- * [fail] stand in for the media reaching its end or erroring out.
- */
 internal class FakeAudioEngine(private val clock: () -> Long = { 0L }) : AudioEngine {
 
     private val _events = MutableSharedFlow<AudioEngineEvent>(
@@ -126,7 +123,6 @@ internal class FakeAudioEngine(private val clock: () -> Long = { 0L }) : AudioEn
     private var startedAt = 0L
     private var playing = false
 
-    /** When set, every [play] fails instead of becoming ready (a dead source). */
     var failOnPlay = false
 
     override val positionMs: Long
@@ -168,7 +164,6 @@ internal class FakeAudioEngine(private val clock: () -> Long = { 0L }) : AudioEn
         playing = false
     }
 
-    /** The track reached its end by itself. */
     fun finishTrack() {
         basePosition = durationMsValue
         playing = false
@@ -176,7 +171,6 @@ internal class FakeAudioEngine(private val clock: () -> Long = { 0L }) : AudioEn
     }
 
     fun fail() {
-        // A real player knows where it stopped; keeping it lets a retry resume there.
         if (playing) basePosition = positionMs
         playing = false
         _events.tryEmit(AudioEngineEvent.Failed())

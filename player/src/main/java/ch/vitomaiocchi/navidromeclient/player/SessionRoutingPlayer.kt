@@ -1,20 +1,20 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+The Media3 Player that routes transport commands to the custom queue while forwarding everything else to ExoPlayer.
+*/
+
 package ch.vitomaiocchi.navidromeclient.player
 
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 
-/**
- * The [Player] the [androidx.media3.session.MediaSession] drives. It forwards
- * everything to the engine's ExoPlayer except the transport, which becomes a
- * [MediaControls] call, so the system talks to the queue rather than to a
- * one-item playlist.
- *
- * The available commands are widened with the previous/next commands: the engine
- * holds exactly one [androidx.media3.common.MediaItem], so ExoPlayer would
- * otherwise report that there is nowhere to skip to and the notification's skip
- * buttons would not appear.
- */
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 internal class SessionRoutingPlayer(
     player: Player,

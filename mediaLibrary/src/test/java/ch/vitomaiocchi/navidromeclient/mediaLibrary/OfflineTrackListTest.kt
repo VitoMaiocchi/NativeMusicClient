@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
@@ -42,16 +50,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/**
- * The Tracks screen pages lazily: it renders the full server length, and each row
- * pulls the page it sits in only when it is composed. Offline, that pull must
- * degrade to "this row is not cached" rather than throwing at the collector - the
- * row's `observe()` is collected from a composable, so an `IOException` there takes
- * the whole screen down.
- *
- * This drives the real library through the real cache; only the wire seam is
- * faked, which is exactly the seam a disconnected device removes.
- */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class OfflineTrackListTest {
@@ -65,7 +63,6 @@ class OfflineTrackListTest {
             NoSources,
         )
 
-    /** Polls [block] until it holds, so a background refresh can be observed. */
     private suspend fun awaitUntil(block: suspend () -> Boolean) {
         withTimeout(10_000) { while (!block()) delay(10) }
     }
@@ -74,12 +71,9 @@ class OfflineTrackListTest {
     fun `scrolling past the cached page stays blank instead of throwing when the server is gone`() = runBlocking {
         val remote = FakeRemote()
         val repository = repository(remote)
-        // Online: the total and the head page land in the cache.
         val rows = withTimeout(10_000) { repository.getList(list).first { it.size == TOTAL } }
         remote.online = false
 
-        // Row 0 is cached; a row in a page that was never fetched must resolve to
-        // nothing instead of failing the read.
         assertEquals("track-0", withTimeout(10_000) { rows[0].observe().last() }?.id)
         assertNull(withTimeout(10_000) { rows[TOTAL - 1].observe().last() })
     }
@@ -93,7 +87,6 @@ class OfflineTrackListTest {
 
         assertNull(withTimeout(10_000) { rows[60].observe().last() })
         assertEquals(1, remote.attempts(offset = 50))
-        // Same page: it is already known unreachable, so it is not asked again.
         assertNull(withTimeout(10_000) { rows[61].observe().last() })
         assertEquals(1, remote.attempts(offset = 50))
     }
@@ -109,7 +102,7 @@ class OfflineTrackListTest {
         assertEquals(1, remote.attempts(offset = 50))
 
         remote.online = true
-        repository.refresh(list) // a successful refresh means connectivity is back
+        repository.refresh(list)
 
         awaitUntil { withTimeout(5_000) { rows[60].observe().last() }?.id == "track-60" }
         assertEquals(2, remote.attempts(offset = 50))
@@ -119,7 +112,6 @@ class OfflineTrackListTest {
 
         private val offsets = CopyOnWriteArrayList<Int>()
 
-        /** How many times this offset was asked for. */
         fun attempts(offset: Int): Int = offsets.count { it == offset }
 
         override suspend fun tracksPage(
@@ -171,8 +163,6 @@ class OfflineTrackListTest {
     private companion object {
         const val TOTAL = 120
 
-        // Play count descends with position, so the server order *is* the position
-        // order and a row's index is the track's number.
         fun track(position: Int) = LibTrack(
             id = "track-$position",
             title = "Track $position",
@@ -187,7 +177,6 @@ class OfflineTrackListTest {
     }
 }
 
-/** The source seam, stubbed: this test is about the read paths, not covers or audio. */
 private object NoSources : MediaSources {
     override fun coverArt(item: MediaItem, size: Int): Flow<CoverArt> =
         flowOf(CoverArt.Missing)

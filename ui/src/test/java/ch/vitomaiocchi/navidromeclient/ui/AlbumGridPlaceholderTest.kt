@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui
 
 import android.graphics.Bitmap
@@ -40,12 +48,6 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], qualifiers = "w400dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-/**
- * The gray cover placeholder has to be there before there is anything to draw in its
- * square: while the cover art is still loading, and - the case this guards - while the
- * album itself has not been fetched yet, so a lazy grid row that has an entry but no value
- * still holds the shape of a tile instead of opening a hole.
- */
 class AlbumGridPlaceholderTest {
 
     @get:Rule

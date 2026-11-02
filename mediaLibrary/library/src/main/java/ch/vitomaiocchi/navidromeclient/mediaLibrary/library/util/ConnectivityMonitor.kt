@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Polls the remote library and publishes whether it is reachable, so the rest of the library can react to connectivity changes.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util
 
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
@@ -8,13 +19,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
-/**
- * Watches whether the remote library is reachable by pinging it on a timer.
- *
- * The flow is false while a ping answers and true as soon as one does not, so a
- * change in connectivity surfaces on its own - a subscriber sees it flip without
- * having asked for a read. It is cold: pings happen only while it is collected.
- */
 internal class ConnectivityMonitor(
     private val remote: RemoteLibrary,
     private val interval: Duration = 10.seconds,

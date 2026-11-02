@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Tests that disk-only pages are eventually confirmed by the network while the library stays lazy.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
@@ -15,15 +26,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * Every cached page must eventually be network-sourced, but the library stays
- * lazy: what the cache holds is handed back at once, while a page the wire has not
- * confirmed is fetched in the background. A page the wire confirmed is served from
- * memory, and a page it could not answer is not hammered while the server is away.
- */
 class NetworkContractTest {
 
-    // Ascending by age, so t0 is the first row and expectations read in order.
     private val library = TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.ASCENDING, "")
 
     private fun repo(local: FakeLocalLibrary, remote: FakeRemoteLibrary) = MediaRepositoryImpl(remote, local, FakeMediaSources())
@@ -37,7 +41,6 @@ class NetworkContractTest {
         val remote = FakeRemoteLibrary().apply { seedTrackLists(*tracks(10).toTypedArray()) }
 
         val rows = repo(local, remote).getList(library).firstWhere { it.size == 10 }
-        // The length is known from disk and handed back before any row is read.
         assertEquals("the disk's length is handed back at once", 10, rows.size)
         assertEquals("t0", rows[0].observe().last()?.id)
 
@@ -69,7 +72,6 @@ class NetworkContractTest {
         val remote = FakeRemoteLibrary().apply { online = false }
         val rows = repo(local, remote).getList(library).firstWhere { it.size == 10 }
 
-        // Reading the first row asks the wire once; it fails and the disk answers.
         assertEquals("t0", rows[0].observe().last()?.id)
         val afterFirstRead = remote.trackPageCalls
 
@@ -86,7 +88,6 @@ class NetworkContractTest {
         val remote = FakeRemoteLibrary().apply { online = false }
         val repository = repo(local, remote)
 
-        // A refresh is fired and forgotten, so the call it makes is waited for.
         repository.refresh(library)
         awaitUntil { remote.trackPageCalls == 1 }
 
@@ -94,8 +95,6 @@ class NetworkContractTest {
         repository.refresh(library)
         awaitUntil { remote.trackPageCalls == 2 }
     }
-
-    // --- The length comes from the wire, not from the disk ---
 
     @Test
     fun `the list length follows the wire even when disk holds more`() = runBlocking {
@@ -107,8 +106,6 @@ class NetworkContractTest {
         assertEquals(5, rows.size)
         assertEquals("t0", rows[0].observe().last()?.id)
     }
-
-    // --- The flow re-emits after a refresh ---
 
     @Test
     @OptIn(DelicateCoroutinesApi::class)
@@ -146,8 +143,6 @@ class NetworkContractTest {
         }
 
         awaitUntil { sizes.isNotEmpty() && sizes.last() == 60 }
-        // A row appended past the first page leaves the head page byte-identical,
-        // so only the wire's total can tell the cache that the list moved.
         remote.tracks.add(libTrack("late", createdAt = 99))
         repository.refresh(library)
         awaitUntil { sizes.any { it == 61 } }
@@ -155,8 +150,6 @@ class NetworkContractTest {
 
         assertEquals("the new length must be emitted", 61, sizes.last())
     }
-
-    // --- Not every read has to reach the wire ---
 
     @Test
     fun `an empty request never reaches the seams`() = runBlocking {

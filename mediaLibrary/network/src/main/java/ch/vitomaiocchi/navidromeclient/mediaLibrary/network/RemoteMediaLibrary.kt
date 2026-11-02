@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+The RemoteLibrary implementation. It routes each call to the Subsonic client or to the Navidrome native REST client depending on what the request needs.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.network
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
@@ -27,24 +38,6 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.subsonic.toPlaylist
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.subsonic.toTrack
 import java.io.IOException
 
-/**
- * The one [RemoteLibrary] the library ever sees.
- *
- * It routes each call to Subsonic (everything generic) or to Navidrome's native
- * REST API (only where Subsonic cannot express the query: sorted albums/artists
- * and sorted+paged library songs). Which protocol answered is deliberately not
- * observable past this class - the constructor is the only place the two appear
- * together, and the credentials it is built with never move further up.
- *
- * A list carrying a query is a filtered list, and Navidrome's collections take a
- * filter beside the sort, so a search is just a sorted page with one more
- * parameter: the query is matched against the entity's own display field, the
- * way the server matches it - case-insensitively, from the start of the value.
- * No separate search endpoint is used, and no second, unfiltered read is made.
- *
- * STARRED_DATE is served by Subsonic `getStarred2`, which is already
- * date-ordered and takes no filter, so there the query is applied here.
- */
 class RemoteMediaLibrary(
     baseUrl: String,
     username: String,
@@ -143,17 +136,10 @@ class RemoteMediaLibrary(
     override fun streamUrl(trackId: String): String = subsonic.getStreamUrl(trackId)
 }
 
-/** The sorted song page a library list asks for, with its query as the one filter. */
 private fun songQuery(sortType: SortType, sortOrder: SortOrder, query: String, offset: Int, size: Int): RestQuery =
     RestQuery.page(offset, size, sortType.toSongSort(), sortOrder.toNavidromeOrder())
         .filter("title" to query.ifBlank { null })
 
-/**
- * `getStarred2` returns the starred set newest-first and takes no order parameter,
- * so `ASCENDING` is served by reversing the list client-side. It takes no filter
- * either, so the query is matched against [field] here, the same way - and with
- * the same case-insensitive prefix - the server would match it.
- */
 private fun <T> starredPage(
     all: List<T>,
     order: SortOrder,

@@ -1,3 +1,14 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Tests how a paged cache combines disk and wire answers for the same page.
+*/
+
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache
 
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.RemotePage
@@ -17,12 +28,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The cache of a paginated request is filled from disk and from the wire at the
- * same time. Disk answers fill an empty page and are never overwritten by an
- * identical server page; a differing server page wins and is written through. A
- * page is dispatched once, and a failed wire page falls back to disk.
- */
 class PagedMemoryTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -204,7 +209,7 @@ class PagedMemoryTest {
             },
         )
 
-        memory.read(0, 1) // the head lands while the server is up
+        memory.read(0, 1)
         online = false
         assertTrue(memory.read(PAGE_SIZE, 1).isEmpty())
         assertEquals("the page is asked once", 1, pageOneCalls.get())
@@ -212,7 +217,7 @@ class PagedMemoryTest {
         assertEquals("a page that failed must not be asked again while it stays down", 1, pageOneCalls.get())
 
         online = true
-        memory.refresh() // the head is unchanged: the server is simply back
+        memory.refresh()
 
         assertEquals(listOf(PAGE_SIZE), memory.read(PAGE_SIZE, 1))
         assertEquals("the empty page must be retired once the server answers", 2, pageOneCalls.get())

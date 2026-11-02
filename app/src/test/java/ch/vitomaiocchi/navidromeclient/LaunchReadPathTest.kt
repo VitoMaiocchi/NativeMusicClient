@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
@@ -24,14 +32,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/**
- * The first screen reads the library before the server has answered, and it must
- * survive a server it cannot reach: every read is cache-first, so an offline (or
- * wrong-address) server means an empty cache, not a crash.
- *
- * The address below is a closed port, so the background revalidation fails
- * immediately; a read that surfaces that failure to its collector is a bug.
- */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class LaunchReadPathTest {
@@ -59,8 +59,6 @@ class LaunchReadPathTest {
                 assertNull(repository.getItem<Artist>("nope").first())
                 assertNull(repository.getItem<Playlist>("nope").first())
 
-                // An unreachable server still delivers an empty list; the flow must
-                // not surface the failure to its collector.
                 assertTrue(
                     repository.getList(AlbumList.Library(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, ""))
                         .first().size == 0
