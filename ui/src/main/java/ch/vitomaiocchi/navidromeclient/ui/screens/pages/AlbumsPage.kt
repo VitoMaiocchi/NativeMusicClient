@@ -25,7 +25,6 @@ import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.util.AlbumArt
-import ch.vitomaiocchi.navidromeclient.ui.util.cover
 import ch.vitomaiocchi.navidromeclient.ui.util.LoadingPage
 import ch.vitomaiocchi.navidromeclient.ui.util.PageTemplate
 import ch.vitomaiocchi.navidromeclient.ui.util.PlaceholderArt
@@ -69,7 +68,7 @@ internal fun AlbumsPage(
                 )
             } else {
                 AlbumArt(
-                    album.cover,
+                    album,
                     library,
                     Modifier
                         .aspectRatio(1f)

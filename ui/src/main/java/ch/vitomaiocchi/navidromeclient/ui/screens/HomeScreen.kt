@@ -79,8 +79,6 @@ import ch.vitomaiocchi.navidromeclient.ui.screens.pages.PlaylistsPage
 import ch.vitomaiocchi.navidromeclient.ui.screens.pages.SearchPage
 import ch.vitomaiocchi.navidromeclient.ui.screens.pages.SettingsPage
 import ch.vitomaiocchi.navidromeclient.ui.screens.pages.TrackListPage
-import ch.vitomaiocchi.navidromeclient.ui.util.CoverModel
-import ch.vitomaiocchi.navidromeclient.ui.util.cover
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberFlow
 import kotlin.math.roundToInt
 
@@ -251,8 +249,6 @@ private const val NoQuery = ""
 
 private val LibrarySort = TrackList.Library(SortType.TOP_RATED, SortOrder.DESCENDING, NoQuery)
 
-private val StarredTracksSort = TrackList.Library(SortType.STARRED_DATE, SortOrder.DESCENDING, NoQuery)
-
 @Composable
 internal fun AppPageWidget(
     page: AppPage,
@@ -287,22 +283,13 @@ internal fun AppPageWidget(
 
         AppPage.Settings -> SettingsPage(library)
 
-        AppPage.StarredTracks -> TrackListPage(
-            title = "Liked Songs",
-            trackList = StarredTracksSort,
-            cover = CoverModel.Star,
-            nav = nav,
-            library = library,
-            player = player,
-        )
-
         is AppPage.Album -> {
             val album by rememberFlow(library, page.albumId) { library.getItem<Album>(page.albumId) }
                 .collectAsState(initial = null)
             TrackListPage(
                 title = album?.name ?: "Album",
                 trackList = TrackList.Album(page.albumId),
-                cover = album?.cover,
+                cover = album,
                 placeholder = album == null,
                 nav = nav,
                 library = library,
@@ -316,7 +303,7 @@ internal fun AppPageWidget(
             TrackListPage(
                 title = playlist?.name ?: "Playlist",
                 trackList = TrackList.Playlist(page.playlistId),
-                cover = playlist?.cover,
+                cover = playlist,
                 placeholder = playlist == null,
                 nav = nav,
                 library = library,

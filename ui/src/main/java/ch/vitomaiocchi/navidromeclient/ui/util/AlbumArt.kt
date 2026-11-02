@@ -15,13 +15,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -39,62 +36,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
-import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.Palette
 import ch.vitomaiocchi.navidromeclient.ui.theme.paletteOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
-
-internal sealed interface CoverModel {
-    val id: String
-
-    fun flow(library: MediaLibrary, sizePx: Int): Flow<CoverArt>
-
-    data class OfTrack(val track: Track) : CoverModel {
-        override val id get() = track.coverArt
-        override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(track, sizePx)
-    }
-
-    data class OfAlbum(val album: Album) : CoverModel {
-        override val id get() = album.coverArt
-        override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(album, sizePx)
-    }
-
-    data class OfArtist(val artist: Artist) : CoverModel {
-        override val id get() = artist.coverArt
-        override fun flow(library: MediaLibrary, sizePx: Int) = library.coverArt(artist, sizePx)
-    }
-
-    data class OfPlaylist(val playlist: Playlist) : CoverModel {
-        override val id get() = playlist.coverArt
-        override fun flow(library: MediaLibrary, sizePx: Int) =
-            library.coverArt(playlist, PlaylistCoverPixels)
-    }
-
-    data object Star : CoverModel {
-        override val id = StarArtId
-        override fun flow(library: MediaLibrary, sizePx: Int) = flowOf(CoverArt.Missing)
-    }
-
-    data object None : CoverModel {
-        override val id = ""
-        override fun flow(library: MediaLibrary, sizePx: Int) = flowOf(CoverArt.Missing)
-    }
-}
-
-internal val Track.cover: CoverModel get() = CoverModel.OfTrack(this)
-internal val Album.cover: CoverModel get() = CoverModel.OfAlbum(this)
-internal val Artist.cover: CoverModel get() = CoverModel.OfArtist(this)
-internal val Playlist.cover: CoverModel get() = CoverModel.OfPlaylist(this)
-
-internal const val StarArtId = "star"
 
 private const val PlaylistCoverPixels = 1024
 private const val CoverFadeMillis = 120
@@ -102,37 +52,40 @@ private const val CoverBlurSigma = 15f
 
 @Composable
 internal fun AlbumArt(
-    model: CoverModel,
+    item: MediaItem?,
     library: MediaLibrary,
     modifier: Modifier = Modifier,
     corner: Dp = 0.dp,
     contentDescription: String? = null,
+    blurredBackdrop: Boolean = false,
 ) {
     BoxWithConstraints(modifier.clip(RoundedCornerShape(corner))) {
         val side = minOf(maxWidth, maxHeight)
         if (side <= 0.dp || side == Dp.Infinity) {
             PlaceholderArt(Modifier.fillMaxSize())
         } else {
-            SizedArt(model, library, side, contentDescription)
+            SizedArt(item, library, side, contentDescription, blurredBackdrop)
         }
     }
 }
 
 @Composable
-private fun SizedArt(model: CoverModel, library: MediaLibrary, side: Dp, contentDescription: String?) {
-    if (model.id == StarArtId) {
-        StarArt()
-        return
-    }
-    if (model.id.isBlank()) {
+private fun SizedArt(
+    item: MediaItem?,
+    library: MediaLibrary,
+    side: Dp,
+    contentDescription: String?,
+    blurredBackdrop: Boolean,
+) {
+    if (item == null || item.coverArt.isBlank()) {
         PlaceholderArt(Modifier.fillMaxSize())
         return
     }
 
-    val low = rememberCoverArt(library, model, AppSizes.trackAlbumArt)
+    val low = rememberCoverArt(library, item, AppSizes.trackAlbumArt)
         .collectAsState(CoverArt.Loading).value
     val small = side <= AppSizes.trackAlbumArt
-    val high = (if (small) null else rememberCoverArt(library, model, side))
+    val high = (if (small) null else rememberCoverArt(library, item, side))
         ?.collectAsState(CoverArt.Loading)?.value
 
     val lowBitmap = (low as? CoverArt.Ready)?.bitmap
@@ -140,8 +93,8 @@ private fun SizedArt(model: CoverModel, library: MediaLibrary, side: Dp, content
 
     Box(Modifier.fillMaxSize()) {
         PlaceholderArt(Modifier.fillMaxSize())
-        if (small) {
-            CoverImage(lowBitmap, contentDescription, blurred = false)
+        if (small || !blurredBackdrop) {
+            CoverImage(highBitmap ?: lowBitmap, contentDescription, blurred = false)
         } else {
             CoverImage(lowBitmap, null, blurred = true)
             Crossfade(highBitmap, animationSpec = tween(CoverFadeMillis), label = "cover") { bitmap ->
@@ -171,14 +124,17 @@ internal fun PlaceholderArt(modifier: Modifier = Modifier, corner: Dp = 0.dp) {
 
 @Composable
 internal fun AlbumArtBlurred(
-    model: CoverModel,
+    item: MediaItem?,
     library: MediaLibrary,
     modifier: Modifier = Modifier,
     opacity: Float = 1f,
     fade: Boolean = false,
 ) {
-    val art = rememberCoverArt(library, model, AppSizes.trackAlbumArt)
-        .collectAsState(CoverArt.Loading).value
+    val art = if (item != null && item.coverArt.isNotBlank()) {
+        rememberCoverArt(library, item, AppSizes.trackAlbumArt).collectAsState(CoverArt.Loading).value
+    } else {
+        CoverArt.Missing
+    }
     val bitmap = (art as? CoverArt.Ready)?.bitmap
 
     Box(
@@ -192,8 +148,8 @@ internal fun AlbumArtBlurred(
 }
 
 @Composable
-internal fun rememberAccentColor(model: CoverModel?, library: MediaLibrary): Color? {
-    val palette = rememberPalette(model, library) ?: return null
+internal fun rememberAccentColor(item: MediaItem?, library: MediaLibrary): Color? {
+    val palette = rememberPalette(item, library) ?: return null
     val swatch = palette.vibrant
         ?: palette.dominant
         ?: palette.lightVibrant
@@ -203,11 +159,11 @@ internal fun rememberAccentColor(model: CoverModel?, library: MediaLibrary): Col
 }
 
 @Composable
-private fun rememberPalette(model: CoverModel?, library: MediaLibrary): Palette? {
-    val flow = if (model == null || model.id.isBlank() || model.id == StarArtId) {
+private fun rememberPalette(item: MediaItem?, library: MediaLibrary): Palette? {
+    val flow = if (item == null || item.coverArt.isBlank()) {
         flowOf(CoverArt.Missing)
     } else {
-        rememberCoverArt(library, model, AppSizes.trackAlbumArt)
+        rememberCoverArt(library, item, AppSizes.trackAlbumArt)
     }
     val art = flow.collectAsState(CoverArt.Loading).value
     val bitmap = (art as? CoverArt.Ready)?.bitmap
@@ -222,32 +178,17 @@ private fun paletteOfPixels(bitmap: android.graphics.Bitmap): Palette {
     return paletteOf(pixels)
 }
 
-@Composable
-private fun StarArt() {
-    BoxWithConstraints(
-        Modifier
-            .fillMaxSize()
-            .background(Brush.linearGradient(listOf(StarGradientStart, StarGradientEnd))),
-        contentAlignment = Alignment.Center,
-    ) {
-        val side = minOf(maxWidth, maxHeight)
-        if (side > 0.dp && side != Dp.Infinity) {
-            Icon(AppIcons.Star, contentDescription = null, Modifier.size(side * 0.6f), tint = Color.White)
-        }
-    }
-}
-
-private val StarGradientStart = Color(0xFF9C27B0)
-private val StarGradientEnd = Color(0xFF2196F3)
-
 private fun Modifier.blurred(sigma: Float): Modifier = graphicsLayer {
     renderEffect = BlurEffect(sigma, sigma, TileMode.Mirror)
 }
 
+internal fun coverPixels(item: MediaItem, sizePx: Int): Int =
+    if (item is Playlist) PlaylistCoverPixels else sizePx
+
 @Composable
-private fun rememberCoverArt(library: MediaLibrary, model: CoverModel, size: Dp): Flow<CoverArt> {
-    val pixels = with(LocalDensity.current) { size.roundToPx() }
-    return remember(library, model, pixels) { model.flow(library, pixels) }
+private fun rememberCoverArt(library: MediaLibrary, item: MediaItem, size: Dp): Flow<CoverArt> {
+    val pixels = with(LocalDensity.current) { coverPixels(item, size.roundToPx()) }
+    return remember(library, item, pixels) { library.coverArt(item, pixels) }
 }
 
 private fun Modifier.fadeToTransparent(): Modifier =

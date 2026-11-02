@@ -13,13 +13,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
+import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
-import ch.vitomaiocchi.navidromeclient.ui.util.CoverModel
 import ch.vitomaiocchi.navidromeclient.ui.util.ListItem
 import ch.vitomaiocchi.navidromeclient.ui.util.LoadingPage
 import ch.vitomaiocchi.navidromeclient.ui.util.PageTemplate
@@ -36,7 +36,7 @@ internal fun TrackListPage(
     nav: AppNavigationViewModel,
     library: MediaLibrary,
     player: Player,
-    cover: CoverModel? = null,
+    cover: MediaItem? = null,
     placeholder: Boolean = false,
     sortType: SortType? = null,
     onSortTypeChange: (SortType) -> Unit = {},

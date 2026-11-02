@@ -69,8 +69,6 @@ import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.util.AlbumArt
 import ch.vitomaiocchi.navidromeclient.ui.util.AlbumArtBlurred
-import ch.vitomaiocchi.navidromeclient.ui.util.CoverModel
-import ch.vitomaiocchi.navidromeclient.ui.util.cover
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberAccentColor
 import kotlin.time.Duration
 
@@ -92,7 +90,7 @@ internal fun PlayerWidget(
     val duration by player.duration.collectAsState(initial = Duration.ZERO)
     val playing = playback == PlayerState.PLAYING
 
-    val cover = track?.cover
+    val cover = track
     val accent = rememberAccentColor(cover, library)
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
@@ -195,7 +193,7 @@ private fun MiniPlayer(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AlbumArt(
-                track?.cover ?: CoverModel.None,
+                track,
                 library,
                 Modifier.size(MiniCoverSize),
                 corner = AppSizes.trackArtCorner,
@@ -249,7 +247,7 @@ private fun ExpandedPlayer(
             val backdrop = maxWidth * 1.25f
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 AlbumArtBlurred(
-                    track?.cover ?: CoverModel.None,
+                    track,
                     library,
                     Modifier.requiredWidth(backdrop).aspectRatio(1f),
                     opacity = 0.42f,
@@ -265,11 +263,12 @@ private fun ExpandedPlayer(
         ) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 AlbumArt(
-                    track?.cover ?: CoverModel.None,
+                    track,
                     library,
                     Modifier.fillMaxWidth().padding(FullCoverInset).aspectRatio(1f),
                     corner = AppSizes.fullArtCorner,
                     contentDescription = track?.title,
+                    blurredBackdrop = true,
                 )
             }
             Text(

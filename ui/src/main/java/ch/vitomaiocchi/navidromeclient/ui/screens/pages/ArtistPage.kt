@@ -29,7 +29,6 @@ import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
 import ch.vitomaiocchi.navidromeclient.ui.util.AlbumArt
-import ch.vitomaiocchi.navidromeclient.ui.util.cover
 import ch.vitomaiocchi.navidromeclient.ui.util.LoadingPage
 import ch.vitomaiocchi.navidromeclient.ui.util.PageTemplate
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberEntryValue
@@ -59,7 +58,7 @@ internal fun ArtistPage(artistId: String, nav: AppNavigationViewModel, library: 
         title = artist.name,
         nav = nav,
         library = library,
-        cover = artist.cover,
+        cover = artist,
         columns = ArtistColumns,
         rowSpacing = ArtistRowSpacing,
         columnSpacing = ArtistColumnSpacing,
@@ -69,7 +68,7 @@ internal fun ArtistPage(artistId: String, nav: AppNavigationViewModel, library: 
             if (album != null) {
                 Column(Modifier.clickable { nav.pushPage(AppPage.Album(album.id)) }) {
                     AlbumArt(
-                        album.cover,
+                        album,
                         library,
                         Modifier.fillMaxWidth().aspectRatio(1f),
                         corner = AppSizes.albumArtCorner,

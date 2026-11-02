@@ -55,10 +55,8 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
-import ch.vitomaiocchi.navidromeclient.ui.util.CoverModel
 import ch.vitomaiocchi.navidromeclient.ui.util.ListItem
 import ch.vitomaiocchi.navidromeclient.ui.util.TrackTile
-import ch.vitomaiocchi.navidromeclient.ui.util.cover
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberEntryValue
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberFlow
 import kotlinx.coroutines.delay
@@ -201,7 +199,7 @@ private fun SearchResults(
                         title = album?.name ?: "",
                         subtitle = album?.artist ?: "",
                         library = library,
-                        cover = album?.cover ?: CoverModel.None,
+                        cover = album,
                         onClick = album?.let { { nav.pushPage(AppPage.Album(it.id)) } },
                     )
                 }
@@ -211,7 +209,7 @@ private fun SearchResults(
                     ListItem(
                         title = artist?.name ?: "",
                         library = library,
-                        cover = artist?.cover ?: CoverModel.None,
+                        cover = artist,
                         onClick = artist?.let { { nav.pushPage(AppPage.Artist(it.id)) } },
                     )
                 }

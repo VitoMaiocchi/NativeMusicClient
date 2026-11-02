@@ -16,14 +16,11 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlaylistList
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
-import ch.vitomaiocchi.navidromeclient.ui.util.CoverModel
-import ch.vitomaiocchi.navidromeclient.ui.util.cover
 import ch.vitomaiocchi.navidromeclient.ui.util.ListItem
 import ch.vitomaiocchi.navidromeclient.ui.util.LoadingPage
 import ch.vitomaiocchi.navidromeclient.ui.util.PageTemplate
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberEntryValue
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberFlow
-import ch.vitomaiocchi.navidromeclient.ui.util.row
 import ch.vitomaiocchi.navidromeclient.ui.util.rows
 
 @Composable
@@ -35,22 +32,13 @@ internal fun PlaylistsPage(nav: AppNavigationViewModel, library: MediaLibrary) {
     }
 
     PageTemplate("Playlists", nav, library) {
-        row {
-            ListItem(
-                title = "Liked Songs",
-                library = library,
-                cover = CoverModel.Star,
-                artSize = AppSizes.playlistAlbumArt,
-                corner = AppSizes.playlistArtCorner,
-            ) { nav.pushPage(AppPage.StarredTracks) }
-        }
         rows(playlists.size) { i ->
             val playlist = rememberEntryValue(playlists[i]) ?: return@rows
             ListItem(
                 title = playlist.name,
                 subtitle = "${playlist.songCount} songs",
                 library = library,
-                cover = playlist.cover,
+                cover = playlist,
                 artSize = AppSizes.playlistAlbumArt,
                 corner = AppSizes.playlistArtCorner,
             ) { nav.pushPage(AppPage.Playlist(playlist.id)) }

@@ -32,7 +32,6 @@ internal sealed interface AppPage {
     data object Tracks : AppPage
     data object Search : AppPage
     data object Settings : AppPage
-    data object StarredTracks : AppPage
     data class Album(val albumId: String) : AppPage
     data class Playlist(val playlistId: String) : AppPage
     data class Artist(val artistId: String) : AppPage

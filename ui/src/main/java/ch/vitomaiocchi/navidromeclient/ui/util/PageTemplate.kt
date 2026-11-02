@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
+import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
@@ -84,7 +85,7 @@ internal fun PageTemplate(
     title: String,
     nav: AppNavigationViewModel,
     library: MediaLibrary,
-    cover: CoverModel? = null,
+    cover: MediaItem? = null,
     columns: Int = 1,
     rowSpacing: Dp = 0.dp,
     columnSpacing: Dp = 0.dp,
@@ -138,7 +139,7 @@ internal fun PageTemplate(
 private fun PageHeader(
     title: String,
     library: MediaLibrary,
-    cover: CoverModel?,
+    cover: MediaItem?,
     topInset: Dp,
     offline: Boolean,
     onTitleBottom: (Float) -> Unit,
@@ -173,6 +174,7 @@ private fun PageHeader(
                         .aspectRatio(1f),
                     corner = AppSizes.fullArtCorner,
                     contentDescription = title,
+                    blurredBackdrop = true,
                 )
                 HeaderTitle(
                     title = title,

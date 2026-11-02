@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
+import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
@@ -42,7 +43,7 @@ internal fun ListItem(
     library: MediaLibrary,
     modifier: Modifier = Modifier,
     subtitle: String = "",
-    cover: CoverModel = CoverModel.None,
+    cover: MediaItem? = null,
     artSize: Dp = AppSizes.trackAlbumArt,
     corner: Dp = AppSizes.trackArtCorner,
     trailing: (@Composable () -> Unit)? = null,
@@ -85,13 +86,13 @@ internal fun TrackTile(
     onClick: () -> Unit,
     onSwipeToQueue: () -> Unit,
 ) {
-    val accent = rememberAccentColor(track.cover, library) ?: AppColors.accentFallback
+    val accent = rememberAccentColor(track, library) ?: AppColors.accentFallback
     SwipeableTile(onSwipe = onSwipeToQueue, color = accent) {
         ListItem(
             title = track.title,
             subtitle = track.artist,
             library = library,
-            cover = track.cover,
+            cover = track,
             onClick = onClick,
         )
     }
@@ -103,7 +104,7 @@ internal fun QueueCurrentTrackTile(track: Track, library: MediaLibrary) {
         title = track.title,
         subtitle = track.artist,
         library = library,
-        cover = track.cover,
+        cover = track,
         trailing = { Icon(AppIcons.VolumeUp, contentDescription = null, Modifier.size(18.dp), tint = MutedInk) },
     )
 }
@@ -119,7 +120,7 @@ internal fun QueueTrackTile(
         title = track.title,
         subtitle = track.artist,
         library = library,
-        cover = track.cover,
+        cover = track,
         modifier = modifier,
         trailing = handle,
     )
