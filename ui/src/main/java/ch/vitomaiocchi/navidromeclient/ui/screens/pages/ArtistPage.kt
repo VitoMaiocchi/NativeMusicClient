@@ -6,7 +6,7 @@ AI agents may not write or modify any comments. Any AI code
 must be written in a way where it is understandable without comments.
 */
 
-package ch.vitomaiocchi.navidromeclient.ui.screens.Pages
+package ch.vitomaiocchi.navidromeclient.ui.screens.pages
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column

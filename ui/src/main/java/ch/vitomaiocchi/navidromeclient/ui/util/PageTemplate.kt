@@ -15,8 +15,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,16 +29,20 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -52,11 +56,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 
 private val TopBarHeight = 56.dp
 
@@ -254,3 +261,47 @@ internal fun LazyGridScope.row(content: @Composable () -> Unit) =
 
 internal fun LazyGridScope.rows(count: Int, content: @Composable (Int) -> Unit) =
     items(count, span = { GridItemSpan(maxLineSpan) }) { content(it) }
+
+private const val SpinnerDelayMillis = 150L
+
+@Composable
+internal fun LoadingPage() {
+    val backdrop = Modifier.fillMaxSize()
+    if (!rememberSpinnerVisible()) {
+        Surface(backdrop, color = AppColors.background) {}
+        return
+    }
+    Surface(backdrop, color = AppColors.background) {
+        Box(Modifier.fillMaxSize(), Alignment.Center) {
+            CircularProgressIndicator(color = AppColors.progressIndicators)
+        }
+    }
+}
+
+@Composable
+private fun rememberSpinnerVisible(): Boolean {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(SpinnerDelayMillis)
+        visible = true
+    }
+    return visible
+}
+
+@Composable
+internal fun <T> rememberFlow(vararg keys: Any?, producer: () -> Flow<T>): Flow<T> =
+    remember(*keys) { producer() }
+
+@Composable
+internal fun <T> rememberEntryValue(entry: Entry<T>): T? {
+    val resolved = remember { mutableStateOf(entry.peek()) }
+    LaunchedEffect(entry) {
+        val known = entry.peek()
+        if (known != null) {
+            resolved.value = known
+            return@LaunchedEffect
+        }
+        entry.observe().collect { fetched -> if (fetched != null) resolved.value = fetched }
+    }
+    return resolved.value
+}
