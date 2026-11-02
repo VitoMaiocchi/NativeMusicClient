@@ -29,9 +29,9 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.screens.HomeScreen
-import ch.vitomaiocchi.navidromeclient.ui.screens.SearchFieldTag
-import ch.vitomaiocchi.navidromeclient.ui.screens.SearchRow
-import ch.vitomaiocchi.navidromeclient.ui.screens.searchRows
+import ch.vitomaiocchi.navidromeclient.ui.screens.Pages.SearchFieldTag
+import ch.vitomaiocchi.navidromeclient.ui.screens.Pages.SearchRow
+import ch.vitomaiocchi.navidromeclient.ui.screens.Pages.searchRows
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals

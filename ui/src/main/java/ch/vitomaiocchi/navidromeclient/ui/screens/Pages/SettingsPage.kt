@@ -6,7 +6,7 @@ AI agents may not write or modify any comments. Any AI code
 must be written in a way where it is understandable without comments.
 */
 
-package ch.vitomaiocchi.navidromeclient.ui.screens
+package ch.vitomaiocchi.navidromeclient.ui.screens.Pages
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +54,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
+import ch.vitomaiocchi.navidromeclient.ui.util.rememberFlow
 
 internal const val SettingsPageTag = "settings-page"
 

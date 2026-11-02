@@ -20,12 +20,21 @@ import androidx.compose.foundation.gestures.DraggableAnchors
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.animateTo
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -40,6 +49,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -51,9 +62,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
+import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
+import ch.vitomaiocchi.navidromeclient.ui.screens.Pages.AlbumsPage
+import ch.vitomaiocchi.navidromeclient.ui.screens.Pages.ArtistPage
+import ch.vitomaiocchi.navidromeclient.ui.screens.Pages.PlaylistsPage
+import ch.vitomaiocchi.navidromeclient.ui.screens.Pages.SearchPage
+import ch.vitomaiocchi.navidromeclient.ui.screens.Pages.SettingsPage
+import ch.vitomaiocchi.navidromeclient.ui.screens.Pages.TrackListPage
+import ch.vitomaiocchi.navidromeclient.ui.util.CoverModel
+import ch.vitomaiocchi.navidromeclient.ui.util.cover
+import ch.vitomaiocchi.navidromeclient.ui.util.rememberFlow
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -218,3 +245,108 @@ private fun Modifier.animatedHeight(px: () -> Float) = layout { measurable, cons
     val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
     layout(placeable.width, height) { placeable.place(0, 0) }
 }
+
+private const val NoQuery = ""
+
+private val LibrarySort = TrackList.Library(SortType.TOP_RATED, SortOrder.DESCENDING, NoQuery)
+
+private val StarredTracksSort = TrackList.Library(SortType.STARRED_DATE, SortOrder.DESCENDING, NoQuery)
+
+@Composable
+internal fun AppPageWidget(
+    page: AppPage,
+    nav: AppNavigationViewModel,
+    library: MediaLibrary,
+    player: Player,
+) {
+    when (page) {
+        AppPage.Playlists -> PlaylistsPage(nav, library)
+
+        AppPage.Albums -> AlbumsPage(nav, library)
+
+        AppPage.Tracks -> TrackListPage(
+            title = "Top Tracks",
+            trackList = LibrarySort,
+            nav = nav,
+            library = library,
+            player = player,
+        )
+
+        AppPage.Search -> SearchPage(nav, library, player)
+
+        AppPage.Settings -> SettingsPage(library)
+
+        AppPage.StarredTracks -> TrackListPage(
+            title = "Liked Songs",
+            trackList = StarredTracksSort,
+            cover = CoverModel.Star,
+            nav = nav,
+            library = library,
+            player = player,
+        )
+
+        is AppPage.Album -> {
+            val album by rememberFlow(library, page.albumId) { library.getItem<Album>(page.albumId) }
+                .collectAsState(initial = null)
+            TrackListPage(
+                title = album?.name ?: "Album",
+                trackList = TrackList.Album(page.albumId),
+                cover = album?.cover,
+                placeholder = album == null,
+                nav = nav,
+                library = library,
+                player = player,
+            )
+        }
+
+        is AppPage.Playlist -> {
+            val playlist by rememberFlow(library, page.playlistId) { library.getItem<Playlist>(page.playlistId) }
+                .collectAsState(initial = null)
+            TrackListPage(
+                title = playlist?.name ?: "Playlist",
+                trackList = TrackList.Playlist(page.playlistId),
+                cover = playlist?.cover,
+                placeholder = playlist == null,
+                nav = nav,
+                library = library,
+                player = player,
+            )
+        }
+
+        is AppPage.Artist -> ArtistPage(page.artistId, nav, library)
+    }
+}
+
+private val Tabs: List<Tab> = listOf(
+    Tab("Playlists", AppIcons.QueueMusic, AppPage.Playlists),
+    Tab("Albums", AppIcons.Album, AppPage.Albums),
+    Tab("Tracks", AppIcons.MusicNote, AppPage.Tracks),
+    Tab("Search", AppIcons.Search, AppPage.Search),
+    Tab("Settings", AppIcons.Settings, AppPage.Settings),
+)
+
+private data class Tab(val label: String, val icon: ImageVector, val page: AppPage)
+
+@Composable
+private fun NavigationBarWidget(nav: AppNavigationViewModel, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .background(Color.Black)
+            .padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Tabs.forEach { tab ->
+            IconButton(
+                onClick = { nav.pushPage(tab.page, newStack = true) },
+                modifier = Modifier.size(BarIconButton),
+            ) {
+                Icon(tab.icon, contentDescription = tab.label, Modifier.size(BarIcon), tint = Color.White)
+            }
+        }
+    }
+}
+
+private val BarIconButton = 48.dp
+private val BarIcon = 24.dp
+

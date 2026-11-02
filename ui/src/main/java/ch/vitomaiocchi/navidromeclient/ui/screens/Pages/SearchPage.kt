@@ -6,7 +6,7 @@ AI agents may not write or modify any comments. Any AI code
 must be written in a way where it is understandable without comments.
 */
 
-package ch.vitomaiocchi.navidromeclient.ui.screens
+package ch.vitomaiocchi.navidromeclient.ui.screens.Pages
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +59,8 @@ import ch.vitomaiocchi.navidromeclient.ui.util.CoverModel
 import ch.vitomaiocchi.navidromeclient.ui.util.ListItem
 import ch.vitomaiocchi.navidromeclient.ui.util.TrackTile
 import ch.vitomaiocchi.navidromeclient.ui.util.cover
+import ch.vitomaiocchi.navidromeclient.ui.util.rememberEntryValue
+import ch.vitomaiocchi.navidromeclient.ui.util.rememberFlow
 import kotlinx.coroutines.delay
 
 internal const val SearchFieldTag = "search-field"

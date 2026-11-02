@@ -1,0 +1,256 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
+package ch.vitomaiocchi.navidromeclient.ui.util
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
+import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
+
+private val TopBarHeight = 56.dp
+
+private val TitleFadeSpan = 32.dp
+
+private val PlaylistCoverInset = 72.dp
+
+@Composable
+internal fun PageTemplate(
+    title: String,
+    nav: AppNavigationViewModel,
+    library: MediaLibrary,
+    cover: CoverModel? = null,
+    columns: Int = 1,
+    rowSpacing: Dp = 0.dp,
+    columnSpacing: Dp = 0.dp,
+    content: LazyGridScope.() -> Unit,
+) {
+    val gridState = rememberLazyGridState()
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val offline by rememberFlow(library) { library.offline() }.collectAsState(initial = false)
+    val barHeight = topInset + TopBarHeight
+    val density = LocalDensity.current
+    val barBottom = with(density) { barHeight.toPx() }
+    val fadeSpan = with(density) { TitleFadeSpan.toPx() }
+
+    var titleBottom by remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    val opacity = remember {
+        derivedStateOf { ((barBottom - titleBottom) / fadeSpan).coerceIn(0f, 1f) }
+    }
+    val barTitleShowing by remember { derivedStateOf { opacity.value > 0.5f } }
+
+    Surface(Modifier.fillMaxSize(), color = AppColors.background) {
+        Box {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                modifier = Modifier.fillMaxSize(),
+                state = gridState,
+                verticalArrangement = Arrangement.spacedBy(rowSpacing),
+                horizontalArrangement = Arrangement.spacedBy(columnSpacing),
+            ) {
+                row {
+                    PageHeader(
+                        title = title,
+                        library = library,
+                        cover = cover,
+                        topInset = topInset,
+                        offline = offline && !barTitleShowing,
+                        onTitleBottom = { titleBottom = it },
+                    )
+                }
+                content()
+            }
+            TitleBar(title, nav, topInset, barHeight, offline && barTitleShowing) { opacity.value }
+        }
+    }
+}
+
+@Composable
+private fun PageHeader(
+    title: String,
+    library: MediaLibrary,
+    cover: CoverModel?,
+    topInset: Dp,
+    offline: Boolean,
+    onTitleBottom: (Float) -> Unit,
+) {
+    Box(Modifier.fillMaxWidth()) {
+        if (cover != null) {
+            AlbumArtBlurred(
+                cover,
+                library,
+                Modifier.fillMaxWidth().aspectRatio(1f),
+                opacity = 0.25f,
+                fade = true,
+            )
+        }
+        Column(Modifier.fillMaxWidth()) {
+            if (cover == null) {
+                HeaderTitle(
+                    title = title,
+                    style = AppTextStyles.pageTitleBig,
+                    padding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp + topInset, bottom = 16.dp),
+                    textAlign = TextAlign.Start,
+                    offline = offline,
+                    onTitleBottom = onTitleBottom,
+                )
+            } else {
+                AlbumArt(
+                    cover,
+                    library,
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = PlaylistCoverInset, end = PlaylistCoverInset, top = PlaylistCoverInset)
+                        .aspectRatio(1f),
+                    corner = AppSizes.fullArtCorner,
+                    contentDescription = title,
+                )
+                HeaderTitle(
+                    title = title,
+                    style = AppTextStyles.fullTitle,
+                    padding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+                    textAlign = TextAlign.Center,
+                    offline = offline,
+                    onTitleBottom = onTitleBottom,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeaderTitle(
+    title: String,
+    style: TextStyle,
+    padding: PaddingValues,
+    textAlign: TextAlign,
+    offline: Boolean,
+    onTitleBottom: (Float) -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { onTitleBottom(it.positionInRoot().y + it.size.height) }
+            .padding(padding),
+        horizontalArrangement = if (textAlign == TextAlign.Center) Arrangement.Center else Arrangement.Start,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            Modifier.weight(1f, fill = false),
+            style = style,
+            textAlign = textAlign,
+        )
+        if (offline) {
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                AppIcons.CloudOff,
+                contentDescription = "Offline",
+                tint = AppColors.textSecondary,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TitleBar(
+    title: String,
+    nav: AppNavigationViewModel,
+    topInset: Dp,
+    barHeight: Dp,
+    offline: Boolean,
+    opacity: () -> Float,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(barHeight)
+            .drawBehind { drawRect(AppColors.background.copy(alpha = opacity())) }
+            .padding(top = topInset),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (nav.pageStack.size > 1) {
+            IconButton(onClick = nav::popPage) {
+                Icon(AppIcons.ArrowBack, contentDescription = "Back", tint = AppColors.textPrimary)
+            }
+        } else {
+            Spacer(Modifier.width(16.dp))
+        }
+        Text(
+            title,
+            Modifier
+                .weight(1f, fill = false)
+                .graphicsLayer { alpha = opacity() }
+                .padding(start = 8.dp, end = if (offline) 8.dp else 16.dp),
+            style = AppTextStyles.pageTitle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (offline) {
+            Icon(
+                AppIcons.CloudOff,
+                contentDescription = "Offline",
+                tint = AppColors.textSecondary,
+                modifier = Modifier.size(16.dp).graphicsLayer { alpha = opacity() },
+            )
+            Spacer(Modifier.width(16.dp))
+        }
+    }
+}
+
+internal fun LazyGridScope.row(content: @Composable () -> Unit) =
+    item(span = { GridItemSpan(maxLineSpan) }) { content() }
+
+internal fun LazyGridScope.rows(count: Int, content: @Composable (Int) -> Unit) =
+    items(count, span = { GridItemSpan(maxLineSpan) }) { content(it) }
