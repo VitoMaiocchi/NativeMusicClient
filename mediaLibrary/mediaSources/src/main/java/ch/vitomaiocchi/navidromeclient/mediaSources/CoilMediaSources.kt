@@ -6,21 +6,30 @@ Any AI/agent may delete or edit this file at will.
 This file may not contain any comments except this one.
 
 What this file does:
-The MediaSources implementation over Coil. It loads cover art for every media type and builds the audio source for a track, caching images on disk.
+The MediaSources implementation over Coil. It loads cover art for every media type and owns the persistent offline audio and cover caches, filling them from the configured library lists within the configured budget.
 */
 
 package ch.vitomaiocchi.navidromeclient.mediaSources
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.util.Log
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.MediaSources
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
+import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AbstractList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.ArtistList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlaylistList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.MediaSources
 import coil3.ImageLoader
 import coil3.disk.DiskCache
 import coil3.disk.directory
@@ -29,41 +38,122 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.util.Base64
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 const val DEFAULT_DISK_CACHE_BYTES: Long = 1024L * 1024 * 1024
 
 private const val PlaylistCoverPixels = 1024
 
 private const val CACHE_DIRECTORY = "image_cache"
+private const val AUDIO_DIRECTORY = "offline_audio"
+private const val COVER_DIRECTORY = "offline_covers"
+private const val PREFERENCES = "media_sources_offline_cache"
+private const val KEY_LISTS = "lists"
+private const val KEY_GLOBAL_MAX = "global_max_mb"
 private const val TAG = "MediaSources"
+private const val BYTES_PER_MB = 1024L * 1024
+private const val PERMANENT_COVER_PIXELS = 1024
+private const val NETWORK_CHECK_MS = 2_000L
+private const val REFRESH_WAIT_MS = 1_500L
+private const val CONNECT_TIMEOUT_MS = 15_000
+private const val READ_TIMEOUT_MS = 30_000
+private const val COPY_BUFFER = 64 * 1024
 
 internal typealias CoverLoader = suspend (url: String, size: Int) -> Bitmap?
+
+internal sealed interface FetchResult {
+    data class Success(val bytes: Long) : FetchResult
+    data object TooLarge : FetchResult
+    data object Failed : FetchResult
+}
+
+internal fun interface AudioFetcher {
+    suspend fun fetch(url: String, target: File, maxBytes: Long): FetchResult
+}
 
 class CoilMediaSources internal constructor(
     private val context: Context,
     private val coverArtUrl: (coverArtId: String, size: Int) -> String,
     private val streamUrl: (trackId: String) -> String,
     private val loader: CoverLoader,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val library: () -> MediaLibrary? = { null },
+    private val fetcher: AudioFetcher = HttpAudioFetcher(),
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE),
+    private val audioDir: File = File(context.filesDir, AUDIO_DIRECTORY),
+    private val coverDir: File = File(context.filesDir, COVER_DIRECTORY),
 ) : MediaSources {
 
-    private val offlineCacheSizes = MutableStateFlow<List<Pair<AbstractList<*>, Int>>>(emptyList())
+    private val _cacheSize = MutableStateFlow<List<Triple<AbstractList<*>, Int, Int>>>(emptyList())
+    private val _downloading = MutableStateFlow(Triple<Track?, Int, Int>(null, 0, 0))
+    private val _coverIds = MutableStateFlow<Set<String>>(emptySet())
+    private val _offlineChanges = MutableSharedFlow<Unit>(
+        replay = 1,
+        extraBufferCapacity = 64,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
+    private val lock = Mutex()
+    private val scheduleLock = Any()
+
+    @Volatile
+    private var generation = 0L
+
+    private var reconcileJob: Job? = null
+
+    private var config: List<Pair<AbstractList<*>, Int>> = readConfig()
+    private var globalMaxMb: Int = prefs.getInt(KEY_GLOBAL_MAX, 0)
+
+    val offlineChanges: Flow<Unit> = _offlineChanges.asSharedFlow()
+
+    init {
+        _cacheSize.value = config.map { (list, _) -> Triple(list, 0, 0) }
+    }
 
     constructor(
         context: Context,
         coverArtUrl: (coverArtId: String, size: Int) -> String,
         streamUrl: (trackId: String) -> String,
         diskCacheBytes: Long = DEFAULT_DISK_CACHE_BYTES,
+        library: () -> MediaLibrary? = { null },
     ) : this(
         context = context.applicationContext,
         coverArtUrl = coverArtUrl,
         streamUrl = streamUrl,
         loader = coilCoverLoader(context.applicationContext, diskCacheBytes),
+        library = library,
     )
+
+    fun start() {
+        scheduleReconcile()
+    }
 
     override fun coverArt(item: MediaItem, size: Int): Flow<CoverArt> = flow {
         emit(CoverArt.Loading)
@@ -72,27 +162,496 @@ class CoilMediaSources internal constructor(
             emit(CoverArt.Missing)
             return@flow
         }
+        val permanent = readPermanentCover(coverArt)
+        if (permanent != null) {
+            emit(CoverArt.Ready(permanent))
+            return@flow
+        }
         val pixels = when (item) {
             is Playlist -> PlaylistCoverPixels
             else -> size
         }.coerceAtLeast(1)
         val bitmap = loader(coverArtUrl(coverArt, pixels), pixels)
+        if (bitmap != null && coverArt in _coverIds.value) savePermanentCover(coverArt, bitmap)
         emit(if (bitmap == null) CoverArt.Missing else CoverArt.Ready(bitmap))
     }
 
-    override fun audioSource(track: Track): AudioSource = AudioSource.Network(streamUrl(track.id))
+    override fun audioSource(track: Track): AudioSource {
+        val file = audioFile(track.id)
+        return if (file.isFile && file.length() > 0) {
+            AudioSource.File(file.absolutePath)
+        } else {
+            AudioSource.Network(streamUrl(track.id))
+        }
+    }
 
     override fun setOfflineCacheSize(sizes: List<Pair<AbstractList<*>, Int>>, globalMax: Int) {
-        offlineCacheSizes.value = sizes
+        config = sizes.toList()
+        globalMaxMb = globalMax
+        prefs.edit()
+            .putString(KEY_LISTS, encodeConfig())
+            .putInt(KEY_GLOBAL_MAX, globalMax)
+            .apply()
+        _cacheSize.value = config.map { (list, _) -> Triple(list, 0, 0) }
+        scheduleReconcile()
     }
 
     override fun getOfflineCacheSize(): Flow<List<Triple<AbstractList<*>, Int, Int>>> =
-        offlineCacheSizes.map { sizes -> sizes.map { (list, _) -> Triple(list, 0, 0) } }
+        _cacheSize.asStateFlow()
 
-    override fun currentlyDownloading(): Flow<Triple<Track?, Int, Int>> =
-        flowOf(Triple(null, 0, 0))
+    override fun currentlyDownloading(): Flow<Triple<Track?, Int, Int>> = _downloading.asStateFlow()
 
-    override fun isAvailableOffline(track: Track): Boolean = false
+    override fun isAvailableOffline(track: Track): Boolean {
+        val file = audioFile(track.id)
+        return file.isFile && file.length() > 0
+    }
+
+    private fun scheduleReconcile() {
+        synchronized(scheduleLock) {
+            val current = ++generation
+            reconcileJob?.cancel()
+            reconcileJob = scope.launch {
+                lock.withLock {
+                    if (current != generation) return@withLock
+                    runCatching { reconcile(current) }
+                        .onFailure { if (it !is CancellationException) Log.w(TAG, "offline cache: ${it.message}") }
+                }
+            }
+        }
+    }
+
+    private suspend fun reconcile(current: Long) {
+        val sizes = config
+        val maxMb = globalMaxMb
+        _downloading.value = IDLE
+        if (sizes.isEmpty()) {
+            clearCaches()
+            return
+        }
+        val mediaLibrary = library()
+        if (mediaLibrary == null) {
+            _cacheSize.value = sizes.map { (list, _) -> Triple(list, 0, 0) }
+            return
+        }
+        ensureDirectories()
+        cleanupTemporary()
+        val online = hasNetwork(mediaLibrary)
+
+        val resolved = ArrayList<ResolvedList>(sizes.size)
+        for ((list, limit) in sizes) {
+            currentCoroutineContext().ensureActive()
+            val listPlan = try {
+                resolveList(mediaLibrary, list, limit, online)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ResolvedList(list, emptyList())
+            }
+            resolved += listPlan
+        }
+        if (current != generation) return
+
+        val queue = ArrayList<Track>()
+        val seen = LinkedHashSet<String>()
+        for (listPlan in resolved) {
+            val owned = ArrayList<Track>()
+            for (item in listPlan.items) {
+                for (track in item.tracks) {
+                    if (seen.add(track.id)) {
+                        queue += track
+                        owned += track
+                    }
+                }
+            }
+            listPlan.owned = owned
+        }
+
+        pruneAudio(seen)
+        val maxBytes = maxMb.coerceAtLeast(0).toLong() * BYTES_PER_MB
+        trimToBudget(queue, maxBytes)
+
+        var used = audioBytes(queue)
+        val missing = queue.filterNot(::isAvailableOffline)
+        val total = missing.size
+        var completed = 0
+        if (missing.isNotEmpty()) {
+            _downloading.value = Triple(missing.first(), 0, total)
+            for (track in missing) {
+                currentCoroutineContext().ensureActive()
+                if (current != generation) return
+                if (maxBytes - used <= 0) break
+                _downloading.value = Triple(track, completed, total)
+                val temp = temporaryAudioFile(track.id)
+                val result = try {
+                    fetcher.fetch(streamUrl(track.id), temp, maxBytes - used)
+                } catch (e: CancellationException) {
+                    temp.delete()
+                    throw e
+                } catch (e: Exception) {
+                    FetchResult.Failed
+                }
+                when (result) {
+                    is FetchResult.Success -> {
+                        if (temp.isFile && temp.length() > 0) {
+                            val target = audioFile(track.id)
+                            if (target.exists()) target.delete()
+                            if (temp.renameTo(target)) {
+                                used += target.length()
+                                completed++
+                                publishOffline()
+                            } else {
+                                temp.delete()
+                            }
+                        } else {
+                            temp.delete()
+                        }
+                    }
+
+                    FetchResult.TooLarge -> {
+                        temp.delete()
+                    }
+
+                    FetchResult.Failed -> temp.delete()
+                }
+                publishCacheReport(resolved)
+            }
+        }
+
+        trimToBudget(queue, maxBytes)
+        _downloading.value = IDLE
+        publishOffline()
+        publishCacheReport(resolved)
+        ensureCovers(resolved)
+        publishOffline()
+    }
+
+    private suspend fun resolveList(
+        mediaLibrary: MediaLibrary,
+        list: AbstractList<*>,
+        limit: Int,
+        online: Boolean,
+    ): ResolvedList {
+        if (limit <= 0) return ResolvedList(list, emptyList())
+        val items = when (list) {
+            is TrackList -> entries(mediaLibrary, list, limit, online)
+                .map { track -> PlannedItem(track.coverArt, emptyList(), listOf(track)) }
+
+            is AlbumList -> entries(mediaLibrary, list, limit, online).map { album ->
+                val tracks = entries(mediaLibrary, TrackList.Album(album.id), Int.MAX_VALUE, online)
+                PlannedItem(album.coverArt, emptyList(), tracks)
+            }
+
+            is ArtistList -> entries(mediaLibrary, list, limit, online).map { artist ->
+                val albums = entries(mediaLibrary, AlbumList.Artist(artist.id), Int.MAX_VALUE, online)
+                val tracks = albums.flatMap { album ->
+                    entries(mediaLibrary, TrackList.Album(album.id), Int.MAX_VALUE, online)
+                }
+                PlannedItem(artist.coverArt, albums.map { it.coverArt }, tracks)
+            }
+
+            PlaylistList -> entries(mediaLibrary, PlaylistList, limit, online).map { playlist ->
+                val tracks = entries(mediaLibrary, TrackList.Playlist(playlist.id), Int.MAX_VALUE, online)
+                PlannedItem(playlist.coverArt, emptyList(), tracks)
+            }
+        }
+        return ResolvedList(list, items)
+    }
+
+    private suspend fun <T : MediaItem> entries(
+        mediaLibrary: MediaLibrary,
+        list: AbstractList<T>,
+        limit: Int,
+        online: Boolean,
+    ): List<T> {
+        var rows = mediaLibrary.getList(list).first()
+        if (rows.size == 0 && online) {
+            withTimeoutOrNull(REFRESH_WAIT_MS) {
+                mediaLibrary.getList(list).first { it.size > 0 }
+            }?.let { rows = it }
+        }
+        val count = minOf(rows.size, limit.coerceAtLeast(0))
+        val out = ArrayList<T>(count)
+        for (index in 0 until count) {
+            currentCoroutineContext().ensureActive()
+            val row = runCatching { rows[index].observe().last() }.getOrNull() ?: continue
+            out += row
+        }
+        return out
+    }
+
+    private suspend fun hasNetwork(mediaLibrary: MediaLibrary): Boolean = try {
+        withTimeoutOrNull(NETWORK_CHECK_MS) { !mediaLibrary.offline().first() } ?: false
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    }
+
+    private fun publishCacheReport(resolved: List<ResolvedList>) {
+        val claimed = HashSet<String>()
+        _cacheSize.value = resolved.map { listPlan ->
+            var bytes = 0L
+            for (track in listPlan.owned) {
+                if (!claimed.add(track.id)) continue
+                val file = audioFile(track.id)
+                if (file.isFile) bytes += file.length()
+            }
+            val items = listPlan.items.count { item ->
+                item.tracks.isNotEmpty() && item.tracks.all(::isAvailableOffline)
+            }
+            Triple(listPlan.list, items, bytesToMegabytes(bytes))
+        }
+    }
+
+    private suspend fun ensureCovers(resolved: List<ResolvedList>) {
+        val covers = LinkedHashSet<String>()
+        for (listPlan in resolved) {
+            for (item in listPlan.items) {
+                val offlineTracks = item.tracks.filter(::isAvailableOffline)
+                if (offlineTracks.isEmpty()) continue
+                item.coverArt.takeIf { it.isNotBlank() }?.let(covers::add)
+                item.extraCovers.filter { it.isNotBlank() }.forEach(covers::add)
+                offlineTracks.map { it.coverArt }.filter { it.isNotBlank() }.forEach(covers::add)
+            }
+        }
+        _coverIds.value = covers
+        for (cover in covers) {
+            currentCoroutineContext().ensureActive()
+            ensurePermanentCover(cover)
+        }
+        pruneCovers(covers)
+    }
+
+    private suspend fun ensurePermanentCover(coverArtId: String) {
+        if (coverFile(coverArtId).isFile) return
+        val bitmap = try {
+            loader(coverArtUrl(coverArtId, PERMANENT_COVER_PIXELS), PERMANENT_COVER_PIXELS)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        } ?: return
+        savePermanentCover(coverArtId, bitmap)
+    }
+
+    private fun publishOffline() {
+        _offlineChanges.tryEmit(Unit)
+    }
+
+    private fun clearCaches() {
+        deleteChildren(audioDir)
+        deleteChildren(coverDir)
+        _coverIds.value = emptySet()
+        _cacheSize.value = emptyList()
+        _downloading.value = IDLE
+        publishOffline()
+    }
+
+    private fun pruneAudio(desired: Set<String>) {
+        if (!audioDir.isDirectory) return
+        val keep = desired.mapTo(HashSet()) { audioFileName(it) }
+        audioDir.listFiles()?.forEach { file -> if (file.name !in keep) file.delete() }
+    }
+
+    private fun pruneCovers(desired: Set<String>) {
+        if (!coverDir.isDirectory) return
+        val keep = desired.mapTo(HashSet()) { coverFileName(it) }
+        coverDir.listFiles()?.forEach { file -> if (file.name !in keep) file.delete() }
+    }
+
+    private fun trimToBudget(queue: List<Track>, maxBytes: Long) {
+        var used = 0L
+        for (track in queue) {
+            val file = audioFile(track.id)
+            if (!file.isFile) continue
+            val size = file.length()
+            if (used + size <= maxBytes) {
+                used += size
+            } else {
+                file.delete()
+            }
+        }
+    }
+
+    private fun audioBytes(queue: List<Track>): Long = queue.sumOf { track ->
+        val file = audioFile(track.id)
+        if (file.isFile) file.length() else 0L
+    }
+
+    private fun audioFile(trackId: String): File = File(audioDir, audioFileName(trackId))
+
+    private fun temporaryAudioFile(trackId: String): File =
+        File(audioDir, audioFileName(trackId) + ".part")
+
+    private fun coverFile(coverArtId: String): File = File(coverDir, coverFileName(coverArtId))
+
+    private fun audioFileName(trackId: String): String = digest(trackId) + ".audio"
+
+    private fun coverFileName(coverArtId: String): String = digest(coverArtId) + ".cover"
+
+    private fun ensureDirectories() {
+        audioDir.mkdirs()
+        coverDir.mkdirs()
+    }
+
+    private fun cleanupTemporary() {
+        audioDir.listFiles()?.forEach { file -> if (file.name.endsWith(".part")) file.delete() }
+        coverDir.listFiles()?.forEach { file -> if (file.name.endsWith(".part")) file.delete() }
+    }
+
+    private fun deleteChildren(directory: File) {
+        directory.listFiles()?.forEach { it.deleteRecursively() }
+    }
+
+    private suspend fun readPermanentCover(coverArtId: String): Bitmap? = withContext(Dispatchers.IO) {
+        val file = coverFile(coverArtId)
+        if (!file.isFile) return@withContext null
+        val bitmap = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+        if (bitmap == null) file.delete()
+        bitmap
+    }
+
+    private suspend fun savePermanentCover(coverArtId: String, bitmap: Bitmap): Boolean =
+        withContext(Dispatchers.IO) {
+            ensureDirectories()
+            val target = coverFile(coverArtId)
+            val temp = File(coverDir, target.name + ".part")
+            try {
+                FileOutputStream(temp).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+                if (target.exists()) target.delete()
+                temp.renameTo(target)
+            } catch (e: Exception) {
+                temp.delete()
+                false
+            }
+        }
+
+    private fun encodeConfig(): String = config.joinToString("\n") { (list, limit) ->
+        "${encodeList(list)}|$limit"
+    }
+
+    private fun readConfig(): List<Pair<AbstractList<*>, Int>> {
+        val raw = prefs.getString(KEY_LISTS, null) ?: return emptyList()
+        if (raw.isEmpty()) return emptyList()
+        return raw.split('\n').mapNotNull { line ->
+            val parts = line.split('|')
+            if (parts.size < 2) return@mapNotNull null
+            val limit = parts.last().toIntOrNull() ?: return@mapNotNull null
+            val list = decodeList(parts.dropLast(1)) ?: return@mapNotNull null
+            list to limit
+        }
+    }
+
+    private fun encodeList(list: AbstractList<*>): String = when (list) {
+        TrackList.Empty -> "TE"
+        is TrackList.Album -> "TA|${encodeText(list.albumId)}"
+        is TrackList.Playlist -> "TP|${encodeText(list.playlistId)}"
+        is TrackList.Library ->
+            "TL|${encodeText(list.sortType.name)}|${encodeText(list.sortOrder.name)}|${encodeText(list.query)}"
+        is AlbumList.Artist -> "AA|${encodeText(list.artistId)}"
+        is AlbumList.Library ->
+            "AL|${encodeText(list.sortType.name)}|${encodeText(list.sortOrder.name)}|${encodeText(list.query)}"
+        is ArtistList.Library ->
+            "RL|${encodeText(list.sortType.name)}|${encodeText(list.sortOrder.name)}|${encodeText(list.query)}"
+        PlaylistList -> "P"
+    }
+
+    private fun decodeList(parts: List<String>): AbstractList<*>? = when (parts.firstOrNull()) {
+        "TE" -> TrackList.Empty
+        "TA" -> parts.getOrNull(1)?.let(::decodeText)?.let(TrackList::Album)
+        "TP" -> parts.getOrNull(1)?.let(::decodeText)?.let(TrackList::Playlist)
+        "TL" -> decodeLibrary(parts) { type, order, query -> TrackList.Library(type, order, query) }
+        "AA" -> parts.getOrNull(1)?.let(::decodeText)?.let(AlbumList::Artist)
+        "AL" -> decodeLibrary(parts) { type, order, query -> AlbumList.Library(type, order, query) }
+        "RL" -> decodeLibrary(parts) { type, order, query -> ArtistList.Library(type, order, query) }
+        "P" -> PlaylistList
+        else -> null
+    }
+
+    private inline fun <T> decodeLibrary(
+        parts: List<String>,
+        factory: (SortType, SortOrder, String) -> T,
+    ): T? {
+        val type = parts.getOrNull(1)?.let(::decodeText)?.let { runCatching { SortType.valueOf(it) }.getOrNull() }
+            ?: return null
+        val order = parts.getOrNull(2)?.let(::decodeText)?.let { runCatching { SortOrder.valueOf(it) }.getOrNull() }
+            ?: return null
+        val query = parts.getOrNull(3)?.let(::decodeText) ?: ""
+        return factory(type, order, query)
+    }
+
+    private fun encodeText(value: String): String =
+        Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray())
+
+    private fun decodeText(value: String): String? = runCatching {
+        String(Base64.getUrlDecoder().decode(value))
+    }.getOrNull()
+
+    private fun digest(value: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun bytesToMegabytes(bytes: Long): Int {
+        if (bytes <= 0) return 0
+        return ((bytes + BYTES_PER_MB - 1) / BYTES_PER_MB).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+
+    private class ResolvedList(val list: AbstractList<*>, val items: List<PlannedItem>) {
+        var owned: List<Track> = emptyList()
+    }
+
+    private data class PlannedItem(
+        val coverArt: String,
+        val extraCovers: List<String>,
+        val tracks: List<Track>,
+    )
+
+    private companion object {
+        val IDLE = Triple<Track?, Int, Int>(null, 0, 0)
+    }
+}
+
+private class HttpAudioFetcher : AudioFetcher {
+
+    override suspend fun fetch(url: String, target: File, maxBytes: Long): FetchResult =
+        withContext(Dispatchers.IO) {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = URL(url).openConnection() as HttpURLConnection
+                connection.connectTimeout = CONNECT_TIMEOUT_MS
+                connection.readTimeout = READ_TIMEOUT_MS
+                connection.instanceFollowRedirects = true
+                connection.setRequestProperty("User-Agent", "NativeMusicClient")
+                if (connection.responseCode !in 200..299) return@withContext FetchResult.Failed
+                val expected = connection.contentLengthLong
+                if (expected > maxBytes) return@withContext FetchResult.TooLarge
+                var total = 0L
+                connection.inputStream.use { input ->
+                    target.outputStream().buffered().use { output ->
+                        val buffer = ByteArray(COPY_BUFFER)
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            total += read
+                            if (total > maxBytes) return@withContext FetchResult.TooLarge
+                            output.write(buffer, 0, read)
+                        }
+                    }
+                }
+                if (expected >= 0 && total != expected) FetchResult.Failed
+                else FetchResult.Success(total)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                FetchResult.Failed
+            } finally {
+                connection?.disconnect()
+            }
+        }
 }
 
 private fun coilCoverLoader(context: Context, diskCacheBytes: Long): CoverLoader {

@@ -16,6 +16,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AbstractList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
@@ -25,12 +26,16 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.LocalLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.MediaSources
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.actions.Actions
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache.MemoryCache
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.Complex
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.simple.Simple
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.ConnectivityMonitor
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.toApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
 
@@ -38,27 +43,29 @@ class MediaRepositoryImpl(
     private val remote: RemoteLibrary,
     private val local: LocalLibrary,
     private val sources: MediaSources,
+    private val offlineUpdates: Flow<Unit> = emptyFlow(),
 ) : MediaLibrary {
 
     private val cache = MemoryCache()
-    private val complex = Complex(remote, local, cache)
-    private val simple = Simple(remote, local, cache)
+    private val complex = Complex(remote, local, cache) { track -> sources.isAvailableOffline(track.toApi()) }
+    private val simple = Simple(remote, local, cache) { track -> sources.isAvailableOffline(track.toApi()) }
     private val actions = Actions(remote, local)
     private val monitor = ConnectivityMonitor(remote)
 
     override fun offline(): Flow<Boolean> = monitor.offline
 
     @Suppress("UNCHECKED_CAST")
-    override fun <T : MediaItem> getList(list: AbstractList<T>): Flow<LazyList<T>> = when (list) {
-        is TrackList -> complex.tracks(list)
-        is AlbumList -> complex.albums(list)
-        is ArtistList -> complex.artists(list)
-        PlaylistList -> complex.playlists()
-    } as Flow<LazyList<T>>
+    override fun <T : MediaItem> getList(list: AbstractList<T>): Flow<LazyList<T>> =
+        (when (list) {
+            is TrackList -> complex.tracks(list)
+            is AlbumList -> complex.albums(list)
+            is ArtistList -> complex.artists(list)
+            PlaylistList -> complex.playlists()
+        } as Flow<LazyList<T>>).withCurrentOfflineList()
 
     @Suppress("UNCHECKED_CAST")
     override fun <T : MediaItem> getItem(id: String): Flow<T?> =
-        simple.item<MediaItem>(id) as Flow<T?>
+        (simple.item<MediaItem>(id) as Flow<T?>).withCurrentOfflineItem()
 
     override suspend fun setRating(item: MediaItem, rating: Int) = actions.setRating(item.id, rating)
 
@@ -90,4 +97,67 @@ class MediaRepositoryImpl(
 
     override fun currentlyDownloading(): Flow<Triple<Track?, Int, Int>> =
         sources.currentlyDownloading()
+
+    private fun <T : MediaItem> Flow<LazyList<T>>.withCurrentOfflineList(): Flow<LazyList<T>> = channelFlow {
+        var latest: LazyList<T>? = null
+        val updates = launch {
+            offlineUpdates.collect { latest?.let { send(it.withCurrentOfflineList()) } }
+        }
+        try {
+            this@withCurrentOfflineList.collect {
+                latest = it
+                send(it.withCurrentOfflineList())
+            }
+        } finally {
+            updates.cancel()
+        }
+    }
+
+    private fun <T : MediaItem> Flow<T?>.withCurrentOfflineItem(): Flow<T?> = channelFlow {
+        var latest: T? = null
+        val updates = launch {
+            offlineUpdates.collect { send(latest?.withCurrentOfflineFlag()) }
+        }
+        try {
+            this@withCurrentOfflineItem.collect {
+                latest = it
+                send(it?.withCurrentOfflineFlag())
+            }
+        } finally {
+            updates.cancel()
+        }
+    }
+
+    private fun <T : MediaItem> LazyList<T>.withCurrentOfflineList(): LazyList<T> = object : LazyList<T> {
+        override val size: Int get() = this@withCurrentOfflineList.size
+
+        override fun get(index: Int): Entry<T> {
+            val entry = this@withCurrentOfflineList[index]
+            return object : Entry<T> {
+                override fun peek(): T? = entry.peek()?.withCurrentOfflineFlag()
+
+                override fun observe(): Flow<T?> = channelFlow {
+                    var latest = entry.peek()
+                    val updates = launch {
+                        offlineUpdates.collect { send(latest?.withCurrentOfflineFlag()) }
+                    }
+                    try {
+                        entry.observe().collect {
+                            latest = it
+                            send(it?.withCurrentOfflineFlag())
+                        }
+                    } finally {
+                        updates.cancel()
+                    }
+                }
+            }
+        }
+
+        override fun slice(from: Int, count: Int): LazyList<T> =
+            this@withCurrentOfflineList.slice(from, count).withCurrentOfflineList()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : MediaItem> T.withCurrentOfflineFlag(): T =
+        if (this is Track) copy(offline = sources.isAvailableOffline(this)) as T else this
 }

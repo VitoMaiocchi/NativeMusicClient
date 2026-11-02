@@ -42,6 +42,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.last
@@ -481,9 +482,12 @@ internal suspend fun awaitUntil(
     while (!block()) delay(5)
 }
 
-internal class FakeMediaSources : MediaSources {
+internal class FakeMediaSources(
+    private val offline: (Track) -> Boolean = { false },
+) : MediaSources {
     val covers = mutableListOf<String>()
     val audios = mutableListOf<String>()
+    val updates = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
 
     private fun cover(id: String, size: Int): Flow<CoverArt> {
         covers += "$id:$size"
@@ -505,5 +509,5 @@ internal class FakeMediaSources : MediaSources {
     override fun currentlyDownloading(): Flow<Triple<Track?, Int, Int>> =
         flowOf(Triple(null, 0, 0))
 
-    override fun isAvailableOffline(track: Track): Boolean = false
+    override fun isAvailableOffline(track: Track): Boolean = offline(track)
 }

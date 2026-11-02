@@ -28,6 +28,9 @@ private fun build(context: Context, credentials: BackendCredentials): MediaLibra
         salt = SaltStore(context).get(),
     )
     val local = SqliteLocalLibrary.create(context)
-    val sources = CoilMediaSources(context, remote::coverArtUrl, remote::streamUrl)
-    return MediaRepositoryImpl(remote, local, sources)
+    lateinit var library: MediaLibrary
+    val sources = CoilMediaSources(context, remote::coverArtUrl, remote::streamUrl) { library }
+    library = MediaRepositoryImpl(remote, local, sources, sources.offlineChanges)
+    sources.start()
+    return library
 }

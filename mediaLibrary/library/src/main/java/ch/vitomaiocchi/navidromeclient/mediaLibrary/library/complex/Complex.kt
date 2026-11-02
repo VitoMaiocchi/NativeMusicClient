@@ -24,6 +24,7 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibAlbum
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibArtist
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPlaylist
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache.MemoryCache
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache.PagedMemory
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.lazy.EagerLazyList
@@ -42,13 +43,14 @@ internal class Complex(
     private val remote: RemoteLibrary,
     private val local: LocalLibrary,
     private val cache: MemoryCache,
+    private val isOffline: (LibTrack) -> Boolean = { false },
 ) {
 
     private val loader = TrackListLoader(remote, local, cache)
 
     fun tracks(trackList: TrackList): Flow<LazyList<ApiTrack>> {
         val memory = loader.memory(trackList) ?: return flowOf(emptyLazyList())
-        return memory.asLazyList { track -> track.toApi() }
+        return memory.asLazyList { track -> track.toApi(isOffline(track)) }
             .onStart { cache.scope.launch { runCatching { memory.refresh() } } }
     }
 
