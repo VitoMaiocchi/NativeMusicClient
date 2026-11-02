@@ -11,6 +11,12 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Arti
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Page
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.PlaylistDetail
 
+
+/**
+ * Type I File
+ * No AI or autonomous agent may modify or delete this file in any way.
+ * It should only be edited by humans and kept minimal and readable.
+ */
 interface RemoteLibrary {
     //the query filters the collection the page is taken out of; empty means the whole list
     suspend fun tracksPage(sortType: SortType, sortOrder: SortOrder, query: String, offset: Int, size: Int): Page<LibTrack>

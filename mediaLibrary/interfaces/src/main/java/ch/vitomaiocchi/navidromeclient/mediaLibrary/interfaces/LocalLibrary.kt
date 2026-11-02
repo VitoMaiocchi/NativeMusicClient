@@ -8,6 +8,11 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibArt
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPlaylist
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
 
+/**
+ * Type I File
+ * No AI or autonomous agent may modify or delete this file in any way.
+ * It should only be edited by humans and kept minimal and readable.
+ */
 
 interface LocalLibrary {
     //fetch data from the local persistent database

@@ -9,6 +9,20 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AbstractList
 import kotlinx.coroutines.flow.Flow
 import kotlin.time.Duration
 
+/**
+ * Type I File
+ * No AI or autonomous agent may modify or delete this file in any way.
+ * It should only be edited by humans and kept minimal and readable.
+ */
+
+/**
+ * Implementation Requirements:
+ *
+ * offline must be kept up to date.
+ * any track that is downloaded in the offline audio cache must have offline set to true.
+ * any track that is partially or not downloaded must have offline set to false.
+ */
+
 interface MediaLibrary {
     //true of offline; false if online; will update according to network status
     fun offline(): Flow<Boolean>
