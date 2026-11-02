@@ -10,6 +10,9 @@ package ch.vitomaiocchi.navidromeclient.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
@@ -22,6 +25,7 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.screens.HomeScreen
+import ch.vitomaiocchi.navidromeclient.ui.util.SortSelectorTag
 import kotlinx.coroutines.flow.Flow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -68,6 +72,42 @@ class PageSortRequestTest {
     fun `albums page asks the library for the top rated sort`() {
         val library = render(AppPage.Albums)
         assertEquals(listOf(topRatedAlbums), library.requests.filterIsInstance<AlbumList>())
+    }
+
+    @Test
+    fun `albums page offers a sort selector`() {
+        render(AppPage.Albums)
+        rule.onNodeWithText("Starred").assertExists()
+        rule.onNodeWithText("Recently Added").assertExists()
+        rule.onNodeWithText("Recently Listened").assertExists()
+    }
+
+    @Test
+    fun `choosing a sort on the albums page asks the library for it`() {
+        val library = render(AppPage.Albums)
+        rule.onNodeWithText("Starred").performClick()
+        rule.waitForIdle()
+        assertEquals(
+            listOf(topRatedAlbums, AlbumList.Library(SortType.STARRED_DATE, SortOrder.DESCENDING, "")),
+            library.requests.filterIsInstance<AlbumList>(),
+        )
+    }
+
+    @Test
+    fun `choosing a sort on the tracks page asks the library for it`() {
+        val library = render(AppPage.Tracks)
+        rule.onNodeWithText("Recently Added").performClick()
+        rule.waitForIdle()
+        assertEquals(
+            listOf(topRatedTracks, TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "")),
+            library.requests.filterIsInstance<TrackList>(),
+        )
+    }
+
+    @Test
+    fun `album detail pages do not offer a sort selector`() {
+        render(AppPage.Album("album1"))
+        rule.onNodeWithTag(SortSelectorTag).assertDoesNotExist()
     }
 
     @Test

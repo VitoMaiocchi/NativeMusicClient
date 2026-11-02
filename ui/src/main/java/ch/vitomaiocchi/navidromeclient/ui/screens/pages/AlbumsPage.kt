@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
@@ -28,26 +29,37 @@ import ch.vitomaiocchi.navidromeclient.ui.util.cover
 import ch.vitomaiocchi.navidromeclient.ui.util.LoadingPage
 import ch.vitomaiocchi.navidromeclient.ui.util.PageTemplate
 import ch.vitomaiocchi.navidromeclient.ui.util.PlaceholderArt
+import ch.vitomaiocchi.navidromeclient.ui.util.SortSelector
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberEntryValue
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberFlow
 
 private const val NoQuery = ""
 
-private val AlbumsSort = AlbumList.Library(SortType.TOP_RATED, SortOrder.DESCENDING, NoQuery)
-
 private val AlbumColumns = 4
 
 @Composable
-internal fun AlbumsPage(nav: AppNavigationViewModel, library: MediaLibrary) {
-    val loaded by rememberFlow(library) { library.getList(AlbumsSort) }
+internal fun AlbumsPage(
+    nav: AppNavigationViewModel,
+    library: MediaLibrary,
+    sortType: SortType,
+    onSortTypeChange: (SortType) -> Unit,
+) {
+    val sort = remember(sortType) { AlbumList.Library(sortType, SortOrder.DESCENDING, NoQuery) }
+    val loaded by rememberFlow(library, sort) { library.getList(sort) }
         .collectAsState(initial = null)
     val albums = loaded
-    if (albums == null || albums.size == 0) {
+    if (albums == null) {
         LoadingPage()
         return
     }
 
-    PageTemplate("Albums", nav, library, columns = AlbumColumns) {
+    PageTemplate(
+        "Albums",
+        nav,
+        library,
+        columns = AlbumColumns,
+        subheader = { SortSelector(sortType, onSortTypeChange) },
+    ) {
         items(albums.size) { i ->
             val album = rememberEntryValue(albums[i])
             if (album == null) {

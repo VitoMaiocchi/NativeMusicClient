@@ -8,6 +8,9 @@ must be written in a way where it is understandable without comments.
 
 package ch.vitomaiocchi.navidromeclient.ui.util
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +32,8 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,11 +50,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
@@ -80,6 +88,7 @@ internal fun PageTemplate(
     columns: Int = 1,
     rowSpacing: Dp = 0.dp,
     columnSpacing: Dp = 0.dp,
+    subheader: (@Composable () -> Unit)? = null,
     content: LazyGridScope.() -> Unit,
 ) {
     val gridState = rememberLazyGridState()
@@ -114,6 +123,9 @@ internal fun PageTemplate(
                         offline = offline && !barTitleShowing,
                         onTitleBottom = { titleBottom = it },
                     )
+                }
+                if (subheader != null) {
+                    row { subheader() }
                 }
                 content()
             }
@@ -261,6 +273,48 @@ internal fun LazyGridScope.row(content: @Composable () -> Unit) =
 
 internal fun LazyGridScope.rows(count: Int, content: @Composable (Int) -> Unit) =
     items(count, span = { GridItemSpan(maxLineSpan) }) { content(it) }
+
+internal const val SortSelectorTag = "sort-selector"
+
+internal enum class SortChoice(val label: String, val sortType: SortType) {
+    TOP("Top", SortType.TOP_RATED),
+    STARRED("Starred", SortType.STARRED_DATE),
+    RECENTLY_ADDED("Recently Added", SortType.RECENTLY_ADDED),
+    RECENTLY_LISTENED("Recently Listened", SortType.RECENTLY_LISTENED),
+}
+
+@Composable
+internal fun SortSelector(
+    selected: SortType,
+    onSelect: (SortType) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .testTag(SortSelectorTag),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SortChoice.entries.forEach { choice ->
+            val active = choice.sortType == selected
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(if (active) AppColors.textPrimary else AppColors.elevated)
+                    .clickable { onSelect(choice.sortType) }
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+            ) {
+                Text(
+                    choice.label,
+                    style = AppTextStyles.listSubtitle,
+                    color = if (active) AppColors.background else AppColors.textPrimary,
+                )
+            }
+        }
+    }
+}
 
 private const val SpinnerDelayMillis = 150L
 

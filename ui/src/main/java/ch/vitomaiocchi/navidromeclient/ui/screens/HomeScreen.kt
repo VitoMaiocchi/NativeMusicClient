@@ -43,6 +43,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -259,10 +260,18 @@ internal fun AppPageWidget(
     library: MediaLibrary,
     player: Player,
 ) {
+    var albumSort by rememberSaveable { mutableStateOf(SortType.TOP_RATED) }
+    var trackSort by rememberSaveable { mutableStateOf(SortType.TOP_RATED) }
+
     when (page) {
         AppPage.Playlists -> PlaylistsPage(nav, library)
 
-        AppPage.Albums -> AlbumsPage(nav, library)
+        AppPage.Albums -> AlbumsPage(
+            nav = nav,
+            library = library,
+            sortType = albumSort,
+            onSortTypeChange = { albumSort = it },
+        )
 
         AppPage.Tracks -> TrackListPage(
             title = "Top Tracks",
@@ -270,6 +279,8 @@ internal fun AppPageWidget(
             nav = nav,
             library = library,
             player = player,
+            sortType = trackSort,
+            onSortTypeChange = { trackSort = it },
         )
 
         AppPage.Search -> SearchPage(nav, library, player)
