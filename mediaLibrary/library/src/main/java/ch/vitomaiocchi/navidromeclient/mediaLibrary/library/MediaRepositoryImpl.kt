@@ -34,6 +34,7 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.simple.Simple
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.ConnectivityMonitor
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.toApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
@@ -99,13 +100,13 @@ class MediaRepositoryImpl(
         sources.currentlyDownloading()
 
     private fun <T : MediaItem> Flow<LazyList<T>>.withCurrentOfflineList(): Flow<LazyList<T>> = channelFlow {
-        var latest: LazyList<T>? = null
+        val latest = MutableStateFlow<LazyList<T>?>(null)
         val updates = launch {
-            offlineUpdates.collect { latest?.let { send(it.withCurrentOfflineList()) } }
+            offlineUpdates.collect { latest.value?.let { send(it.withCurrentOfflineList()) } }
         }
         try {
             this@withCurrentOfflineList.collect {
-                latest = it
+                latest.value = it
                 send(it.withCurrentOfflineList())
             }
         } finally {
@@ -114,13 +115,13 @@ class MediaRepositoryImpl(
     }
 
     private fun <T : MediaItem> Flow<T?>.withCurrentOfflineItem(): Flow<T?> = channelFlow {
-        var latest: T? = null
+        val latest = MutableStateFlow<ItemValue<T?>?>(null)
         val updates = launch {
-            offlineUpdates.collect { send(latest?.withCurrentOfflineFlag()) }
+            offlineUpdates.collect { latest.value?.let { send(it.value?.withCurrentOfflineFlag()) } }
         }
         try {
             this@withCurrentOfflineItem.collect {
-                latest = it
+                latest.value = ItemValue(it)
                 send(it?.withCurrentOfflineFlag())
             }
         } finally {
@@ -137,13 +138,13 @@ class MediaRepositoryImpl(
                 override fun peek(): T? = entry.peek()?.withCurrentOfflineFlag()
 
                 override fun observe(): Flow<T?> = channelFlow {
-                    var latest = entry.peek()
+                    val latest = MutableStateFlow<ItemValue<T?>?>(entry.peek()?.let(::ItemValue))
                     val updates = launch {
-                        offlineUpdates.collect { send(latest?.withCurrentOfflineFlag()) }
+                        offlineUpdates.collect { latest.value?.let { send(it.value?.withCurrentOfflineFlag()) } }
                     }
                     try {
                         entry.observe().collect {
-                            latest = it
+                            latest.value = ItemValue(it)
                             send(it?.withCurrentOfflineFlag())
                         }
                     } finally {
@@ -156,6 +157,8 @@ class MediaRepositoryImpl(
         override fun slice(from: Int, count: Int): LazyList<T> =
             this@withCurrentOfflineList.slice(from, count).withCurrentOfflineList()
     }
+
+    private class ItemValue<T>(val value: T)
 
     @Suppress("UNCHECKED_CAST")
     private fun <T : MediaItem> T.withCurrentOfflineFlag(): T =

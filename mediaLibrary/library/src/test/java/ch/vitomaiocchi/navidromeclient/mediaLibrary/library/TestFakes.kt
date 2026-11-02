@@ -269,6 +269,16 @@ internal class FakeLocalLibrary : LocalLibrary {
     }
 }
 
+internal class SlowLocalLibrary(
+    private val delegate: LocalLibrary,
+    private val delayMillis: Long = 100,
+) : LocalLibrary by delegate {
+    override suspend fun track(id: String): LibTrack? {
+        delay(delayMillis)
+        return delegate.track(id)
+    }
+}
+
 internal class FakeRemoteLibrary : RemoteLibrary {
 
     var online = true

@@ -16,11 +16,13 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -80,6 +82,34 @@ class OfflineFlagTest {
         offline -= "t1"
         sources.updates.emit(Unit)
         assertFalse(removed.await()!!.offline)
+    }
+
+    @Test
+    fun `a replayed offline change does not make an item read return null`() = runBlocking {
+        val updates = MutableSharedFlow<Unit>(replay = 1)
+        updates.tryEmit(Unit)
+        val repository = MediaRepositoryImpl(
+            FakeRemoteLibrary().apply { online = false },
+            SlowLocalLibrary(FakeLocalLibrary().apply { seedTracks(libTrack("t1")) }),
+            FakeMediaSources(),
+            updates,
+        )
+
+        assertEquals("t1", withTimeout(10_000) { repository.getItem<Track>("t1").first() }?.id)
+    }
+
+    @Test
+    fun `a replayed offline change does not make a list read return an empty list`() = runBlocking {
+        val updates = MutableSharedFlow<Unit>(replay = 1)
+        updates.tryEmit(Unit)
+        val repository = MediaRepositoryImpl(
+            FakeRemoteLibrary().apply { online = false },
+            FakeLocalLibrary().apply { seedTracks(libTrack("t1")) },
+            FakeMediaSources(),
+            updates,
+        )
+
+        assertEquals(1, withTimeout(10_000) { repository.getList(list).first() }.size)
     }
 
     @Test
