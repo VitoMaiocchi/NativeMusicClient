@@ -56,7 +56,7 @@ import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.util.ListItem
-import ch.vitomaiocchi.navidromeclient.ui.util.TrackTile
+import ch.vitomaiocchi.navidromeclient.ui.util.TrackItem
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberEntryValue
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberFlow
 import kotlinx.coroutines.delay
@@ -179,19 +179,12 @@ private fun SearchResults(
             when (val row = rows[i]) {
                 is SearchRow.Header -> SectionHeader(row.title)
 
-                is SearchRow.TrackRow -> {
-                    val track = rememberEntryValue(row.track)
-                    if (track == null) {
-                        ListItem(title = "", library = library)
-                    } else {
-                        TrackTile(
-                            track = track,
-                            library = library,
-                            onClick = { nav.pushPage(AppPage.Album(track.albumId)) },
-                            onSwipeToQueue = { player.queueAdd(track) },
-                        )
-                    }
-                }
+                is SearchRow.TrackRow -> TrackItem(
+                    track = rememberEntryValue(row.track),
+                    library = library,
+                    onClick = { nav.pushPage(AppPage.Album(it.albumId)) },
+                    onSwipeToQueue = player::queueAdd,
+                )
 
                 is SearchRow.AlbumRow -> {
                     val album = rememberEntryValue(row.album)

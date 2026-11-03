@@ -19,10 +19,9 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
-import ch.vitomaiocchi.navidromeclient.ui.util.ListItem
 import ch.vitomaiocchi.navidromeclient.ui.util.LoadingPage
 import ch.vitomaiocchi.navidromeclient.ui.util.PageTemplate
-import ch.vitomaiocchi.navidromeclient.ui.util.TrackTile
+import ch.vitomaiocchi.navidromeclient.ui.util.TrackItem
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberEntryValue
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberFlow
 import ch.vitomaiocchi.navidromeclient.ui.util.rows
@@ -68,18 +67,13 @@ private fun TrackRow(
     player: Player,
     nav: AppNavigationViewModel,
 ) {
-    val resolved = rememberEntryValue(item)
-    if (resolved == null) {
-        ListItem(title = "", library = library)
-    } else {
-        TrackTile(
-            track = resolved,
-            library = library,
-            onClick = {
-                player.play(trackList, position)
-                nav.changePlayerState(PlayerSheet.Expanded)
-            },
-            onSwipeToQueue = { player.queueAdd(resolved) },
-        )
-    }
+    TrackItem(
+        track = rememberEntryValue(item),
+        library = library,
+        onClick = {
+            player.play(trackList, position)
+            nav.changePlayerState(PlayerSheet.Expanded)
+        },
+        onSwipeToQueue = player::queueAdd,
+    )
 }

@@ -17,5 +17,7 @@ internal object AppColors {
     val textPrimary = Color(0xFFFFFFFF)
     val textSecondary = Color(0xFFB3B3B3)
     val progressIndicators = Color(0xFF9E9E9E)
+    val textMuted = Color(0x8AFFFFFF)
+    val textFaint = Color(0x61FFFFFF)
     val accentFallback = Color(0xFFFF9800)
 }

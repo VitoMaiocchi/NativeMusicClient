@@ -37,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -52,9 +51,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
-import ch.vitomaiocchi.navidromeclient.ui.util.FaintInk
-import ch.vitomaiocchi.navidromeclient.ui.util.ListItem
-import ch.vitomaiocchi.navidromeclient.ui.util.QueueCurrentTrackTile
+import ch.vitomaiocchi.navidromeclient.ui.util.TrackItem
 import java.util.IdentityHashMap
 import kotlinx.coroutines.flow.firstOrNull
 import sh.calvin.reorderable.ReorderableCollectionItemScope
@@ -66,7 +63,7 @@ private val SectionHeading = TextStyle(
     fontSize = 11.sp,
     fontWeight = FontWeight.Bold,
     letterSpacing = 1.2.sp,
-    color = Color(0x8AFFFFFF),
+    color = AppColors.textMuted,
 )
 
 private val SectionIcon = 13.dp
@@ -166,7 +163,11 @@ private fun QueueRowTile(
 ) {
     val current = row.track
     if (row.current && current != null) {
-        QueueCurrentTrackTile(current, library)
+        TrackItem(
+            track = current,
+            library = library,
+            trailing = { Icon(AppIcons.VolumeUp, contentDescription = null, Modifier.size(18.dp), tint = AppColors.textMuted) },
+        )
         return
     }
 
@@ -181,24 +182,12 @@ private fun QueueRowTile(
         rows.resolve(entry)?.let { resolvedTrack.value = it }
     }
 
-    val resolved = resolvedTrack.value
-    if (resolved == null) {
-        ListItem(
-            title = "",
-            library = library,
-            modifier = modifier,
-            trailing = handle,
-        )
-    } else {
-        ListItem(
-            title = resolved.title,
-            subtitle = resolved.artist,
-            library = library,
-            cover = resolved,
-            modifier = modifier,
-            trailing = handle ?: {},
-        )
-    }
+    TrackItem(
+        track = resolvedTrack.value,
+        library = library,
+        modifier = modifier,
+        trailing = handle,
+    )
 }
 
 @Composable
@@ -210,7 +199,7 @@ private fun SectionHeader(title: String, icon: ImageVector? = null) {
         Text(title.uppercase(), style = SectionHeading)
         if (icon != null) {
             Spacer(Modifier.size(6.dp))
-            Icon(icon, contentDescription = null, Modifier.size(SectionIcon), tint = FaintInk)
+            Icon(icon, contentDescription = null, Modifier.size(SectionIcon), tint = AppColors.textFaint)
         }
     }
 }
@@ -228,7 +217,7 @@ private fun ReorderableCollectionItemScope.DragHandle() {
                     onDragStopped = { haptics.performHapticFeedback(HapticFeedbackType.ContextClick) },
                 )
                 .size(HandleIcon),
-            tint = FaintInk,
+            tint = AppColors.textFaint,
         )
     }
 }

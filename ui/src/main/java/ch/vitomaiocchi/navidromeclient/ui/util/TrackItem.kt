@@ -16,12 +16,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -29,13 +27,8 @@ import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
-import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
-
-private val MutedInk = Color(0x8AFFFFFF)
-
-internal val FaintInk = Color(0x61FFFFFF)
 
 @Composable
 internal fun ListItem(
@@ -80,32 +73,42 @@ internal fun ListItem(
 }
 
 @Composable
-internal fun TrackTile(
-    track: Track,
+internal fun TrackItem(
+    track: Track?,
     library: MediaLibrary,
-    onClick: () -> Unit,
-    onSwipeToQueue: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: ((Track) -> Unit)? = null,
+    onSwipeToQueue: ((Track) -> Unit)? = null,
 ) {
-    val accent = rememberAccentColor(track, library) ?: AppColors.accentFallback
-    SwipeableTile(onSwipe = onSwipeToQueue, color = accent) {
-        ListItem(
-            title = track.title,
-            subtitle = track.artist,
-            library = library,
-            cover = track,
-            onClick = onClick,
-        )
+    when {
+        track == null -> ListItem(title = "", library = library, modifier = modifier, trailing = trailing)
+        onSwipeToQueue == null -> TrackItemRow(track, library, modifier, trailing, onClick)
+        else -> SwipeableTile(
+            onSwipe = { onSwipeToQueue(track) },
+            modifier = modifier,
+            color = rememberAccentColor(track, library) ?: AppColors.accentFallback,
+        ) {
+            TrackItemRow(track, library, trailing = trailing, onClick = onClick)
+        }
     }
 }
 
 @Composable
-internal fun QueueCurrentTrackTile(track: Track, library: MediaLibrary) {
+private fun TrackItemRow(
+    track: Track,
+    library: MediaLibrary,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: ((Track) -> Unit)? = null,
+) {
     ListItem(
         title = track.title,
         subtitle = track.artist,
         library = library,
+        modifier = modifier,
         cover = track,
-        trailing = { Icon(AppIcons.VolumeUp, contentDescription = null, Modifier.size(18.dp), tint = MutedInk) },
+        trailing = trailing,
+        onClick = onClick?.let { { it(track) } },
     )
 }
-
