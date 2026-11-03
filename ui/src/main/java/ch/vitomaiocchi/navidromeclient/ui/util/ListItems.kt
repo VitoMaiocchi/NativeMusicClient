@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -31,6 +32,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
 
@@ -77,7 +79,7 @@ internal fun ListItem(
 }
 
 @Composable
-internal fun TrackItem(
+internal fun TrackListItem(
     track: Track?,
     library: MediaLibrary,
     modifier: Modifier = Modifier,
@@ -87,19 +89,19 @@ internal fun TrackItem(
 ) {
     when {
         track == null -> ListItem(title = "", library = library, modifier = modifier, trailing = trailing)
-        onSwipeToQueue == null -> TrackItemRow(track, library, modifier, trailing, onClick)
+        onSwipeToQueue == null -> TrackListItemRow(track, library, modifier, trailing, onClick)
         else -> SwipeableTile(
             onSwipe = { onSwipeToQueue(track) },
             modifier = modifier,
             color = rememberAccentColor(track, library) ?: AppColors.accentFallback,
         ) {
-            TrackItemRow(track, library, trailing = trailing, onClick = onClick)
+            TrackListItemRow(track, library, trailing = trailing, onClick = onClick)
         }
     }
 }
 
 @Composable
-private fun TrackItemRow(
+private fun TrackListItemRow(
     track: Track,
     library: MediaLibrary,
     modifier: Modifier = Modifier,
@@ -118,7 +120,27 @@ private fun TrackItemRow(
 }
 
 @Composable
-internal fun PlaylistItem(
+internal fun QueueItem(
+    track: Track?,
+    library: MediaLibrary,
+    current: Boolean = false,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    TrackListItem(
+        track = track,
+        library = library,
+        modifier = modifier,
+        trailing = if (current) {
+            { Icon(AppIcons.VolumeUp, contentDescription = null, Modifier.size(18.dp), tint = AppColors.textMuted) }
+        } else {
+            trailing
+        },
+    )
+}
+
+@Composable
+internal fun PlaylistListItem(
     playlist: Playlist?,
     library: MediaLibrary,
     modifier: Modifier = Modifier,
@@ -137,7 +159,7 @@ internal fun PlaylistItem(
 }
 
 @Composable
-internal fun AlbumItem(
+internal fun AlbumListItem(
     album: Album?,
     library: MediaLibrary,
     showTitle: Boolean,

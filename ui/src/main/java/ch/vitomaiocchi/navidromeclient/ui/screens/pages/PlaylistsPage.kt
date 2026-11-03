@@ -15,7 +15,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlaylistList
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
-import ch.vitomaiocchi.navidromeclient.ui.util.PlaylistItem
+import ch.vitomaiocchi.navidromeclient.ui.util.PlaylistListItem
 import ch.vitomaiocchi.navidromeclient.ui.util.LoadingPage
 import ch.vitomaiocchi.navidromeclient.ui.util.PageTemplate
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberEntryValue
@@ -33,7 +33,7 @@ internal fun PlaylistsPage(nav: AppNavigationViewModel, library: MediaLibrary) {
     PageTemplate("Playlists", nav, library) {
         rows(playlists.size) { i ->
             val playlist = rememberEntryValue(playlists[i])
-            PlaylistItem(playlist, library) { nav.pushPage(AppPage.Playlist(it.id)) }
+            PlaylistListItem(playlist, library) { nav.pushPage(AppPage.Playlist(it.id)) }
         }
     }
 }

@@ -17,7 +17,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
-import ch.vitomaiocchi.navidromeclient.ui.util.AlbumItem
+import ch.vitomaiocchi.navidromeclient.ui.util.AlbumListItem
 import ch.vitomaiocchi.navidromeclient.ui.util.LoadingPage
 import ch.vitomaiocchi.navidromeclient.ui.util.PageTemplate
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberEntryValue
@@ -53,7 +53,7 @@ internal fun ArtistPage(artistId: String, nav: AppNavigationViewModel, library: 
         columnSpacing = ArtistColumnSpacing,
     ) {
         items(albums.size) { i ->
-            AlbumItem(
+            AlbumListItem(
                 album = rememberEntryValue(albums[i]),
                 library = library,
                 showTitle = true,

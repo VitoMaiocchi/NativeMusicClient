@@ -21,7 +21,7 @@ import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
 import ch.vitomaiocchi.navidromeclient.ui.util.LoadingPage
 import ch.vitomaiocchi.navidromeclient.ui.util.PageTemplate
-import ch.vitomaiocchi.navidromeclient.ui.util.TrackItem
+import ch.vitomaiocchi.navidromeclient.ui.util.TrackListItem
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberEntryValue
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberFlow
 import ch.vitomaiocchi.navidromeclient.ui.util.rows
@@ -67,7 +67,7 @@ private fun TrackRow(
     player: Player,
     nav: AppNavigationViewModel,
 ) {
-    TrackItem(
+    TrackListItem(
         track = rememberEntryValue(item),
         library = library,
         onClick = {

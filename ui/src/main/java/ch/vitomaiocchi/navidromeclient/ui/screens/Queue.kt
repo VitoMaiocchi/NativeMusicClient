@@ -51,7 +51,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
-import ch.vitomaiocchi.navidromeclient.ui.util.TrackItem
+import ch.vitomaiocchi.navidromeclient.ui.util.QueueItem
 import java.util.IdentityHashMap
 import kotlinx.coroutines.flow.firstOrNull
 import sh.calvin.reorderable.ReorderableCollectionItemScope
@@ -163,11 +163,7 @@ private fun QueueRowTile(
 ) {
     val current = row.track
     if (row.current && current != null) {
-        TrackItem(
-            track = current,
-            library = library,
-            trailing = { Icon(AppIcons.VolumeUp, contentDescription = null, Modifier.size(18.dp), tint = AppColors.textMuted) },
-        )
+        QueueItem(current, library, current = true)
         return
     }
 
@@ -182,7 +178,7 @@ private fun QueueRowTile(
         rows.resolve(entry)?.let { resolvedTrack.value = it }
     }
 
-    TrackItem(
+    QueueItem(
         track = resolvedTrack.value,
         library = library,
         modifier = modifier,
