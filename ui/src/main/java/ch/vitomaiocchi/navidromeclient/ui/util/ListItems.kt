@@ -24,8 +24,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -46,6 +49,7 @@ private fun ListItem(
     library: MediaLibrary,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    subtitleMark: (@Composable () -> Unit)? = null,
     cover: MediaItem? = null,
     artSize: Dp = AppSizes.trackAlbumArt,
     corner: Dp = AppSizes.trackArtCorner,
@@ -72,15 +76,22 @@ private fun ListItem(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (subtitle == null) {
-                PlaceholderBar(Modifier.fillMaxWidth(0.3f), lineHeight = 16.dp)
-            } else {
-                Text(
-                    subtitle,
-                    style = AppTextStyles.listSubtitle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (subtitle == null) {
+                    PlaceholderBar(Modifier.fillMaxWidth(0.3f), lineHeight = 16.dp)
+                } else {
+                    Text(
+                        subtitle,
+                        Modifier.weight(1f, fill = false),
+                        style = AppTextStyles.listSubtitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (subtitleMark != null) {
+                        Spacer(Modifier.width(4.dp))
+                        subtitleMark()
+                    }
+                }
             }
         }
         if (trailing != null) {
@@ -102,6 +113,8 @@ private fun PlaceholderBar(modifier: Modifier = Modifier, lineHeight: Dp = 20.dp
     }
 }
 
+internal fun inactive(track: Track?, offline: Boolean): Boolean = offline && track != null && !track.offline
+
 @Composable
 internal fun TrackListItem(
     track: Track?,
@@ -111,12 +124,15 @@ internal fun TrackListItem(
     onClick: ((Track) -> Unit)? = null,
     onSwipeToQueue: ((Track) -> Unit)? = null,
 ) {
+    val offline by rememberFlow(library) { library.offline() }.collectAsState(initial = false)
+    val rowModifier = if (inactive(track, offline)) modifier.alpha(AppColors.inactiveAlpha) else modifier
+
     when {
         track == null -> ListItem(title = null, library = library, modifier = modifier, trailing = trailing)
-        onSwipeToQueue == null -> TrackListItemRow(track, library, modifier, trailing, onClick)
+        onSwipeToQueue == null -> TrackListItemRow(track, library, rowModifier, trailing, onClick)
         else -> SwipeableTile(
             onSwipe = { onSwipeToQueue(track) },
-            modifier = modifier,
+            modifier = rowModifier,
             color = rememberAccentColor(track, library) ?: AppColors.accentFallback,
         ) {
             TrackListItemRow(track, library, trailing = trailing, onClick = onClick)
@@ -135,6 +151,18 @@ private fun TrackListItemRow(
     ListItem(
         title = track.title,
         subtitle = track.artist,
+        subtitleMark = if (track.offline) {
+            {
+                Icon(
+                    AppIcons.Download,
+                    contentDescription = "Available offline",
+                    tint = AppColors.offlineAvailable,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        } else {
+            null
+        },
         library = library,
         modifier = modifier,
         cover = track,
