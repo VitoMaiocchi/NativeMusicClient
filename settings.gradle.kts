@@ -35,6 +35,11 @@ rootProject.name = "Navidrome Client"
 include(":app")
 include(":interfaces")
 include(":player")
+include(":player:interfaces")
+include(":player:playback")
+include(":player:audio")
+include(":player:session")
+include(":player:store")
 include(":ui")
 
 include(":mediaLibrary")

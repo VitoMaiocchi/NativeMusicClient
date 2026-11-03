@@ -1,21 +1,28 @@
 /*
-Type III File
-This file is completly AI slop. Its function is not guaranteed.
-Any AI/agent may delete or edit this file at will.
-
-This file may not contain any comments except this one.
-
-What this file does:
-Process-wide holder for the player and the library it is built from, so playback can outlive the screen.
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
 */
 
 package ch.vitomaiocchi.navidromeclient.player
 
 import android.content.Context
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
+import ch.vitomaiocchi.navidromeclient.player.audio.Media3AudioEngine
+import ch.vitomaiocchi.navidromeclient.player.interfaces.SessionHost
+import ch.vitomaiocchi.navidromeclient.player.playback.PlaybackController
+import ch.vitomaiocchi.navidromeclient.player.session.MediaSessionHost
+import ch.vitomaiocchi.navidromeclient.player.session.SessionRegistry
+import ch.vitomaiocchi.navidromeclient.player.store.SharedPreferencesPlaybackStore
 import kotlinx.coroutines.CoroutineScope
 
 object PlaybackHost {
+
+    init {
+        SessionRegistry.recover = { playerOrCreate() }
+    }
 
     private val lock = Any()
 
@@ -31,19 +38,27 @@ object PlaybackHost {
     @Volatile
     private var player: PlayerController? = null
 
+    @Volatile
+    private var session: SessionHost? = null
+
     fun install(context: Context, library: MediaLibrary, scope: CoroutineScope) {
         val application = context.applicationContext
         val replaced = synchronized(lock) {
             val sameApplication = this.context === application
             val previous = player
             val stale = previous != null && (!sameApplication || this.library !== library)
-            if (stale) player = null
+            val previousSession = session.takeIf { stale }
+            if (stale) {
+                player = null
+                session = null
+            }
             this.context = application
             this.library = library
             this.scope = scope
-            previous.takeIf { stale && sameApplication }
+            previous.takeIf { stale && sameApplication } to previousSession
         }
-        replaced?.release()
+        replaced.second?.release()
+        replaced.first?.release()
     }
 
     fun playerOrCreate(): PlayerController? = synchronized(lock) {
@@ -51,8 +66,21 @@ object PlaybackHost {
         val context = context ?: return null
         val library = library ?: return null
         val scope = scope ?: return null
-        return PlayerController(context, library, scope).also { player = it }
+        return create(context, library, scope).also { player = it }
     }
 
     fun current(): PlayerController? = player
+
+    private fun create(context: Context, library: MediaLibrary, scope: CoroutineScope): PlayerController {
+        val controller = PlayerController(
+            library = library,
+            engine = Media3AudioEngine(context),
+            store = SharedPreferencesPlaybackStore(context),
+            scope = scope,
+        )
+        val host = MediaSessionHost(context, scope, library)
+        host.attach(controller)
+        session = host
+        return controller
+    }
 }

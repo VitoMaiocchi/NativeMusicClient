@@ -1,0 +1,86 @@
+/*
+Type III File
+This file is completly AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+The compact text codec for a stored playback snapshot: the opaque queue string, the source track list, the position and the play intent.
+*/
+
+package ch.vitomaiocchi.navidromeclient.player.store
+
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
+import ch.vitomaiocchi.navidromeclient.player.interfaces.StoredPlayback
+import java.nio.charset.StandardCharsets
+import java.util.Base64
+import kotlin.time.Duration.Companion.milliseconds
+
+internal object PlaybackCodec {
+
+    private const val VERSION = "P1"
+
+    fun encode(playback: StoredPlayback): String = listOf(
+        VERSION,
+        "Q|${Base64.getUrlEncoder().encodeToString(playback.queue.toByteArray(StandardCharsets.UTF_8))}",
+        listLine(playback.trackList),
+        "T|${playback.position.inWholeMilliseconds}",
+        "W|${if (playback.playWhenReady) "1" else "0"}",
+    ).joinToString("\n")
+
+    fun decode(text: String): StoredPlayback? {
+        val lines = text.split('\n')
+        if (lines.firstOrNull() != VERSION) return null
+
+        var queue: String? = null
+        var trackList: TrackList = TrackList.Empty
+        var positionMs = 0L
+        var playWhenReady = false
+
+        for (line in lines.drop(1)) {
+            val parts = line.split('|')
+            try {
+                when (parts[0]) {
+                    "Q" -> queue = decodeText(parts[1])
+                    "L" -> trackList = decodeList(parts) ?: return null
+                    "T" -> positionMs = parts[1].toLong()
+                    "W" -> playWhenReady = parts[1] == "1"
+                }
+            } catch (e: RuntimeException) {
+                return null
+            }
+        }
+
+        val stored = queue ?: return null
+        if (positionMs < 0) return null
+        return StoredPlayback(stored, trackList, positionMs.milliseconds, playWhenReady)
+    }
+
+    private fun listLine(list: TrackList): String = when (list) {
+        TrackList.Empty -> "L|E"
+        is TrackList.Album -> "L|ALB|${encodeText(list.albumId)}"
+        is TrackList.Playlist -> "L|PL|${encodeText(list.playlistId)}"
+        is TrackList.Library -> "L|LIB|${list.sortType.name}|${list.sortOrder.name}|${encodeText(list.query)}"
+    }
+
+    private fun decodeList(parts: List<String>): TrackList? = when (parts.getOrNull(1)) {
+        "E" -> TrackList.Empty
+        "ALB" -> TrackList.Album(decodeText(parts[2]))
+        "PL" -> TrackList.Playlist(decodeText(parts[2]))
+        "LIB" -> TrackList.Library(
+            SortType.valueOf(parts[2]),
+            SortOrder.valueOf(parts[3]),
+            decodeText(parts[4]),
+        )
+        else -> null
+    }
+
+    private fun encodeText(value: String): String =
+        Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(StandardCharsets.UTF_8))
+
+    private fun decodeText(value: String): String =
+        String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8)
+}

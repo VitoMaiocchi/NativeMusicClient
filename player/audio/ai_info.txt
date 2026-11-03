@@ -1,0 +1,9 @@
+MODULE: :player:audio (Type III)
+PURPOSE: ExoPlayer-backed AudioEngine with a small streaming cache.
+ENTRY POINTS:
+- Media3AudioEngine(context): AudioEngine
+- StreamingCache: cache directory, size limit and eviction
+DEPENDS ON: :player:interfaces, Media3
+NOTES:
+- Plays exactly one item at a time and reports readiness, endings, interruptions and failures.
+- Offline items bypass the cache; network items are cached within a small budget.

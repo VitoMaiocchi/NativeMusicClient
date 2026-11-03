@@ -1,0 +1,10 @@
+MODULE: :player:playback (Type III)
+PURPOSE: The playback brain: queue, state machine, offline gating, retries, scrobbling and restore.
+ENTRY POINTS:
+- PlaybackController(library, engine, store, scope): implements ch.vitomaiocchi.navidromeclient.interfaces.Player
+- QueueCore, QueueCodec, Scrobbler: internal queue and persistence helpers
+DEPENDS ON: :interfaces, :player:interfaces, coroutines
+NOTES:
+- Owns the queue and all policy; the engine only ever plays the current item.
+- Encodes the queue to an opaque string for :player:store.
+- Unit tests here cover the controller, queue, resilience, offline behavior and persistence.

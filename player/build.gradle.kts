@@ -1,12 +1,9 @@
 /*
-Type III File
-This file is completly AI slop. Its function is not guaranteed.
-Any AI/agent may delete or edit this file at will.
-
-This file may not contain any comments except this one.
-
-What this file does:
-Gradle configuration for the player module. It declares Media3 and the JVM test dependencies.
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
 */
 
 plugins {
@@ -29,22 +26,14 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-
-    testOptions {
-        unitTests.isReturnDefaultValues = true
-    }
-
 }
 
 dependencies {
     api(project(":interfaces"))
-
+    api(project(":player:interfaces"))
+    api(project(":player:playback"))
+    api(project(":player:audio"))
+    api(project(":player:session"))
+    api(project(":player:store"))
     implementation(libs.kotlinx.coroutines.core)
-    implementation(libs.media3.exoplayer)
-    implementation(libs.media3.session)
-    implementation(libs.media3.datasource)
-    implementation(libs.media3.database)
-
-    testImplementation(libs.junit)
-    testImplementation(libs.kotlinx.coroutines.test)
 }

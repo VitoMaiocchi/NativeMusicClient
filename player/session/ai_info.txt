@@ -1,0 +1,11 @@
+MODULE: :player:session (Type III)
+PURPOSE: MediaSession, notification, service and cover art.
+ENTRY POINTS:
+- MediaSessionHost(context, scope, library): SessionHost
+- PlayerSessionService: foreground media playback service (ch.vitomaiocchi.navidromeclient.player.PlayerSessionService)
+- SessionRegistry: process-wide session holder used by the service
+DEPENDS ON: :interfaces, :player:interfaces, Media3
+NOTES:
+- QueueSessionPlayer exposes the queue as a read-only Media3 timeline and routes transport commands into playback.
+- ArtworkMetadata loads cover art and refreshes the timeline when it arrives.
+- The service FQN and its manifest entry are load-bearing for :app.

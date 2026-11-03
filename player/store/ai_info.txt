@@ -1,0 +1,9 @@
+MODULE: :player:store (Type III)
+PURPOSE: Persistence of the playback snapshot.
+ENTRY POINTS:
+- SharedPreferencesPlaybackStore(context): PlaybackStore
+- PlaybackCodec: versioned text format for StoredPlayback
+DEPENDS ON: :interfaces, :player:interfaces
+NOTES:
+- Only persists; the queue string is opaque and owned by :player:playback.
+- A missing, corrupt or outdated payload loads as null.
