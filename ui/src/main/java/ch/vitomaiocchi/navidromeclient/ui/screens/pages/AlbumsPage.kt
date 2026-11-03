@@ -8,7 +8,6 @@ must be written in a way where it is understandable without comments.
 
 package ch.vitomaiocchi.navidromeclient.ui.screens.pages
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -22,11 +21,9 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
-import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
-import ch.vitomaiocchi.navidromeclient.ui.util.AlbumArt
+import ch.vitomaiocchi.navidromeclient.ui.util.AlbumItem
 import ch.vitomaiocchi.navidromeclient.ui.util.LoadingPage
 import ch.vitomaiocchi.navidromeclient.ui.util.PageTemplate
-import ch.vitomaiocchi.navidromeclient.ui.util.PlaceholderArt
 import ch.vitomaiocchi.navidromeclient.ui.util.SortSelector
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberEntryValue
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberFlow
@@ -55,24 +52,13 @@ internal fun AlbumsPage(page: AppPage.Albums, nav: AppNavigationViewModel, libra
         subheader = { SortSelector(sortType, onSelect = { page.sortType = it }) },
     ) {
         items(albums.size) { i ->
-            val album = rememberEntryValue(albums[i])
-            if (album == null) {
-                PlaceholderArt(
-                    Modifier.aspectRatio(1f).padding(4.dp),
-                    corner = AppSizes.albumArtCorner,
-                )
-            } else {
-                AlbumArt(
-                    album,
-                    library,
-                    Modifier
-                        .aspectRatio(1f)
-                        .padding(4.dp)
-                        .clickable { nav.pushPage(AppPage.Album(album.id)) },
-                    corner = AppSizes.albumArtCorner,
-                    contentDescription = album.name,
-                )
-            }
+            AlbumItem(
+                album = rememberEntryValue(albums[i]),
+                library = library,
+                showTitle = false,
+                modifier = Modifier.aspectRatio(1f).padding(4.dp),
+                onClick = { nav.pushPage(AppPage.Album(it.id)) },
+            )
         }
     }
 }

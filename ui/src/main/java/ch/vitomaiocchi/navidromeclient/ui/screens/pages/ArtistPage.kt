@@ -8,27 +8,16 @@ must be written in a way where it is understandable without comments.
 
 package ch.vitomaiocchi.navidromeclient.ui.screens.pages
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
-import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
-import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
-import ch.vitomaiocchi.navidromeclient.ui.util.AlbumArt
+import ch.vitomaiocchi.navidromeclient.ui.util.AlbumItem
 import ch.vitomaiocchi.navidromeclient.ui.util.LoadingPage
 import ch.vitomaiocchi.navidromeclient.ui.util.PageTemplate
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberEntryValue
@@ -64,25 +53,12 @@ internal fun ArtistPage(artistId: String, nav: AppNavigationViewModel, library: 
         columnSpacing = ArtistColumnSpacing,
     ) {
         items(albums.size) { i ->
-            val album = rememberEntryValue(albums[i])
-            if (album != null) {
-                Column(Modifier.clickable { nav.pushPage(AppPage.Album(album.id)) }) {
-                    AlbumArt(
-                        album,
-                        library,
-                        Modifier.fillMaxWidth().aspectRatio(1f),
-                        corner = AppSizes.albumArtCorner,
-                        contentDescription = album.name,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        album.name,
-                        style = AppTextStyles.listTitle,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            AlbumItem(
+                album = rememberEntryValue(albums[i]),
+                library = library,
+                showTitle = true,
+                onClick = { nav.pushPage(AppPage.Album(it.id)) },
+            )
         }
     }
 }

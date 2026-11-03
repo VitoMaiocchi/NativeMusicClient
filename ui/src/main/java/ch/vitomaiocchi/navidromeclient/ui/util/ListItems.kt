@@ -12,7 +12,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,7 +26,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
@@ -111,4 +115,61 @@ private fun TrackItemRow(
         trailing = trailing,
         onClick = onClick?.let { { it(track) } },
     )
+}
+
+@Composable
+internal fun PlaylistItem(
+    playlist: Playlist?,
+    library: MediaLibrary,
+    modifier: Modifier = Modifier,
+    onClick: ((Playlist) -> Unit)? = null,
+) {
+    ListItem(
+        title = playlist?.name.orEmpty(),
+        subtitle = playlist?.let { "${it.songCount} songs" }.orEmpty(),
+        library = library,
+        modifier = modifier,
+        cover = playlist,
+        artSize = AppSizes.playlistAlbumArt,
+        corner = AppSizes.playlistArtCorner,
+        onClick = playlist?.let { loaded -> onClick?.let { action -> { action(loaded) } } },
+    )
+}
+
+@Composable
+internal fun AlbumItem(
+    album: Album?,
+    library: MediaLibrary,
+    showTitle: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: ((Album) -> Unit)? = null,
+) {
+    val click = album?.let { loaded -> onClick?.let { action -> { action(loaded) } } }
+
+    if (showTitle) {
+        Column(modifier.clickable(enabled = click != null) { click?.invoke() }) {
+            AlbumArt(
+                album,
+                library,
+                Modifier.fillMaxWidth().aspectRatio(1f),
+                corner = AppSizes.albumArtCorner,
+                contentDescription = album?.name,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                album?.name.orEmpty(),
+                style = AppTextStyles.listTitle,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    } else {
+        AlbumArt(
+            album,
+            library,
+            modifier.clickable(enabled = click != null) { click?.invoke() },
+            corner = AppSizes.albumArtCorner,
+            contentDescription = album?.name,
+        )
+    }
 }
