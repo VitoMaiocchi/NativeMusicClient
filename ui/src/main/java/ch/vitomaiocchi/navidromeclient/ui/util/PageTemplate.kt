@@ -402,10 +402,11 @@ internal fun LazyGridScope.rows(count: Int, content: @Composable (Int) -> Unit) 
 internal const val SortSelectorTag = "sort-selector"
 
 private enum class SortChoice(val label: String, val sortType: SortType) {
-    TOP("Top", SortType.TOP_RATED),
     STARRED("Starred", SortType.STARRED_DATE),
-    RECENTLY_ADDED("Recently Added", SortType.RECENTLY_ADDED),
-    RECENTLY_LISTENED("Recently Listened", SortType.RECENTLY_LISTENED),
+    TOP("Top Rated", SortType.TOP_RATED),
+    MOST_PLAYED("Most Played", SortType.MOST_PLAYED),
+    RECENTLY_LISTENED("Last Played", SortType.RECENTLY_LISTENED),
+    RECENTLY_ADDED("New", SortType.RECENTLY_ADDED),
 }
 
 internal const val QueryFieldTag = "query-field"
