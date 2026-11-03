@@ -89,7 +89,22 @@ class PlayerControllerTest {
     }
 
     @Test
-    fun `running out of tracks ends in stopped with nothing current`() = runTest {
+    fun `a broken cover art flow does not stop playback`() = runTest {
+        val library = FakeLibrary(tracks(3), coverArtFailure = true)
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine)
+        player.play(list, 0)
+        runCurrent()
+
+        engine.finishTrack()
+        runCurrent()
+
+        assertEquals("track2", player.currentId())
+        assertEquals(PlayerState.PLAYING, player.state.first())
+    }
+
+    @Test
+    fun `running out of tracks pauses on the last track and keeps the queue`() = runTest {
         val library = FakeLibrary(tracks(5))
         val engine = FakeAudioEngine { testScheduler.currentTime }
         val player = controller(library, engine)
@@ -100,9 +115,32 @@ class PlayerControllerTest {
         engine.finishTrack()
         runCurrent()
 
-        assertEquals(PlayerState.STOPPED, player.state.first())
-        assertNull(player.currentId())
-        assertEquals(Duration.ZERO, player.duration.first())
+        assertEquals(PlayerState.PAUSED, player.state.first())
+        assertEquals("track5", player.currentId())
+        assertEquals(Duration.ZERO, player.position.first())
+        assertEquals("track5", player.queue.first().current?.id)
+        assertEquals(list, player.queue.first().trackList)
+        assertFalse(engine.stopped)
+    }
+
+    @Test
+    fun `the last track can be played again after the queue ran out`() = runTest {
+        val library = FakeLibrary(tracks(2))
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine)
+        player.play(list, 1)
+        runCurrent()
+
+        engine.finishTrack()
+        runCurrent()
+        assertEquals(PlayerState.PAUSED, player.state.first())
+
+        player.play()
+        runCurrent()
+
+        assertEquals("track2", player.currentId())
+        assertEquals(PlayerState.PLAYING, player.state.first())
+        assertEquals("track2", engine.loaded.last().mediaId)
     }
 
     @Test
@@ -343,15 +381,94 @@ class PlayerControllerTest {
         player.play(list, 0)
         runCurrent()
 
-        advanceTimeBy(30.seconds)
+        advanceTimeBy(89.seconds)
         runCurrent()
         assertTrue(library.scrobbles.isEmpty())
 
-        advanceTimeBy(31.seconds)
+        advanceTimeBy(2.seconds)
         runCurrent()
         assertEquals(listOf("track1"), library.scrobbles)
 
-        advanceTimeBy(60.seconds)
+        advanceTimeBy(120.seconds)
+        runCurrent()
+        assertEquals(listOf("track1"), library.scrobbles)
+    }
+
+    @Test
+    fun `seeking past the halfway point does not scrobble`() = runTest {
+        val library = FakeLibrary(tracks(5))
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine)
+        player.play(list, 0)
+        runCurrent()
+
+        player.seekTo(89.seconds)
+        advanceTimeBy(5.seconds)
+        runCurrent()
+
+        assertTrue(library.scrobbles.isEmpty())
+    }
+
+    @Test
+    fun `skipping while paused loads the next track without starting audio`() = runTest {
+        val library = FakeLibrary(tracks(5))
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine)
+        player.play(list, 0)
+        runCurrent()
+        player.pause()
+
+        player.next()
+        runCurrent()
+
+        assertEquals("track2", player.currentId())
+        assertEquals(PlayerState.PAUSED, player.state.first())
+    }
+
+    @Test
+    fun `short tracks are never scrobbled`() = runTest {
+        val library = FakeLibrary(listOf(testTrack(1, duration = 20.seconds)))
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine)
+        player.play(list, 0)
+        runCurrent()
+
+        advanceTimeBy(25.seconds)
+        runCurrent()
+
+        assertTrue(library.scrobbles.isEmpty())
+    }
+
+    @Test
+    fun `tracks just over the minimum are scrobbled after half their duration`() = runTest {
+        val library = FakeLibrary(listOf(testTrack(1, duration = 40.seconds)))
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine)
+        player.play(list, 0)
+        runCurrent()
+
+        advanceTimeBy(19.seconds)
+        runCurrent()
+        assertTrue(library.scrobbles.isEmpty())
+
+        advanceTimeBy(2.seconds)
+        runCurrent()
+        assertEquals(listOf("track1"), library.scrobbles)
+    }
+
+    @Test
+    fun `long tracks are scrobbled after four minutes`() = runTest {
+        val library = FakeLibrary(listOf(testTrack(1, duration = 20.minutes)))
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine)
+        player.play(list, 0)
+        runCurrent()
+
+        advanceTimeBy(239.seconds)
+        runCurrent()
+        assertTrue(library.scrobbles.isEmpty())
+
+        advanceTimeBy(2.seconds)
         runCurrent()
         assertEquals(listOf("track1"), library.scrobbles)
     }

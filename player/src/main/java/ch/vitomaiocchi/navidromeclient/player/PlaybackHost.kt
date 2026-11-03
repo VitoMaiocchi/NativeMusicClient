@@ -32,12 +32,18 @@ object PlaybackHost {
     private var player: PlayerController? = null
 
     fun install(context: Context, library: MediaLibrary, scope: CoroutineScope) {
-        synchronized(lock) {
-            if (this.library !== library) player = null
-            this.context = context.applicationContext
+        val application = context.applicationContext
+        val replaced = synchronized(lock) {
+            val sameApplication = this.context === application
+            val previous = player
+            val stale = previous != null && (!sameApplication || this.library !== library)
+            if (stale) player = null
+            this.context = application
             this.library = library
             this.scope = scope
+            previous.takeIf { stale && sameApplication }
         }
+        replaced?.release()
     }
 
     fun playerOrCreate(): PlayerController? = synchronized(lock) {

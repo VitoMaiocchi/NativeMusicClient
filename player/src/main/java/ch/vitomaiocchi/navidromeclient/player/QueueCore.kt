@@ -16,6 +16,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
@@ -27,7 +28,7 @@ internal class QueueCore {
     private val history = ArrayDeque<Track>()
     private var trackList: TrackList = TrackList.Empty
 
-    private val entryCache = HashMap<RowKey, Entry<Track>>()
+    private val entryCache = ConcurrentHashMap<RowKey, Entry<Track>>()
     private var nextOrigin = 1L
 
     val current: Track? get() = currentTrack
@@ -59,6 +60,7 @@ internal class QueueCore {
         activeSize = kept.sumOf { it.size }
         coalesce()
 
+        entryCache.clear()
         history.clear()
         currentTrack = null
         return list[from]
@@ -77,6 +79,7 @@ internal class QueueCore {
         activeSize = kept.sumOf { it.size }
         coalesce()
 
+        entryCache.clear()
         history.clear()
         currentTrack = null
         return list[from]
@@ -89,7 +92,7 @@ internal class QueueCore {
 
     fun advance(): Entry<Track>? {
         if (segments.isEmpty()) return null
-        currentTrack?.let { history.addLast(it) }
+        currentTrack?.let(::remember)
         val entry = entryAt(0)
         removeFirst()
         if (activeSize > 0) activeSize--
@@ -149,7 +152,7 @@ internal class QueueCore {
         activeSize = stored.activeSize.coerceIn(0, totalSize())
         currentTrack = stored.current
         history.clear()
-        history.addAll(stored.history)
+        stored.history.takeLast(HISTORY_LIMIT).forEach(history::addLast)
         entryCache.clear()
         return true
     }
@@ -214,10 +217,16 @@ internal class QueueCore {
 
     private fun totalSize(): Int = segments.sumOf { it.size }
 
+    private fun remember(track: Track) {
+        history.addLast(track)
+        while (history.size > HISTORY_LIMIT) history.removeFirst()
+    }
+
     private fun entryAt(index: Int): Entry<Track> {
+        if (entryCache.size >= ENTRY_CACHE_LIMIT) entryCache.clear()
         val (_, segment, offset) = locate(segments, index)
         val key = segment.keyAt(offset)
-        return entryCache.getOrPut(key) { segment.entry(offset) }
+        return entryCache.computeIfAbsent(key) { segment.entry(offset) }
     }
 
     private fun removeFirst() {
@@ -230,9 +239,15 @@ internal class QueueCore {
             segments.add(segment)
             return
         }
-        val (segmentIndex, _, offset) = locate(segments, index)
-        require(offset == 0) { "no segment boundary at $index" }
-        segments.add(segmentIndex, segment)
+        require(index >= 0) { "negative queue index $index" }
+        val (segmentIndex, existing, offset) = locate(segments, index)
+        if (offset == 0) {
+            segments.add(segmentIndex, segment)
+            return
+        }
+        segments[segmentIndex] = existing.sub(0, offset)
+        segments.add(segmentIndex + 1, segment)
+        segments.add(segmentIndex + 2, existing.sub(offset, existing.size - offset))
     }
 
     private fun splitAt(index: Int) {
@@ -278,6 +293,10 @@ internal class QueueCore {
     }
 }
 
+private const val HISTORY_LIMIT = 200
+
+private const val ENTRY_CACHE_LIMIT = 512
+
 private data class RowKey(val origin: Long, val index: Int)
 
 private interface QueueSegment {
@@ -316,14 +335,15 @@ private class QueueLazyList(
     private val segments: List<QueueSegment>,
     private val from: Int,
     override val size: Int,
-    private val cache: MutableMap<RowKey, Entry<Track>>,
+    private val cache: ConcurrentHashMap<RowKey, Entry<Track>>,
 ) : LazyList<Track> {
 
     override fun get(index: Int): Entry<Track> {
         require(index in 0 until size) { "index $index out of bounds (size $size)" }
         val (_, segment, offset) = locate(segments, from + index)
         val key = segment.keyAt(offset)
-        return cache.getOrPut(key) { segment.entry(offset) }
+        if (cache.size >= ENTRY_CACHE_LIMIT) cache.clear()
+        return cache.computeIfAbsent(key) { segment.entry(offset) }
     }
 
     override fun slice(from: Int, count: Int): LazyList<Track> {

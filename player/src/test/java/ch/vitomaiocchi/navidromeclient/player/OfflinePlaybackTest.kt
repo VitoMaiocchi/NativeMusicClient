@@ -176,6 +176,37 @@ class OfflinePlaybackTest {
     }
 
     @Test
+    fun `a track flagged offline is playable even without a file source`() = runTest {
+        val offline = MutableStateFlow(true)
+        val library = FakeLibrary(downloads(tracks(3)), offlineFlow = offline)
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine)
+
+        player.play(list, 0)
+        runCurrent()
+
+        assertEquals("track1", player.currentId())
+        assertEquals("stream/track1", engine.loaded.last().uri)
+        assertEquals(1, engine.loaded.size)
+        assertEquals(PlayerState.PLAYING, player.state.first())
+    }
+
+    @Test
+    fun `a track the library serves from a file plays while offline`() = runTest {
+        val offline = MutableStateFlow(true)
+        val library = FakeLibrary(downloads(tracks(3)), offline, ::fileSources)
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine)
+
+        player.play(list, 1)
+        runCurrent()
+
+        assertEquals("track2", player.currentId())
+        assertEquals("/music/track2.mp3", engine.loaded.single().uri)
+        assertEquals(PlayerState.PLAYING, player.state.first())
+    }
+
+    @Test
     fun `a failure while offline does not spin the retry loop`() = runTest {
         val offline = MutableStateFlow(false)
         val library = FakeLibrary(tracks(5), offlineFlow = offline)

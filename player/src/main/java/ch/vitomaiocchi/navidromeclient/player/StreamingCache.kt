@@ -28,15 +28,27 @@ internal object StreamingCache {
     @Volatile
     private var cache: SimpleCache? = null
 
-    fun get(context: Context): Cache? = cache ?: synchronized(this) {
-        cache ?: try {
-            SimpleCache(
-                File(context.applicationContext.filesDir, DIRECTORY),
-                LeastRecentlyUsedCacheEvictor(MAX_BYTES),
-                StandaloneDatabaseProvider(context.applicationContext),
-            ).also { cache = it }
-        } catch (e: Exception) {
-            null
+    @Volatile
+    private var unavailable = false
+
+    fun get(context: Context): Cache? {
+        cache?.let { return it }
+        if (unavailable) return null
+        return synchronized(this) {
+            cache ?: if (unavailable) {
+                null
+            } else {
+                try {
+                    SimpleCache(
+                        File(context.applicationContext.filesDir, DIRECTORY),
+                        LeastRecentlyUsedCacheEvictor(MAX_BYTES),
+                        StandaloneDatabaseProvider(context.applicationContext),
+                    ).also { cache = it }
+                } catch (e: Exception) {
+                    unavailable = true
+                    null
+                }
+            }
         }
     }
 }

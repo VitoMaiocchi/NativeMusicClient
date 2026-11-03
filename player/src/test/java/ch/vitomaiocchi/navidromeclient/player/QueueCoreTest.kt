@@ -68,6 +68,34 @@ class QueueCoreTest {
     }
 
     @Test
+    fun `the history of played tracks stays bounded`() = runBlocking {
+        val core = QueueCore()
+        core.start(FakeLazyList((0..499).map { entry(it) }), index = 0)
+        repeat(300) {
+            core.setCurrent(testTrack(it))
+            core.advance()
+        }
+
+        assertEquals(200, core.export().history.size)
+        assertEquals("track299", core.export().history.last().id)
+    }
+
+    @Test
+    fun `a restored history longer than the limit is truncated`() = runBlocking {
+        val core = QueueCore()
+        val stored = StoredQueue(
+            segments = listOf(StoredSegment.Run(0, 3)),
+            activeSize = 0,
+            current = testTrack(0),
+            history = (1..300).map { testTrack(it) },
+        )
+
+        assertTrue(core.restore(stored, FakeLazyList((0..2).map { entry(it) })))
+        assertEquals(200, core.export().history.size)
+        assertEquals("track300", core.export().history.last().id)
+    }
+
+    @Test
     fun `move and remove ignore indices outside the queue`() = runBlocking {
         val core = QueueCore()
         core.start(listOfTracks(1, 2, 3, 4), index = 0)

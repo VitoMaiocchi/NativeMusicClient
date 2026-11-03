@@ -30,6 +30,10 @@ internal sealed interface AudioEngineEvent {
 
     data object Ended : AudioEngineEvent
 
+    data object Interrupted : AudioEngineEvent
+
+    data object Resumed : AudioEngineEvent
+
     data class Failed(val cause: Throwable? = null) : AudioEngineEvent
 }
 
@@ -50,6 +54,8 @@ internal interface AudioEngine {
     fun seekTo(positionMs: Long)
 
     fun updateArtwork(mediaId: String, artwork: ByteArray?) = Unit
+
+    fun stop() = pause()
 
     fun release()
 }

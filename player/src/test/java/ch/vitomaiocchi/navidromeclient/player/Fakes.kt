@@ -25,6 +25,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 
 internal fun testTrack(index: Int, duration: Duration = 3.minutes): Track = Track(
@@ -53,6 +54,7 @@ internal class FakeLibrary(
     private val tracks: List<Track>,
     private val offlineFlow: Flow<Boolean> = flowOf(false),
     private val sourceFor: (Track) -> AudioSource = { AudioSource.Network("stream/${it.id}") },
+    private val coverArtFailure: Boolean = false,
 ) : MediaLibrary {
 
     var fetchCount = 0
@@ -83,9 +85,15 @@ internal class FakeLibrary(
         scrobbles += track.id
     }
 
-    override fun coverArt(item: MediaItem, size: Int): Flow<CoverArt> = flowOf(CoverArt.Missing)
+    override fun coverArt(item: MediaItem, size: Int): Flow<CoverArt> =
+        if (coverArtFailure) flow { throw IllegalStateException("cover art failed") }
+        else flowOf(CoverArt.Missing)
 
     override fun audioSource(track: Track): AudioSource = sourceFor(track)
+
+    fun failNextResolve(index: Int) {
+        (items[index] as FakeEntry).failures++
+    }
 
     override fun setOfflineCacheSize(sizes: List<Pair<AbstractList<*>, Int>>, globalMax: Int) = Unit
 
@@ -99,9 +107,15 @@ internal class FakeLibrary(
 internal class FakeEntry(val track: Track, private val onFetch: () -> Unit) : Entry<Track> {
     private var fetched = false
 
+    var failures = 0
+
     override fun peek(): Track? = if (fetched) track else null
 
     override fun observe(): Flow<Track?> {
+        if (failures > 0) {
+            failures--
+            return flowOf(null)
+        }
         fetched = true
         onFetch()
         return flowOf(track)
@@ -137,6 +151,9 @@ internal class FakeAudioEngine(private val clock: () -> Long = { 0L }) : AudioEn
 
     var failOnPlay = false
 
+    var stopped = false
+        private set
+
     override val positionMs: Long
         get() = if (playing) (basePosition + (clock() - startedAt)).coerceAtMost(durationMsValue) else basePosition
 
@@ -148,6 +165,7 @@ internal class FakeAudioEngine(private val clock: () -> Long = { 0L }) : AudioEn
         durationMsValue = request.durationMs
         basePosition = 0
         playing = false
+        stopped = false
     }
 
     override fun play() {
@@ -172,6 +190,13 @@ internal class FakeAudioEngine(private val clock: () -> Long = { 0L }) : AudioEn
         startedAt = clock()
     }
 
+    override fun stop() {
+        stopped = true
+        playing = false
+        basePosition = 0
+        _events.tryEmit(AudioEngineEvent.Ready)
+    }
+
     override fun release() {
         playing = false
     }
@@ -186,5 +211,17 @@ internal class FakeAudioEngine(private val clock: () -> Long = { 0L }) : AudioEn
         if (playing) basePosition = positionMs
         playing = false
         _events.tryEmit(AudioEngineEvent.Failed())
+    }
+
+    fun interrupt() {
+        if (playing) basePosition = positionMs
+        playing = false
+        _events.tryEmit(AudioEngineEvent.Interrupted)
+    }
+
+    fun resume() {
+        startedAt = clock()
+        playing = true
+        _events.tryEmit(AudioEngineEvent.Resumed)
     }
 }

@@ -13,6 +13,7 @@ package ch.vitomaiocchi.navidromeclient.player
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.util.Log
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
@@ -29,12 +30,15 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -58,8 +62,14 @@ class PlayerController internal constructor(
         store = SharedPreferencesPlayerStore(context.applicationContext),
     )
 
+    private val playerJob = SupervisorJob(scope.coroutineContext[Job])
+    private val playerScope = CoroutineScope(
+        scope.coroutineContext + playerJob + CoroutineExceptionHandler { _, error ->
+            Log.w(TAG, "player task failed", error)
+        },
+    )
     private val engine: AudioEngine = engineFactory(this)
-    private val scrobbler = Scrobbler(library, scope)
+    private val scrobbler = Scrobbler(library, playerScope)
     private val queueCore = QueueCore()
 
     private val resolved = IdentityHashMap<Entry<Track>, Track>()
@@ -88,9 +98,15 @@ class PlayerController internal constructor(
 
     private var retryJob: Job? = null
 
+    private var advanceRetryJob: Job? = null
+
     private var retryAttempt = 0
 
     private var needsReload = false
+
+    private var loadedArtworkTrackId: String? = null
+
+    private val artworkCache = HashMap<String, ByteArray>()
 
     private var lastPersistedAt = 0L
 
@@ -101,21 +117,26 @@ class PlayerController internal constructor(
     override val queue: Flow<Queue> = _queue.asStateFlow()
 
     init {
-        scope.launch { engine.events.collect(::onEngineEvent) }
-        scope.launch {
-            try {
-                library.offline().collect(::onConnectivityChanged)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Unit
+        playerScope.launch { engine.events.collect(::onEngineEvent) }
+        playerScope.launch {
+            while (true) {
+                try {
+                    library.offline().collect(::onConnectivityChanged)
+                    return@launch
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    delay(OFFLINE_RETRY_MS)
+                }
             }
         }
-        scope.launch { restoreState() }
-        ticker = scope.launch {
+        playerScope.launch { restoreState() }
+        ticker = playerScope.launch {
             while (true) {
-                delay(POSITION_POLL_MS)
-                if (playWhenReady && !heldForOffline && _state.value != PlayerState.PAUSED) {
+                _state.first { it == PlayerState.PLAYING }
+                while (playWhenReady && !heldForOffline && _state.value == PlayerState.PLAYING) {
+                    delay(POSITION_POLL_MS)
+                    if (!playWhenReady || heldForOffline || _state.value != PlayerState.PLAYING) break
                     refreshPosition()
                     persistPositionPeriodically()
                 }
@@ -126,33 +147,35 @@ class PlayerController internal constructor(
     override fun play(trackList: TrackList, index: Int) {
         val gen = ++generation
         pendingAdvance = false
-        scope.launch {
+        playerScope.launch {
             val items = try {
-                library.getList(trackList).first()
+                withTimeoutOrNull(LIST_TIMEOUT_MS) { library.getList(trackList).first() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                return@launch
-            }
+                null
+            } ?: return@launch
             if (gen != generation || items.size == 0) return@launch
 
-            if (offline) {
-                val target = items[index.coerceIn(0, items.size - 1)]
-                val track = resolve(target)
-                if (gen != generation) return@launch
-                if (track == null || !track.offline) {
-                    stageOffline(trackList, items, index)
-                    return@launch
-                }
+            val picked = items[index.coerceIn(0, items.size - 1)]
+            val track = resolve(picked)
+            if (gen != generation) return@launch
+            if (track == null) {
+                if (offline) stageOffline(trackList, items, index)
+                return@launch
+            }
+            if (offline && !playableOffline(track)) {
+                stageOffline(trackList, items, index)
+                return@launch
             }
 
-            val picked = queueCore.start(items, index) ?: return@launch
+            queueCore.start(items, index) ?: return@launch
             queueCore.setTrackList(trackList)
             playWhenReady = true
             pendingPlay = false
             heldForOffline = false
             publish()
-            resolveAndStart(picked, 0, gen)
+            beginTrack(track, 0)
         }
     }
 
@@ -160,10 +183,10 @@ class PlayerController internal constructor(
         if (!queueCore.hasCurrent) {
             val head = queueCore.peekHead() ?: return
             val gen = ++generation
-            scope.launch {
+            playerScope.launch {
                 val track = resolve(head) ?: return@launch
                 if (gen != generation) return@launch
-                if (offline && !track.offline) {
+                if (offline && !playableOffline(track)) {
                     playWhenReady = true
                     pendingPlay = true
                     heldForOffline = true
@@ -182,8 +205,25 @@ class PlayerController internal constructor(
             return
         }
 
+        if (pendingAdvance) {
+            if (offline) {
+                playWhenReady = true
+                pendingPlay = false
+                heldForOffline = true
+                _state.value = PlayerState.PAUSED
+                persist()
+                return
+            }
+            pendingAdvance = false
+            playWhenReady = true
+            pendingPlay = false
+            heldForOffline = false
+            advance(auto = true)
+            return
+        }
+
         val current = queueCore.current
-        if (offline && current != null && !current.offline) {
+        if (offline && current != null && !playableOffline(current)) {
             playWhenReady = true
             holdForOffline()
             return
@@ -205,6 +245,9 @@ class PlayerController internal constructor(
         playWhenReady = false
         pendingPlay = false
         heldForOffline = false
+        pendingAdvance = false
+        advanceRetryJob?.cancel()
+        advanceRetryJob = null
         if (!queueCore.hasCurrent) {
             if (_state.value == PlayerState.PLAYING || _state.value == PlayerState.BUFFERING) {
                 _state.value = PlayerState.PAUSED
@@ -223,7 +266,7 @@ class PlayerController internal constructor(
         generation++
         val current = queueCore.current ?: return
         val previous = queueCore.peekPrevious()
-        if (previous != null && offline && !previous.offline) {
+        if (previous != null && offline && !playableOffline(previous)) {
             persist()
             return
         }
@@ -234,7 +277,7 @@ class PlayerController internal constructor(
                 beginTrack(back.track, 0)
             }
             Back.Restart -> {
-                if (offline && !current.offline) {
+                if (offline && !playableOffline(current)) {
                     persist()
                     return
                 }
@@ -253,7 +296,12 @@ class PlayerController internal constructor(
 
     override fun seekTo(position: Duration) {
         if (!queueCore.hasCurrent) return
-        val clamped = position.coerceIn(Duration.ZERO, _duration.value)
+        val duration = _duration.value
+        val clamped = if (duration > Duration.ZERO) {
+            position.coerceIn(Duration.ZERO, duration)
+        } else {
+            position.coerceAtLeast(Duration.ZERO)
+        }
         engine.seekTo(clamped.inWholeMilliseconds)
         _position.value = clamped
         persist()
@@ -297,11 +345,14 @@ class PlayerController internal constructor(
     fun release() {
         generation++
         persist()
+        playWhenReady = false
+        playerJob.cancel()
         ticker?.cancel()
         ticker = null
         retryJob?.cancel()
         retryJob = null
-        playWhenReady = false
+        advanceRetryJob?.cancel()
+        advanceRetryJob = null
         engine.release()
     }
 
@@ -311,10 +362,10 @@ class PlayerController internal constructor(
             return
         }
         val gen = ++generation
-        scope.launch {
+        playerScope.launch {
             val pending = queueCore.peekNext()
             if (pending == null) {
-                stop()
+                if (gen == generation) finish()
                 return@launch
             }
             val track = resolve(pending)
@@ -322,14 +373,17 @@ class PlayerController internal constructor(
             if (track == null) {
                 if (auto) {
                     pendingAdvance = true
+                    needsReload = true
                     _state.value = PlayerState.PAUSED
                     persist()
+                    scheduleAdvanceRetry()
                 }
                 return@launch
             }
-            if (offline && !track.offline) {
+            if (offline && !playableOffline(track)) {
                 if (auto) {
                     pendingAdvance = true
+                    needsReload = true
                     _state.value = PlayerState.PAUSED
                     persist()
                 }
@@ -337,9 +391,11 @@ class PlayerController internal constructor(
             }
 
             queueCore.advance() ?: run {
-                stop()
+                finish()
                 return@launch
             }
+            advanceRetryJob?.cancel()
+            advanceRetryJob = null
             pendingAdvance = false
             publish()
             beginTrack(track, 0)
@@ -367,29 +423,23 @@ class PlayerController internal constructor(
         publish()
     }
 
-    private fun resolveAndStart(item: Entry<Track>, positionMs: Long, gen: Int) {
-        scope.launch {
-            val track = resolve(item) ?: return@launch
-            if (gen != generation) return@launch
-            beginTrack(track, positionMs)
-        }
-    }
-
     private suspend fun resolve(item: Entry<Track>): Track? {
         resolved[item]?.let { return it }
         val track = try {
-            item.peek() ?: item.observe().firstOrNull { it != null }
+            item.peek() ?: withTimeoutOrNull(RESOLVE_TIMEOUT_MS) {
+                item.observe().firstOrNull { it != null }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             null
         } ?: return null
+        if (resolved.size >= RESOLVED_CACHE_SIZE) resolved.clear()
         resolved[item] = track
         return track
     }
 
     private fun beginTrack(track: Track, positionMs: Long) {
-        playWhenReady = true
         queueCore.setCurrent(track)
         _current.value = track
         _duration.value = track.duration
@@ -398,7 +448,7 @@ class PlayerController internal constructor(
         publish()
         scrobbler.onTrack(track)
 
-        if (offline && !track.offline) {
+        if (offline && !playableOffline(track)) {
             heldForOffline = true
             needsReload = true
             lastRequest = null
@@ -431,16 +481,27 @@ class PlayerController internal constructor(
         loadArtwork(track)
     }
 
-    private fun requestFor(track: Track): AudioRequest? =
-        when (val source = library.audioSource(track)) {
-            is AudioSource.Network -> AudioRequest(
-                mediaId = track.id,
-                uri = source.url,
-                title = track.title,
-                artist = track.artist,
-                durationMs = track.duration.inWholeMilliseconds,
-                headers = source.headers,
-            )
+    private fun requestFor(track: Track): AudioRequest? {
+        val source = try {
+            library.audioSource(track)
+        } catch (e: Exception) {
+            AudioSource.Failed
+        }
+        return when (source) {
+            is AudioSource.Network -> {
+                if (source.url.isBlank()) {
+                    null
+                } else {
+                    AudioRequest(
+                        mediaId = track.id,
+                        uri = source.url,
+                        title = track.title,
+                        artist = track.artist,
+                        durationMs = track.duration.inWholeMilliseconds,
+                        headers = source.headers,
+                    )
+                }
+            }
 
             is AudioSource.File -> AudioRequest(
                 mediaId = track.id,
@@ -453,11 +514,16 @@ class PlayerController internal constructor(
 
             AudioSource.Failed -> null
         }
+    }
+
+    private fun playableOffline(track: Track): Boolean =
+        track.offline || requestFor(track)?.isFile == true
 
     private fun loadCurrent(request: AudioRequest, positionMs: Long) {
         _position.value = positionMs.milliseconds
         _state.value = PlayerState.BUFFERING
         engine.load(request)
+        artworkCache[request.mediaId]?.let { engine.updateArtwork(request.mediaId, it) }
         if (positionMs > 0) engine.seekTo(positionMs)
         if (playWhenReady) {
             engine.play()
@@ -470,7 +536,7 @@ class PlayerController internal constructor(
 
     private fun restartCurrent(positionMs: Long = _position.value.inWholeMilliseconds) {
         val track = queueCore.current ?: return
-        if (offline && !track.offline) {
+        if (offline && !playableOffline(track)) {
             holdForOffline()
             return
         }
@@ -489,11 +555,12 @@ class PlayerController internal constructor(
         }
         lastRequest = request
         loadCurrent(request, positionMs)
+        loadArtwork(track)
     }
 
     private fun scheduleRetry() {
         val track = queueCore.current ?: return
-        if (offline && !track.offline) {
+        if (offline && !playableOffline(track)) {
             holdForOffline()
             return
         }
@@ -502,10 +569,10 @@ class PlayerController internal constructor(
         val wait = retryDelay(retryAttempt)
         val positionMs = _position.value.inWholeMilliseconds
         retryJob?.cancel()
-        retryJob = scope.launch {
+        retryJob = playerScope.launch {
             delay(wait)
             if (!playWhenReady || queueCore.current?.id != track.id) return@launch
-            if (offline && !track.offline) {
+            if (offline && !playableOffline(track)) {
                 heldForOffline = true
                 _state.value = PlayerState.PAUSED
                 persist()
@@ -523,6 +590,18 @@ class PlayerController internal constructor(
             }
             lastRequest = request
             loadCurrent(request, positionMs)
+        }
+    }
+
+    private fun scheduleAdvanceRetry() {
+        if (retryAttempt >= maxLoadRetries) return
+        retryAttempt++
+        val wait = retryDelay(retryAttempt)
+        advanceRetryJob?.cancel()
+        advanceRetryJob = playerScope.launch {
+            delay(wait)
+            if (!playWhenReady || !pendingAdvance || offline) return@launch
+            advance(auto = true)
         }
     }
 
@@ -544,7 +623,7 @@ class PlayerController internal constructor(
 
         if (nowOffline) {
             val track = queueCore.current
-            if (track != null && !track.offline) {
+            if (track != null && !playableOffline(track)) {
                 holdForOffline()
             } else {
                 persist()
@@ -561,6 +640,7 @@ class PlayerController internal constructor(
         if (pendingAdvance) {
             pendingAdvance = false
             heldForOffline = false
+            retryAttempt = 0
             advance(auto = true)
             return
         }
@@ -588,7 +668,7 @@ class PlayerController internal constructor(
                 retryAttempt = 0
                 val current = queueCore.current
                 _state.value = when {
-                    offline && current != null && !current.offline -> PlayerState.PAUSED
+                    offline && current != null && !playableOffline(current) -> PlayerState.PAUSED
                     playWhenReady -> PlayerState.PLAYING
                     else -> PlayerState.PAUSED
                 }
@@ -606,10 +686,32 @@ class PlayerController internal constructor(
                 advance(auto = true)
             }
 
+            AudioEngineEvent.Interrupted -> {
+                if (!queueCore.hasCurrent) return
+                playWhenReady = false
+                heldForOffline = false
+                pendingPlay = false
+                engine.pause()
+                _state.value = PlayerState.PAUSED
+                persist()
+            }
+
+            AudioEngineEvent.Resumed -> {
+                if (!queueCore.hasCurrent) return
+                if (heldForOffline || offline && queueCore.current?.let { !playableOffline(it) } == true) {
+                    return
+                }
+                playWhenReady = true
+                needsReload = false
+                _state.value = PlayerState.PLAYING
+                refreshPosition()
+                persist()
+            }
+
             is AudioEngineEvent.Failed -> {
                 if (!queueCore.hasCurrent) return
                 val current = queueCore.current
-                if (offline && current != null && !current.offline) {
+                if (offline && current != null && !playableOffline(current)) {
                     holdForOffline()
                     return
                 }
@@ -630,8 +732,17 @@ class PlayerController internal constructor(
     }
 
     private fun loadArtwork(track: Track) {
-        scope.launch {
-            val artwork = artworkFor(track) ?: return@launch
+        if (loadedArtworkTrackId == track.id) return
+        loadedArtworkTrackId = track.id
+        playerScope.launch {
+            val artwork = artworkCache[track.id] ?: artworkFor(track)?.also { bytes ->
+                if (artworkCache.size >= ARTWORK_CACHE_SIZE) artworkCache.clear()
+                artworkCache[track.id] = bytes
+            }
+            if (artwork == null) {
+                if (loadedArtworkTrackId == track.id) loadedArtworkTrackId = null
+                return@launch
+            }
             if (queueCore.current?.id != track.id) return@launch
             engine.updateArtwork(track.id, artwork)
         }
@@ -639,9 +750,15 @@ class PlayerController internal constructor(
 
     private suspend fun artworkFor(track: Track): ByteArray? =
         withTimeoutOrNull(ARTWORK_TIMEOUT_MS) {
-            val result = library.coverArt(track, ARTWORK_SIZE).firstOrNull {
-                it is CoverArt.Ready || it is CoverArt.Missing
-            } as? CoverArt.Ready ?: return@withTimeoutOrNull null
+            val result = try {
+                library.coverArt(track, ARTWORK_SIZE).firstOrNull {
+                    it is CoverArt.Ready || it is CoverArt.Missing
+                } as? CoverArt.Ready
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            } ?: return@withTimeoutOrNull null
             runCatching {
                 ByteArrayOutputStream().use { output ->
                     result.bitmap.compress(Bitmap.CompressFormat.JPEG, ARTWORK_QUALITY, output)
@@ -651,18 +768,19 @@ class PlayerController internal constructor(
         }
 
     private suspend fun restoreState() {
+        val gen = generation
         val stored = try {
-            store.load()
+            withTimeoutOrNull(RESTORE_TIMEOUT_MS) { store.load() }
         } catch (e: Exception) {
             null
         } ?: return
-        val gen = generation
+        if (gen != generation) return
 
         val source = stored.trackList
             ?.takeIf { it != TrackList.Empty }
             ?.let { list ->
                 try {
-                    library.getList(list).first()
+                    withTimeoutOrNull(LIST_TIMEOUT_MS) { library.getList(list).first() }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -681,7 +799,11 @@ class PlayerController internal constructor(
         val snapshot = queueCore.snapshot()
         _current.value = current
         _duration.value = current?.duration ?: Duration.ZERO
-        _position.value = stored.positionMs.coerceAtLeast(0).milliseconds
+        _position.value = if (_duration.value > Duration.ZERO) {
+            stored.positionMs.coerceIn(0, _duration.value.inWholeMilliseconds).milliseconds
+        } else {
+            stored.positionMs.coerceAtLeast(0).milliseconds
+        }
         playWhenReady = stored.playWhenReady
         heldForOffline = false
         needsReload = true
@@ -692,30 +814,31 @@ class PlayerController internal constructor(
             else -> PlayerState.PAUSED
         }
         scrobbler.reset()
+        if (current != null) scrobbler.onTrack(current)
         publish(save = false)
 
         if (current != null && stored.playWhenReady) {
-            beginTrack(current, stored.positionMs)
+            beginTrack(current, _position.value.inWholeMilliseconds)
         }
     }
 
-    private fun stop() {
+    private fun finish() {
         generation++
         retryJob?.cancel()
         retryJob = null
+        advanceRetryJob?.cancel()
+        advanceRetryJob = null
         retryAttempt = 0
-        needsReload = false
+        needsReload = true
         lastRequest = null
         playWhenReady = false
         heldForOffline = false
         pendingPlay = false
         pendingAdvance = false
+        engine.seekTo(0)
         engine.pause()
-        queueCore.clear()
-        _current.value = null
-        _duration.value = Duration.ZERO
         _position.value = Duration.ZERO
-        _state.value = PlayerState.STOPPED
+        _state.value = if (queueCore.hasCurrent) PlayerState.PAUSED else PlayerState.STOPPED
         scrobbler.reset()
         publish()
     }
@@ -748,7 +871,11 @@ class PlayerController internal constructor(
     }
 
     private companion object {
+        const val TAG = "PlayerController"
+
         const val POSITION_POLL_MS = 250L
+
+        const val OFFLINE_RETRY_MS = 30_000L
 
         const val POSITION_PERSIST_INTERVAL_MS = 2_000L
 
@@ -757,6 +884,16 @@ class PlayerController internal constructor(
         const val MAX_RETRY_SHIFT = 5
 
         const val ARTWORK_TIMEOUT_MS = 3_000L
+
+        const val ARTWORK_CACHE_SIZE = 24
+
+        const val RESOLVED_CACHE_SIZE = 1024
+
+        const val RESOLVE_TIMEOUT_MS = 10_000L
+
+        const val LIST_TIMEOUT_MS = 15_000L
+
+        const val RESTORE_TIMEOUT_MS = 5_000L
 
         const val ARTWORK_SIZE = 512
 

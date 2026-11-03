@@ -26,17 +26,30 @@ internal class Scrobbler(
     private var track: Track? = null
     private var thresholdMs: Long = Long.MAX_VALUE
     private var reported = false
+    private var listenedMs = 0L
+    private var lastPositionMs = -1L
 
     fun onTrack(track: Track) {
         this.track = track
+        listenedMs = 0
+        lastPositionMs = -1L
         val durationMs = track.duration.inWholeMilliseconds
-        thresholdMs = if (durationMs > 0) minOf(durationMs / 2, ONE_MINUTE_MS) else ONE_MINUTE_MS
+        thresholdMs = when {
+            durationMs < MIN_TRACK_MS -> Long.MAX_VALUE
+            else -> minOf(durationMs / 2, MAX_THRESHOLD_MS)
+        }
         reported = false
     }
 
     fun onPosition(positionMs: Long) {
         val playing = track ?: return
-        if (reported || positionMs < thresholdMs) return
+        val previous = lastPositionMs
+        lastPositionMs = positionMs
+        if (previous >= 0) {
+            val delta = positionMs - previous
+            if (delta in 0..MAX_STEP_MS) listenedMs += delta
+        }
+        if (reported || listenedMs < thresholdMs) return
         reported = true
         scope.launch {
             runCatching { library.scrobble(playing, now().milliseconds) }
@@ -47,9 +60,15 @@ internal class Scrobbler(
         track = null
         thresholdMs = Long.MAX_VALUE
         reported = false
+        listenedMs = 0
+        lastPositionMs = -1L
     }
 
     private companion object {
-        const val ONE_MINUTE_MS = 60_000L
+        const val MAX_STEP_MS = 2_000L
+
+        const val MIN_TRACK_MS = 30_000L
+
+        const val MAX_THRESHOLD_MS = 240_000L
     }
 }

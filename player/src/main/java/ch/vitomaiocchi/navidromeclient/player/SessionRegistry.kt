@@ -24,7 +24,7 @@ object SessionRegistry {
 
     fun current(): MediaSession? = session
 
-    fun clear() {
-        session = null
+    fun clear(session: MediaSession) {
+        if (this.session === session) this.session = null
     }
 }

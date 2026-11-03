@@ -20,11 +20,13 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -135,8 +137,112 @@ class PlayerResilienceTest {
     }
 
     @Test
+    fun `losing audio focus pauses and play resumes where it stopped`() = runTest {
+        val library = FakeLibrary(tracks(5))
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine)
+        player.play(list, 0)
+        runCurrent()
+        advanceTimeBy(15.seconds)
+        runCurrent()
+
+        engine.interrupt()
+        runCurrent()
+
+        assertEquals(PlayerState.PAUSED, player.state.first())
+        assertEquals(15.seconds, player.position.first())
+
+        player.play()
+        runCurrent()
+
+        assertEquals(1, engine.loaded.size)
+        assertEquals(PlayerState.PLAYING, player.state.first())
+    }
+
+    @Test
+    fun `regaining audio focus resumes playback without a reload`() = runTest {
+        val library = FakeLibrary(tracks(5))
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine)
+        player.play(list, 0)
+        runCurrent()
+        advanceTimeBy(10.seconds)
+        runCurrent()
+
+        engine.interrupt()
+        runCurrent()
+        assertEquals(PlayerState.PAUSED, player.state.first())
+
+        engine.resume()
+        runCurrent()
+
+        assertEquals(PlayerState.PLAYING, player.state.first())
+        assertEquals(1, engine.loaded.size)
+        assertEquals(10.seconds, player.position.first())
+    }
+
+    @Test
+    fun `a transient resolve failure is retried until the track advances`() = runTest {
+        val library = FakeLibrary(tracks(5))
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine)
+        player.play(list, 0)
+        runCurrent()
+
+        library.failNextResolve(1)
+        engine.finishTrack()
+        runCurrent()
+        assertEquals(PlayerState.PAUSED, player.state.first())
+
+        advanceTimeBy(1.seconds)
+        runCurrent()
+
+        assertEquals("track2", player.currentTrack.first()?.id)
+        assertEquals("track2", engine.loaded.last().mediaId)
+    }
+
+    @Test
+    fun `a failing player task does not take playback down`() = runTest {
+        val library = FakeLibrary(
+            tracks(2),
+            offlineFlow = flow { throw AssertionError("offline monitor crashed") },
+        )
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine)
+
+        player.play(list, 0)
+        runCurrent()
+
+        assertEquals("track1", player.currentTrack.first()?.id)
+        assertEquals(PlayerState.PLAYING, player.state.first())
+
+        engine.finishTrack()
+        runCurrent()
+
+        assertEquals("track2", player.currentTrack.first()?.id)
+        assertEquals(PlayerState.PLAYING, player.state.first())
+    }
+
+    @Test
+    fun `running out of tracks keeps the player resumable instead of tearing it down`() = runTest {
+        val library = FakeLibrary(tracks(1))
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine)
+        player.play(list, 0)
+        runCurrent()
+
+        engine.finishTrack()
+        runCurrent()
+
+        assertEquals(PlayerState.PAUSED, player.state.first())
+        assertEquals("track1", player.currentTrack.first()?.id)
+        assertFalse(engine.stopped)
+        assertEquals(Duration.ZERO, player.position.first())
+    }
+
+    @Test
     fun `a file source is played from the file path`() = runTest {
-        val library = FakeLibrary(tracks(5)) { AudioSource.File("/music/${it.id}.mp3") }
+        val library = FakeLibrary(tracks(5), sourceFor = { AudioSource.File("/music/${it.id}.mp3") })
         val engine = FakeAudioEngine { testScheduler.currentTime }
         val player = controller(library, engine)
 
@@ -189,9 +295,9 @@ class PlayerResilienceTest {
 
     @Test
     fun `a network source carries its headers to the engine`() = runTest {
-        val library = FakeLibrary(tracks(5)) {
+        val library = FakeLibrary(tracks(5), sourceFor = {
             AudioSource.Network("stream/${it.id}", mapOf("Authorization" to "Bearer token"))
-        }
+        })
         val engine = FakeAudioEngine { testScheduler.currentTime }
         val player = controller(library, engine)
 
@@ -205,8 +311,48 @@ class PlayerResilienceTest {
     }
 
     @Test
+    fun `an unresolvable new list leaves the playing track and queue untouched`() = runTest {
+        val library = FakeLibrary(tracks(5))
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine)
+        player.play(list, 0)
+        runCurrent()
+
+        library.failNextResolve(2)
+        player.play(TrackList.Playlist("other"), 2)
+        runCurrent()
+
+        assertEquals("track1", player.currentTrack.first()?.id)
+        assertEquals(4, player.queue.first().passiveQueue.size)
+        assertEquals("track2", player.queue.first().passiveQueue[0].observe().first()?.id)
+        assertEquals(1, engine.loaded.size)
+        assertEquals(PlayerState.PLAYING, player.state.first())
+    }
+
+    @Test
+    fun `play after a blocked auto advance moves to the waiting track`() = runTest {
+        val library = FakeLibrary(tracks(5))
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine)
+        player.play(list, 0)
+        runCurrent()
+
+        library.failNextResolve(1)
+        engine.finishTrack()
+        runCurrent()
+        assertEquals(PlayerState.PAUSED, player.state.first())
+
+        player.play()
+        runCurrent()
+
+        assertEquals("track2", player.currentTrack.first()?.id)
+        assertEquals("track2", engine.loaded.last().mediaId)
+        assertEquals(PlayerState.PLAYING, player.state.first())
+    }
+
+    @Test
     fun `a source the library cannot resolve holds without tearing the queue down`() = runTest {
-        val library = FakeLibrary(tracks(5)) { AudioSource.Failed }
+        val library = FakeLibrary(tracks(5), sourceFor = { AudioSource.Failed })
         val engine = FakeAudioEngine { testScheduler.currentTime }
         val player = controller(library, engine)
 

@@ -19,8 +19,16 @@ import androidx.media3.session.MediaSessionService
 
 class PlayerSessionService : MediaSessionService() {
 
+    private val notificationListener = object : Listener {
+        override fun onForegroundServiceStartNotAllowedException() {
+            Log.w(TAG, "not allowed to promote the media session service to the foreground")
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
+        setShowNotificationForIdlePlayer(SHOW_NOTIFICATION_FOR_IDLE_PLAYER_ALWAYS)
+        setListener(notificationListener)
         PlaybackHost.playerOrCreate()
     }
 
@@ -28,6 +36,7 @@ class PlayerSessionService : MediaSessionService() {
         SessionRegistry.current()
 
     override fun onDestroy() {
+        clearListener()
         super.onDestroy()
     }
 
@@ -37,18 +46,33 @@ class PlayerSessionService : MediaSessionService() {
             stopSelf()
             return START_NOT_STICKY
         }
-        addSession(session)
-        return super.onStartCommand(intent, flags, startId)
+        if (!isSessionAdded(session)) {
+            try {
+                addSession(session)
+            } catch (e: IllegalArgumentException) {
+                Log.w(TAG, "media session is no longer attachable", e)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+        }
+        val result = super.onStartCommand(intent, flags, startId)
+        triggerNotificationUpdate()
+        return result
     }
 
     companion object {
         private const val TAG = "PlayerSessionService"
 
         fun start(context: Context) {
+            val intent = Intent(context, PlayerSessionService::class.java)
             try {
-                context.startService(Intent(context, PlayerSessionService::class.java))
+                context.startService(intent)
             } catch (e: IllegalStateException) {
-                Log.w(TAG, "could not start the media session service", e)
+                try {
+                    context.startForegroundService(intent)
+                } catch (e: IllegalStateException) {
+                    Log.w(TAG, "could not start the media session service", e)
+                }
             }
         }
     }

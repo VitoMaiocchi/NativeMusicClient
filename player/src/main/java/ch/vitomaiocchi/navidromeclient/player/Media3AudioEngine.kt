@@ -13,9 +13,7 @@ package ch.vitomaiocchi.navidromeclient.player
 
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
-import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -51,17 +49,17 @@ internal class Media3AudioEngine(
                 .setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                 .build(),
-                                    true,
+            true,
         )
         .setHandleAudioBecomingNoisy(true)
         .setWakeMode(C.WAKE_MODE_NETWORK)
         .setLoadControl(
             DefaultLoadControl.Builder()
                 .setBufferDurationsMs(
-                                       20_000,
-                                       60_000,
-                                               2_500,
-                                                            5_000,
+                    20_000,
+                    60_000,
+                    2_500,
+                    5_000,
                 )
                 .build()
         )
@@ -84,6 +82,9 @@ internal class Media3AudioEngine(
 
     override val events: Flow<AudioEngineEvent> = _events
 
+    @Volatile
+    private var interrupted = false
+
     override val positionMs: Long
         get() = player.currentPosition.coerceAtLeast(0)
 
@@ -92,6 +93,10 @@ internal class Media3AudioEngine(
 
     init {
         SessionRegistry.publish(session)
+        Thread({ StreamingCache.get(appContext) }, "media-cache-warmup").apply {
+            isDaemon = true
+            start()
+        }
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 when (playbackState) {
@@ -106,15 +111,32 @@ internal class Media3AudioEngine(
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) startSessionService()
+                if (!isPlaying) return
+                startSessionService()
+                if (interrupted) {
+                    interrupted = false
+                    _events.tryEmit(AudioEngineEvent.Resumed)
+                }
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (playWhenReady) return
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ||
+                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY
+                ) {
+                    interrupted = true
+                    _events.tryEmit(AudioEngineEvent.Interrupted)
+                }
             }
         })
     }
 
     override fun load(request: AudioRequest) {
         SessionRegistry.publish(session)
+        startSessionService()
         val item = MediaItem.Builder()
             .setMediaId(request.mediaId)
+            .setCustomCacheKey(request.mediaId)
             .setUri(uriFor(request))
             .setMediaMetadata(
                 MediaMetadata.Builder()
@@ -122,11 +144,13 @@ internal class Media3AudioEngine(
                     .setArtist(request.artist)
                     .setAlbumArtist(request.artist)
                     .setDurationMs(request.durationMs)
+                    .setIsPlayable(true)
+                    .setIsBrowsable(false)
                     .build()
             )
             .build()
         player.setMediaSource(
-            mediaSourceFactory(request.headers, cache = !request.isFile).createMediaSource(item)
+            mediaSourceFactory(request.headers, useCache = !request.isFile).createMediaSource(item)
         )
         player.prepare()
     }
@@ -151,16 +175,17 @@ internal class Media3AudioEngine(
             Uri.parse(request.uri)
         }
 
-    private fun mediaSourceFactory(headers: Map<String, String>, cache: Boolean): MediaSource.Factory {
+    private fun mediaSourceFactory(headers: Map<String, String>, useCache: Boolean): MediaSource.Factory {
         val upstream = DefaultDataSource.Factory(
             appContext,
             DefaultHttpDataSource.Factory()
+                .setUserAgent(USER_AGENT)
                 .setConnectTimeoutMs(CONNECT_TIMEOUT_MS)
                 .setReadTimeoutMs(READ_TIMEOUT_MS)
                 .setAllowCrossProtocolRedirects(true)
                 .setDefaultRequestProperties(headers),
         )
-        val cache = if (cache) StreamingCache.get(appContext) else null
+        val cache = if (useCache) StreamingCache.get(appContext) else null
         val dataSource = if (cache != null) {
             CacheDataSource.Factory()
                 .setCache(cache)
@@ -175,6 +200,7 @@ internal class Media3AudioEngine(
 
     override fun play() {
         SessionRegistry.publish(session)
+        startSessionService()
         player.play()
     }
 
@@ -186,18 +212,18 @@ internal class Media3AudioEngine(
         player.seekTo(positionMs)
     }
 
+    override fun stop() {
+        player.stop()
+    }
+
     override fun release() {
-        SessionRegistry.clear()
+        SessionRegistry.clear(session)
         session.release()
         player.release()
     }
 
     private fun startSessionService() {
-        try {
-            appContext.startForegroundService(Intent(appContext, PlayerSessionService::class.java))
-        } catch (e: IllegalStateException) {
-            Log.w(TAG, "Could not start the media session service", e)
-        }
+        PlayerSessionService.start(appContext)
     }
 
     private companion object {
@@ -208,7 +234,9 @@ internal class Media3AudioEngine(
 
         const val READ_TIMEOUT_MS = 15_000
 
-        const val LOAD_RETRIES = 6
+        const val LOAD_RETRIES = 3
+
+        const val USER_AGENT = "NavidromeClient"
 
         val INSTANCE_IDS = java.util.concurrent.atomic.AtomicLong()
 
