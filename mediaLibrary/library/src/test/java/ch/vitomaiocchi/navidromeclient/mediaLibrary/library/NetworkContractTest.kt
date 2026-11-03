@@ -16,6 +16,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.delay
@@ -114,7 +115,7 @@ class NetworkContractTest {
         val remote = FakeRemoteLibrary().apply { seedTrackLists(*tracks(3).toTypedArray()) }
         val repository = repo(local, remote)
 
-        val emissions = ArrayList<Pair<Int, List<String?>>>()
+        val emissions = CopyOnWriteArrayList<Pair<Int, List<String?>>>()
         val job = GlobalScope.launch {
             repository.getList(library).collect { list ->
                 emissions += list.size to (0 until list.size).map { (list[it].observe().last() as Track?)?.id }
@@ -137,7 +138,7 @@ class NetworkContractTest {
         val remote = FakeRemoteLibrary().apply { seedTrackLists(*tracks(60).toTypedArray()) }
         val repository = repo(local, remote)
 
-        val sizes = ArrayList<Int>()
+        val sizes = CopyOnWriteArrayList<Int>()
         val job = GlobalScope.launch {
             repository.getList(library).collect { list -> sizes += list.size }
         }
