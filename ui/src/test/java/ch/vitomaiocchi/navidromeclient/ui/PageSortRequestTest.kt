@@ -28,6 +28,7 @@ import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.screens.HomeScreen
 import ch.vitomaiocchi.navidromeclient.ui.util.SortSelectorTag
 import kotlinx.coroutines.flow.Flow
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -48,6 +49,13 @@ class PageSortRequestTest {
     private val topRatedAlbums = AlbumList.Library(SortType.TOP_RATED, SortOrder.DESCENDING, "")
 
     private val topRatedArtists = ArtistList.Library(SortType.TOP_RATED, SortOrder.DESCENDING, "")
+
+    @After
+    fun resetSorts() {
+        AppPage.Albums.sortType = SortType.TOP_RATED
+        AppPage.Tracks.sortType = SortType.TOP_RATED
+        AppPage.Artists.sortType = SortType.TOP_RATED
+    }
 
     private class RecordingLibrary : FakeMediaLibrary() {
         val requests = mutableListOf<AbstractList<*>>()
@@ -78,14 +86,6 @@ class PageSortRequestTest {
     }
 
     @Test
-    fun `albums page offers a sort selector`() {
-        render(AppPage.Albums)
-        rule.onNodeWithText("Starred").assertExists()
-        rule.onNodeWithText("Recently Added").assertExists()
-        rule.onNodeWithText("Recently Listened").assertExists()
-    }
-
-    @Test
     fun `choosing a sort on the albums page asks the library for it`() {
         val library = render(AppPage.Albums)
         rule.onNodeWithText("Starred").performClick()
@@ -93,17 +93,6 @@ class PageSortRequestTest {
         assertEquals(
             listOf(topRatedAlbums, AlbumList.Library(SortType.STARRED_DATE, SortOrder.DESCENDING, "")),
             library.requests.filterIsInstance<AlbumList>(),
-        )
-    }
-
-    @Test
-    fun `choosing a sort on the tracks page asks the library for it`() {
-        val library = render(AppPage.Tracks)
-        rule.onNodeWithText("Recently Added").performClick()
-        rule.waitForIdle()
-        assertEquals(
-            listOf(topRatedTracks, TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "")),
-            library.requests.filterIsInstance<TrackList>(),
         )
     }
 

@@ -87,7 +87,36 @@ Note: All submodules also inherit the dependence on the top level interfaces.
 
 Player handles playing audio, creating the android player notification and a persistent queue.
 
-Dependencies: Interfaces
+Dependencies: Interfaces + all Player submodules
+
+Note: All submodules also inherit the dependence on the top level interfaces.
+
+- Interfaces - Type I
+
+  Provides an interface between the various Player submodules.
+
+  Dependencies: None
+- Playback - Type III
+
+  Owns the queue and all playback policy, including the state machine,
+  offline gating and restore.
+
+  Dependencies: Interfaces
+- Audio - Type III
+
+  Implements the audio engine on ExoPlayer as well as a small streaming cache.
+
+  Dependencies: Interfaces
+- Session - Type III
+
+  Provides the MediaSession, the foreground service and the player notification.
+
+  Dependencies: Interfaces
+- Store - Type III
+
+  Persists the playback snapshot between app launches.
+
+  Dependencies: Interfaces
 
 ##### User Interface - II
 
