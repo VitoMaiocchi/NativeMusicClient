@@ -18,6 +18,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AbstractList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.ArtistList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
@@ -51,6 +52,7 @@ class PageQueryTest {
     private fun clearQueries() {
         AppPage.Tracks.query = ""
         AppPage.Albums.query = ""
+        AppPage.Artists.query = ""
     }
 
     private class RecordingLibrary : FakeMediaLibrary() {
@@ -76,7 +78,11 @@ class PageQueryTest {
     }
 
     private fun RecordingLibrary.awaitsQuery(query: String) = rule.waitUntil(timeoutMillis = 10_000) {
-        requests.any { (it as? AlbumList.Library)?.query == query || (it as? TrackList.Library)?.query == query }
+        requests.any {
+            (it as? AlbumList.Library)?.query == query ||
+                (it as? TrackList.Library)?.query == query ||
+                (it as? ArtistList.Library)?.query == query
+        }
     }
 
     @Test
@@ -102,12 +108,24 @@ class PageQueryTest {
     }
 
     @Test
+    fun `the artists page asks the library for the typed query`() {
+        val library = render(AppPage.Artists)
+        rule.onNodeWithTag(QueryFieldTag).performTextInput("hi")
+        library.awaitsQuery("hi")
+        assertEquals(
+            ArtistList.Library(SortType.TOP_RATED, SortOrder.DESCENDING, "hi"),
+            library.requests.filterIsInstance<ArtistList>().last(),
+        )
+    }
+
+    @Test
     fun `a query is kept per page`() {
         render(AppPage.Albums)
         rule.onNodeWithTag(QueryFieldTag).performTextInput("hi")
         rule.waitForIdle()
         assertEquals("hi", AppPage.Albums.query)
         assertEquals("", AppPage.Tracks.query)
+        assertEquals("", AppPage.Artists.query)
     }
 
     @Test

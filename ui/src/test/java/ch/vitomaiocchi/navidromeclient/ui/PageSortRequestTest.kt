@@ -18,6 +18,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AbstractList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.ArtistList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
@@ -45,6 +46,8 @@ class PageSortRequestTest {
     private val topRatedTracks = TrackList.Library(SortType.TOP_RATED, SortOrder.DESCENDING, "")
 
     private val topRatedAlbums = AlbumList.Library(SortType.TOP_RATED, SortOrder.DESCENDING, "")
+
+    private val topRatedArtists = ArtistList.Library(SortType.TOP_RATED, SortOrder.DESCENDING, "")
 
     private class RecordingLibrary : FakeMediaLibrary() {
         val requests = mutableListOf<AbstractList<*>>()
@@ -108,6 +111,23 @@ class PageSortRequestTest {
     fun `album detail pages do not offer a sort selector`() {
         render(AppPage.Album("album1"))
         rule.onNodeWithTag(SortSelectorTag).assertDoesNotExist()
+    }
+
+    @Test
+    fun `artists page asks the library for the top rated sort`() {
+        val library = render(AppPage.Artists)
+        assertEquals(listOf(topRatedArtists), library.requests.filterIsInstance<ArtistList>())
+    }
+
+    @Test
+    fun `choosing a sort on the artists page asks the library for it`() {
+        val library = render(AppPage.Artists)
+        rule.onNodeWithText("Starred").performClick()
+        rule.waitForIdle()
+        assertEquals(
+            listOf(topRatedArtists, ArtistList.Library(SortType.STARRED_DATE, SortOrder.DESCENDING, "")),
+            library.requests.filterIsInstance<ArtistList>(),
+        )
     }
 
     @Test

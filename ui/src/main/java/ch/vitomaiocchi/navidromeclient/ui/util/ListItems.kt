@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
@@ -219,6 +220,24 @@ internal fun PlaylistListItem(
         artSize = AppSizes.playlistAlbumArt,
         corner = AppSizes.playlistArtCorner,
         onClick = playlist?.let { loaded -> onClick?.let { action -> { action(loaded) } } },
+    )
+}
+
+@Composable
+internal fun ArtistListItem(
+    artist: Artist?,
+    library: MediaLibrary,
+    modifier: Modifier = Modifier,
+    onClick: ((Artist) -> Unit)? = null,
+) {
+    ListItem(
+        title = artist?.name,
+        library = library,
+        modifier = modifier,
+        cover = artist,
+        artSize = AppSizes.artistAlbumArt,
+        corner = AppSizes.artistArtCorner,
+        onClick = artist?.let { loaded -> onClick?.let { action -> { action(loaded) } } },
     )
 }
 

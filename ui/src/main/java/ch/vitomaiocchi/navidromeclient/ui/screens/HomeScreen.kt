@@ -72,6 +72,7 @@ import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
 import ch.vitomaiocchi.navidromeclient.ui.screens.pages.AlbumsPage
+import ch.vitomaiocchi.navidromeclient.ui.screens.pages.ArtistsPage
 import ch.vitomaiocchi.navidromeclient.ui.screens.pages.ArtistPage
 import ch.vitomaiocchi.navidromeclient.ui.screens.pages.PlaylistsPage
 import ch.vitomaiocchi.navidromeclient.ui.screens.pages.SettingsPage
@@ -271,6 +272,8 @@ private fun AppPageWidget(nav: AppNavigationViewModel, library: MediaLibrary, pl
             )
         }
 
+        AppPage.Artists -> ArtistsPage(AppPage.Artists, nav, library)
+
         AppPage.Settings -> SettingsPage(library)
 
         is AppPage.Album -> {
@@ -309,6 +312,7 @@ private val Tabs: List<Tab> = listOf(
     Tab("Playlists", AppIcons.QueueMusic, AppPage.Playlists),
     Tab("Albums", AppIcons.Album, AppPage.Albums),
     Tab("Tracks", AppIcons.MusicNote, AppPage.Tracks),
+    Tab("Artists", AppIcons.Artist, AppPage.Artists),
     Tab("Settings", AppIcons.Settings, AppPage.Settings),
 )
 
