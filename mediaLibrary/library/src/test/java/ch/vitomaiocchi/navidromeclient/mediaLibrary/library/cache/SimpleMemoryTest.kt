@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SimpleMemoryTest {
@@ -158,5 +159,29 @@ class SimpleMemoryTest {
 
         delay(50)
         assertEquals(listOf("b"), memory.flow().first())
+    }
+
+    @Test
+    fun `a fill that could not reach the wire is retried by a later read`() = runBlocking {
+        var online = false
+        val calls = AtomicInteger()
+        val memory = SimpleMemory(
+            scope,
+            local = { emptyList() },
+            remote = {
+                calls.incrementAndGet()
+                if (online) listOf("b") else throw IOException("offline")
+            },
+        ) {}
+
+        assertEquals(emptyList<String>(), memory.flow().first())
+        delay(50)
+        assertNull(memory.wire())
+
+        online = true
+
+        assertEquals(listOf("b"), memory.wire())
+        assertEquals(listOf("b"), memory.wire())
+        assertEquals(3, calls.get())
     }
 }

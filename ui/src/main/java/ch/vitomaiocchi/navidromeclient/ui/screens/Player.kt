@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -363,13 +364,9 @@ private fun SeekBar(
 ) {
     var held by remember { mutableStateOf<Float?>(null) }
     val shown = held ?: progress
+    val thumbRadius = with(LocalDensity.current) { SeekThumbRadius.toPx() }
 
-    fun fractionAt(x: Float, width: Int): Float {
-        val radius = SeekThumbRadius.value / 2f
-        val span = width.toFloat() - 2f * radius
-        if (span <= 0f) return 0f
-        return ((x - radius) / span).coerceIn(0f, 1f)
-    }
+    fun fractionAt(x: Float, width: Int): Float = seekFraction(x, width, thumbRadius)
 
     Canvas(
         modifier
@@ -420,8 +417,17 @@ private fun SeekBar(
 private fun progressOf(position: Duration, duration: Duration): Float =
     if (duration > Duration.ZERO) (position / duration).toFloat().coerceIn(0f, 1f) else 0f
 
-private fun formatDuration(duration: Duration): String {
-    val minutes = duration.inWholeMinutes % 60
-    val seconds = duration.inWholeSeconds % 60
-    return "${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}"
+internal fun seekFraction(x: Float, width: Int, thumbRadius: Float): Float {
+    val span = width.toFloat() - 2f * thumbRadius
+    if (span <= 0f) return 0f
+    return ((x - thumbRadius) / span).coerceIn(0f, 1f)
+}
+
+internal fun formatDuration(duration: Duration): String {
+    val totalSeconds = duration.inWholeSeconds.coerceAtLeast(0)
+    val hours = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
+    val seconds = totalSeconds % 60
+    val tail = "${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}"
+    return if (hours > 0) "$hours:$tail" else tail
 }

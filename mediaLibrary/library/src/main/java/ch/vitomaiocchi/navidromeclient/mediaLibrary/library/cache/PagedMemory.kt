@@ -39,6 +39,7 @@ internal class PagedMemory<T : Any>(
     private val lock = Mutex()
     private val pages = HashMap<Int, Page<T>>()
     private var knownTotal: Int? = null
+    private var advertisedTotal: Int? = null
 
     private val failed = HashSet<Int>()
 
@@ -50,7 +51,9 @@ internal class PagedMemory<T : Any>(
 
     val version: StateFlow<Long> get() = signal
 
-    suspend fun total(): Int = lock.withLock { knownTotal ?: localSize() }
+    suspend fun total(): Int = lock.withLock {
+        (knownTotal ?: localSize()).also { advertisedTotal = it }
+    }
 
     suspend fun read(offset: Int, size: Int): List<T> {
         if (offset < 0 || size <= 0) return emptyList()
@@ -95,7 +98,8 @@ internal class PagedMemory<T : Any>(
             }
             val head = remote.items.take(PAGE_SIZE)
             val current = pages[0]
-            val totalChanged = remote.total != null && knownTotal != null && remote.total != knownTotal
+            val advertised = advertisedTotal ?: knownTotal
+            val totalChanged = remote.total != null && advertised != null && remote.total != advertised
             val moved = when {
                 totalChanged -> true
                 detail -> differsFrom(remote.items)

@@ -35,8 +35,10 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.ConnectivityMon
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.toApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
 
@@ -53,7 +55,10 @@ class MediaRepositoryImpl(
     private val actions = Actions(remote, local)
     private val monitor = ConnectivityMonitor(remote)
 
-    override fun offline(): Flow<Boolean> = monitor.offline
+    private val offline: Flow<Boolean> =
+        monitor.offline.stateIn(cache.scope, SharingStarted.WhileSubscribed(10_000), false)
+
+    override fun offline(): Flow<Boolean> = offline
 
     @Suppress("UNCHECKED_CAST")
     override fun <T : MediaItem> getList(list: AbstractList<T>): Flow<LazyList<T>> =

@@ -223,6 +223,26 @@ class PagedMemoryTest {
         assertEquals("the empty page must be retired once the server answers", 2, pageOneCalls.get())
     }
 
+    @Test
+    fun `a refresh that learns a larger wire total after the disk filled the head re-emits`() = runBlocking {
+        val memory = PagedMemory(
+            key = "advertised-total",
+            scope = scope,
+            localPage = { offset, size -> ids(offset, size) },
+            localSize = { PAGE_SIZE },
+            remotePage = { offset, size -> RemotePage(ids(offset, size), 200) },
+            storeLocal = {},
+        )
+
+        val version = memory.version.value
+        assertEquals(PAGE_SIZE, memory.total())
+        assertEquals((0 until PAGE_SIZE).toList(), memory.read(0, PAGE_SIZE))
+
+        memory.refresh()
+
+        assertTrue("a larger wire total must reach the reader", memory.version.value > version)
+    }
+
     private fun ids(offset: Int, size: Int): List<Int> = (offset until offset + size).toList()
 
     private fun <T : Any> memory(

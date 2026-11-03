@@ -69,7 +69,9 @@ internal class SimpleMemory<T : Any>(
     }
 
     private suspend fun fill(): Deferred<*> = lock.withLock {
-        fillJob ?: scope.async { runCatching { runFill() } }.also { fillJob = it }
+        val running = fillJob
+        if (running != null && (answer != null || !running.isCompleted)) return@withLock running
+        scope.async { runCatching { runFill() } }.also { fillJob = it }
     }
 
     private suspend fun CoroutineScope.runFill() {

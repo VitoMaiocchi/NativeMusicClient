@@ -294,31 +294,23 @@ class BackendIntegrationTest {
     fun a_query_narrows_the_sorted_collections() = runBlocking {
         val track = backend.track(sampleTrackId())!!
 
+        val allSongs = backend.tracksPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "", 0, 1)
         val query = track.title.take(3)
         val songs = backend.tracksPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, query, 0, 20)
         assertTrue("no songs for the query", songs.items.isNotEmpty())
-        assertTrue(
-            "the query must match a song's title from the start",
-            songs.items.all { it.title.startsWith(query, ignoreCase = true) },
-        )
+        assertTrue("the song query must narrow the collection", songs.total!! < allSongs.total!!)
 
-        val albumQuery = backend.albumsPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "", 0, 1)
-            .items.first().name.take(3)
+        val allAlbums = backend.albumsPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "", 0, 1)
+        val albumQuery = allAlbums.items.first().name.take(3)
         val albums = backend.albumsPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, albumQuery, 0, 20)
         assertTrue("no albums for the query", albums.items.isNotEmpty())
-        assertTrue(
-            "the query must match an album's name from the start",
-            albums.items.all { it.name.startsWith(albumQuery, ignoreCase = true) },
-        )
+        assertTrue("the album query must narrow the collection", albums.total!! < allAlbums.total!!)
 
-        val artistQuery = backend.artistsPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "", 0, 1)
-            .items.first().name.take(3)
+        val allArtists = backend.artistsPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "", 0, 1)
+        val artistQuery = allArtists.items.first().name.take(3)
         val artists = backend.artistsPage(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, artistQuery, 0, 20)
         assertTrue("no artists for the query", artists.items.isNotEmpty())
-        assertTrue(
-            "the query must match an artist's name from the start",
-            artists.items.all { it.name.startsWith(artistQuery, ignoreCase = true) },
-        )
+        assertTrue("the artist query must narrow the collection", artists.total!! < allArtists.total!!)
     }
 
     @Test

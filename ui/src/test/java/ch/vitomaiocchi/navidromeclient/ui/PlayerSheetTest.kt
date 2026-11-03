@@ -31,7 +31,10 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
 import ch.vitomaiocchi.navidromeclient.ui.screens.HomeScreen
+import ch.vitomaiocchi.navidromeclient.ui.screens.formatDuration
+import ch.vitomaiocchi.navidromeclient.ui.screens.seekFraction
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
@@ -173,6 +176,28 @@ class PlayerSheetTest {
 
         assertEquals(width / 2, bar.count { it == CoverBlue })
         assertEquals("the unplayed half does not fill the rest of the row", width / 2, bar.count { it == Surface })
+    }
+
+    @Test
+    fun `a tap on the seek bar maps onto the drawn track`() {
+        val radius = 6f
+        val width = 200
+
+        assertEquals(0f, seekFraction(radius, width, radius), 0.0001f)
+        assertEquals(0.5f, seekFraction(radius + (width - 2 * radius) / 2f, width, radius), 0.0001f)
+        assertEquals(1f, seekFraction(width - radius, width, radius), 0.0001f)
+        assertEquals(0f, seekFraction(0f, width, radius), 0.0001f)
+        assertEquals(1f, seekFraction(width.toFloat(), width, radius), 0.0001f)
+        assertEquals(0f, seekFraction(10f, 5, radius), 0.0001f)
+    }
+
+    @Test
+    fun `long tracks count hours`() {
+        assertEquals("00:00", formatDuration(Duration.ZERO))
+        assertEquals("03:07", formatDuration(187.seconds))
+        assertEquals("59:59", formatDuration(3599.seconds))
+        assertEquals("1:00:00", formatDuration(3600.seconds))
+        assertEquals("2:03:04", formatDuration(7384.seconds))
     }
 
     private val StatusBarPx = 72
