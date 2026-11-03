@@ -59,6 +59,38 @@ class ActionsTest {
     }
 
     @Test
+    fun `rating an album mirrors the value on the album row`() = runBlocking {
+        val local = FakeLocalLibrary().apply { seedAlbums(libAlbum("a1", userRating = 2)) }
+        val remote = FakeRemoteLibrary()
+
+        repo(local, remote).setRating(libAlbum("a1").toApi(), 4)
+
+        assertEquals(4, local.albumsById.getValue("a1").userRating)
+        assertEquals(listOf("a1" to 4), remote.ratingCalls)
+    }
+
+    @Test
+    fun `a refused album rating is rolled back`() = runBlocking {
+        val local = FakeLocalLibrary().apply { seedAlbums(libAlbum("a1", userRating = 2)) }
+        val remote = FakeRemoteLibrary().apply { writeFails = true }
+
+        runCatching { repo(local, remote).setRating(libAlbum("a1").toApi(), 4) }
+
+        assertEquals(2, local.albumsById.getValue("a1").userRating)
+    }
+
+    @Test
+    fun `rating an artist mirrors the value on the artist row`() = runBlocking {
+        val local = FakeLocalLibrary().apply { seedArtists(libArtist("r1", userRating = 1)) }
+        val remote = FakeRemoteLibrary()
+
+        repo(local, remote).setRating(libArtist("r1").toApi(), 5)
+
+        assertEquals(5, local.artistsById.getValue("r1").userRating)
+        assertEquals(listOf("r1" to 5), remote.ratingCalls)
+    }
+
+    @Test
     fun `starring a track records when it was starred`() = runBlocking {
         val local = FakeLocalLibrary().apply { seedTracks(libTrack("t1")) }
         val remote = FakeRemoteLibrary()

@@ -8,3 +8,7 @@ DEPENDS ON: :interfaces, :mediaLibrary:interfaces
 NOTES:
 - There are no list-order tables; every list is derived with ORDER BY over the row tables.
 - The cache is disposable; a schema change drops it and repopulates from the server.
+BLOCKED ON TYPE I (not urgent):
+- LocalLibrary is upsert-only. Rows deleted or renamed on the server stay in SQLite forever and keep showing up offline. Needs a seam such as deleteTracks(ids) or replaceList(list, rows) on LocalLibrary so the library can drop ids missing from the newest full read.
+- MusicCache.replaceAll(table, rows) returns early on an empty list, so "the server says this list is empty" can never clear the table. Whether an empty replace may issue the delete is the same Type I decision.
+- Local track search matches title and artist only. Remote search goes through the Navidrome FTS filter, which also matches album fields. Parity means storing the album name on the track row (SCHEMA_VERSION bump) and widening the clause.

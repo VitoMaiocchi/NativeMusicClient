@@ -140,6 +140,23 @@ class LocalSortTest {
     }
 
     @Test
+    fun `equal sort keys fall back to the id so paging stays stable`() = runBlocking {
+        library.updatePlaylists(listOf(playlist("b").copy(name = "Same"), playlist("a").copy(name = "Same")))
+        assertEquals(listOf("a", "b"), library.getPlaylists().map { it.id })
+
+        library.updateAlbums(
+            listOf(
+                album("b").copy(name = "Same", artistId = "artist-x"),
+                album("a").copy(name = "Same", artistId = "artist-x"),
+            ),
+        )
+        assertEquals(
+            listOf("a", "b"),
+            library.getAlbums(AlbumList.Artist("artist-x"), 0, 2).map { it.id },
+        )
+    }
+
+    @Test
     fun `a missing row reads as null`() = runBlocking {
         assertNull(library.track("nope"))
         assertNull(library.album("nope"))
@@ -187,6 +204,20 @@ class LocalSortTest {
             1,
             library.getAlbumsSize(AlbumList.Library(SortType.RECENTLY_ADDED, SortOrder.ASCENDING, "Hello")),
         )
+    }
+
+    @Test
+    fun `a search ignores spaces around the term`() = runBlocking {
+        library.updateTracks(IDS.map(::track).map { if (it.id == "a") it.copy(title = "Hello Track") else it })
+        library.updateAlbums(IDS.map(::album).map { if (it.id == "a") it.copy(name = "Hello Album") else it })
+
+        val sort = SortType.RECENTLY_ADDED
+        val order = SortOrder.ASCENDING
+
+        assertEquals(listOf("a"), library.getTracks(TrackList.Library(sort, order, " Hello "), 0, IDS.size).map { it.id })
+        assertEquals(1, library.getTracksSize(TrackList.Library(sort, order, " Hello ")))
+        assertEquals(listOf("a"), library.getAlbums(AlbumList.Library(sort, order, "  Hello"), 0, IDS.size).map { it.id })
+        assertEquals(1, library.getAlbumsSize(AlbumList.Library(sort, order, "Hello  ")))
     }
 
     private fun expected(sort: SortType, order: SortOrder): List<String> =

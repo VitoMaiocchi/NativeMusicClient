@@ -170,7 +170,7 @@ fun Element.toArtist(): SubsonicArtistDto = SubsonicArtistDto(
     starred = attr("starred").ifEmpty { null },
     userRating = attr("userRating").toIntOrNull(),
     averageRating = attr("averageRating").toDoubleOrNull(),
-    roles = select("roles").map { it.text() },
+    roles = select("role").map { it.text() },
     albums = select("album").map { it.toAlbum() },
 )
 

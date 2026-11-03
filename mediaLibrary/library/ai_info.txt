@@ -9,3 +9,5 @@ DEPENDS ON: :interfaces, :mediaLibrary:interfaces
 NOTES:
 - Reads are cache-first and revalidated against the wire.
 - Internal rows are Lib* types; util/Mappings.kt converts them to the public API types.
+BLOCKED ON TYPE I (not urgent):
+- Stale rows: after a full remote read, ids missing from that read are never deleted locally because LocalLibrary only upserts. The regression test is pending the delete/replace-set seam described in ../database/ai_info.txt.

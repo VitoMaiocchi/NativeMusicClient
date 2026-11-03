@@ -66,7 +66,7 @@ class SqliteLocalLibrary(private val cache: MusicCache) : LocalLibrary {
         val page = arrayOf("$size", "$offset")
         when (albumList) {
             is AlbumList.Artist -> cache.query(
-                "SELECT * FROM albums WHERE artistId = ? ORDER BY year, name COLLATE NOCASE " +
+                "SELECT * FROM albums WHERE artistId = ? ORDER BY year, name COLLATE NOCASE, id " +
                     "LIMIT ? OFFSET ?",
                 arrayOf(albumList.artistId, *page),
                 ::album,
@@ -130,7 +130,7 @@ class SqliteLocalLibrary(private val cache: MusicCache) : LocalLibrary {
     }
 
     override suspend fun getPlaylists(): List<LibPlaylist> = io {
-        cache.query("SELECT * FROM playlists ORDER BY name COLLATE NOCASE", null, ::playlist)
+        cache.query("SELECT * FROM playlists ORDER BY name COLLATE NOCASE, id", null, ::playlist)
     }
 
     override suspend fun track(id: String): LibTrack? = io {
@@ -214,8 +214,10 @@ private fun likeEscape(value: String): String =
 private fun filter(clause: String, query: String): String =
     if (query.isBlank()) "" else "WHERE $clause"
 
-private fun filterArgs(query: String, count: Int): Array<String> =
-    if (query.isBlank()) emptyArray() else Array(count) { "%${likeEscape(query)}%" }
+private fun filterArgs(query: String, count: Int): Array<String> {
+    val needle = query.trim()
+    return if (needle.isEmpty()) emptyArray() else Array(count) { "%${likeEscape(needle)}%" }
+}
 
 private fun Cursor.text(column: String): String = getString(getColumnIndexOrThrow(column))
 

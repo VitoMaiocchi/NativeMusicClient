@@ -43,10 +43,10 @@ class Subsonic(
     private val apiVersion: String = "1.16.1",
     private val clientName: String = "musicclient",
     private val format: SubsonicFormat = SubsonicFormat.XML,
+    private val http: OkHttpClient = OkHttpClient(),
 ) {
     private val baseUrl = baseUrl.trimEnd('/')
     private val token = md5(password + salt)
-    private val http = OkHttpClient()
 
     private fun url(endpoint: String, params: Map<String, String> = emptyMap()): String {
         val auth = mapOf(
@@ -63,16 +63,17 @@ class Subsonic(
         endpoint: String,
         params: Map<String, String> = emptyMap(),
     ): Element = withContext(Dispatchers.IO) {
-        val resp = http.newCall(Request.Builder().url(url(endpoint, params)).build()).execute()
-        val body = resp.body?.string() ?: throw IOException("empty body for $endpoint")
-        if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} for $endpoint")
-        val doc = Ksoup.parse(body)
-        val status = doc.selectFirst("subsonic-response")?.attr("status")
-        if (status != "ok") {
-            val msg = doc.selectFirst("error")?.attr("message") ?: "unknown error"
-            throw IOException("Subsonic error ($endpoint): $msg")
+        http.newCall(Request.Builder().url(url(endpoint, params)).build()).execute().use { resp ->
+            val body = resp.body?.string() ?: throw IOException("empty body for $endpoint")
+            if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} for $endpoint")
+            val doc = Ksoup.parse(body)
+            val status = doc.selectFirst("subsonic-response")?.attr("status")
+            if (status != "ok") {
+                val msg = doc.selectFirst("error")?.attr("message") ?: "unknown error"
+                throw IOException("Subsonic error ($endpoint): $msg")
+            }
+            doc
         }
-        doc
     }
 
     private fun Element.list(tag: String): List<Element> =

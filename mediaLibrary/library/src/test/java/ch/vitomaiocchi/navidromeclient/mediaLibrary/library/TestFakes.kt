@@ -37,11 +37,13 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Arti
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.Page
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.PlaylistDetail
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.last
@@ -114,13 +116,22 @@ internal fun libPlaylist(
     ownerName: String = "owner",
 ): LibPlaylist = LibPlaylist(id, name, coverArt, songCount, duration, createdAt, updatedAt, ownerName)
 
+private fun <T> Iterable<T>.sortedWith(
+    by: Comparator<T>,
+    order: SortOrder,
+    id: (T) -> String,
+): List<T> {
+    val directed = if (order == SortOrder.ASCENDING) by else by.reversed()
+    return sortedWith(directed.thenBy(id))
+}
+
 internal class FakeLocalLibrary : LocalLibrary {
 
-    val tracksById = LinkedHashMap<String, LibTrack>()
-    val albumsById = LinkedHashMap<String, LibAlbum>()
-    val artistsById = LinkedHashMap<String, LibArtist>()
-    val playlistsById = LinkedHashMap<String, LibPlaylist>()
-    val playlistEntries = LinkedHashMap<String, MutableList<String>>()
+    val tracksById = ConcurrentHashMap<String, LibTrack>()
+    val albumsById = ConcurrentHashMap<String, LibAlbum>()
+    val artistsById = ConcurrentHashMap<String, LibArtist>()
+    val playlistsById = ConcurrentHashMap<String, LibPlaylist>()
+    val playlistEntries = ConcurrentHashMap<String, MutableList<String>>()
 
     var trackWrites = 0
         private set
@@ -241,8 +252,8 @@ internal class FakeLocalLibrary : LocalLibrary {
             SortType.TOP_RATED -> compareBy { it.userRating }
             SortType.STARRED_DATE -> compareBy { it.starredAt ?: 0 }
             SortType.MOST_PLAYED -> compareBy { it.playCount }
-        }.thenBy { it.id }
-        return if (order == SortOrder.ASCENDING) items.sortedWith(by) else items.sortedWith(by.reversed())
+        }
+        return items.sortedWith(by, order) { it.id }
     }
 
     private fun sortAlbums(items: List<LibAlbum>, type: SortType, order: SortOrder): List<LibAlbum> {
@@ -252,8 +263,8 @@ internal class FakeLocalLibrary : LocalLibrary {
             SortType.TOP_RATED -> compareBy { it.userRating }
             SortType.STARRED_DATE -> compareBy { it.starredAt ?: 0 }
             SortType.MOST_PLAYED -> compareBy { it.playCount }
-        }.thenBy { it.id }
-        return if (order == SortOrder.ASCENDING) items.sortedWith(by) else items.sortedWith(by.reversed())
+        }
+        return items.sortedWith(by, order) { it.id }
     }
 
     private fun sortArtists(items: List<LibArtist>, type: SortType, order: SortOrder): List<LibArtist> {
@@ -263,8 +274,18 @@ internal class FakeLocalLibrary : LocalLibrary {
             SortType.TOP_RATED -> compareBy { it.userRating }
             SortType.STARRED_DATE -> compareBy { it.starredAt ?: 0 }
             SortType.MOST_PLAYED -> compareBy { it.playCount }
-        }.thenBy { it.id }
-        return if (order == SortOrder.ASCENDING) items.sortedWith(by) else items.sortedWith(by.reversed())
+        }
+        return items.sortedWith(by, order) { it.id }
+    }
+}
+
+internal class SlowLocalLibrary(
+    private val delegate: LocalLibrary,
+    private val delayMillis: Long = 100,
+) : LocalLibrary by delegate {
+    override suspend fun track(id: String): LibTrack? {
+        delay(delayMillis)
+        return delegate.track(id)
     }
 }
 
@@ -434,8 +455,8 @@ internal object FakesSort {
             SortType.TOP_RATED -> compareBy { it.userRating }
             SortType.STARRED_DATE -> compareBy { it.starredAt ?: 0 }
             SortType.MOST_PLAYED -> compareBy { it.playCount }
-        }.thenBy { it.id }
-        return if (order == SortOrder.ASCENDING) items.sortedWith(by) else items.sortedWith(by.reversed())
+        }
+        return items.sortedWith(by, order) { it.id }
     }
 
     fun sortAlbums(items: List<LibAlbum>, type: SortType, order: SortOrder): List<LibAlbum> {
@@ -445,8 +466,8 @@ internal object FakesSort {
             SortType.TOP_RATED -> compareBy { it.userRating }
             SortType.STARRED_DATE -> compareBy { it.starredAt ?: 0 }
             SortType.MOST_PLAYED -> compareBy { it.playCount }
-        }.thenBy { it.id }
-        return if (order == SortOrder.ASCENDING) items.sortedWith(by) else items.sortedWith(by.reversed())
+        }
+        return items.sortedWith(by, order) { it.id }
     }
 
     fun sortArtists(items: List<LibArtist>, type: SortType, order: SortOrder): List<LibArtist> {
@@ -456,8 +477,8 @@ internal object FakesSort {
             SortType.TOP_RATED -> compareBy { it.userRating }
             SortType.STARRED_DATE -> compareBy { it.starredAt ?: 0 }
             SortType.MOST_PLAYED -> compareBy { it.playCount }
-        }.thenBy { it.id }
-        return if (order == SortOrder.ASCENDING) items.sortedWith(by) else items.sortedWith(by.reversed())
+        }
+        return items.sortedWith(by, order) { it.id }
     }
 }
 
@@ -481,9 +502,12 @@ internal suspend fun awaitUntil(
     while (!block()) delay(5)
 }
 
-internal class FakeMediaSources : MediaSources {
+internal class FakeMediaSources(
+    private val offline: (Track) -> Boolean = { false },
+) : MediaSources {
     val covers = mutableListOf<String>()
     val audios = mutableListOf<String>()
+    val updates = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
 
     private fun cover(id: String, size: Int): Flow<CoverArt> {
         covers += "$id:$size"
@@ -505,5 +529,5 @@ internal class FakeMediaSources : MediaSources {
     override fun currentlyDownloading(): Flow<Triple<Track?, Int, Int>> =
         flowOf(Triple(null, 0, 0))
 
-    override fun isAvailableOffline(track: Track): Boolean = false
+    override fun isAvailableOffline(track: Track): Boolean = offline(track)
 }
