@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -102,6 +103,24 @@ private fun ListItem(
 }
 
 @Composable
+private fun OfflineMark() {
+    Box(
+        Modifier
+            .size(14.dp)
+            .clip(CircleShape)
+            .background(AppColors.offlineAvailable),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            AppIcons.DownloadArrow,
+            contentDescription = "Available offline",
+            tint = AppColors.offlineAvailableMark,
+            modifier = Modifier.size(11.dp),
+        )
+    }
+}
+
+@Composable
 private fun PlaceholderBar(modifier: Modifier = Modifier, lineHeight: Dp = 20.dp) {
     Box(modifier.height(lineHeight), contentAlignment = Alignment.CenterStart) {
         Box(
@@ -152,14 +171,7 @@ private fun TrackListItemRow(
         title = track.title,
         subtitle = track.artist,
         subtitleMark = if (track.offline) {
-            {
-                Icon(
-                    AppIcons.Download,
-                    contentDescription = "Available offline",
-                    tint = AppColors.offlineAvailable,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
+            { OfflineMark() }
         } else {
             null
         },
