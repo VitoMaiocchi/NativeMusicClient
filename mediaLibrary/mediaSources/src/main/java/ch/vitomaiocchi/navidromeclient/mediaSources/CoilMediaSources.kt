@@ -45,6 +45,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.HexFormat
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +61,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.launch
@@ -127,6 +130,8 @@ class CoilMediaSources internal constructor(
     private val coverBitmaps = object : LruCache<String, Bitmap>(COVER_MEMORY_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
+    private val audioNames = ConcurrentHashMap<String, String>()
+    private val coverNames = ConcurrentHashMap<String, String>()
 
     @Volatile
     private var generation = 0L
@@ -182,7 +187,7 @@ class CoilMediaSources internal constructor(
             savePermanentCover(coverArt, bitmap)
         }
         emit(if (bitmap == null) CoverArt.Missing else CoverArt.Ready(bitmap))
-    }
+    }.flowOn(Dispatchers.IO)
 
     override fun audioSource(track: Track): AudioSource {
         val file = audioFile(track.id)
@@ -536,9 +541,11 @@ class CoilMediaSources internal constructor(
 
     private fun coverFile(coverArtId: String): File = File(coverDir, coverFileName(coverArtId))
 
-    private fun audioFileName(trackId: String): String = digest(trackId) + ".audio"
+    private fun audioFileName(trackId: String): String =
+        audioNames.getOrPut(trackId) { digest(trackId) + ".audio" }
 
-    private fun coverFileName(coverArtId: String): String = digest(coverArtId) + ".cover"
+    private fun coverFileName(coverArtId: String): String =
+        coverNames.getOrPut(coverArtId) { digest(coverArtId) + ".cover" }
 
     private fun ensureDirectories() {
         audioDir.mkdirs()
@@ -662,10 +669,8 @@ class CoilMediaSources internal constructor(
         String(Base64.getUrlDecoder().decode(value))
     }.getOrNull()
 
-    private fun digest(value: String): String {
-        val bytes = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
-        return bytes.joinToString("") { "%02x".format(it) }
-    }
+    private fun digest(value: String): String =
+        HEX.formatHex(MessageDigest.getInstance("SHA-256").digest(value.toByteArray()))
 
     private fun bytesToMegabytes(bytes: Long): Int {
         if (bytes <= 0) return 0
@@ -684,6 +689,7 @@ class CoilMediaSources internal constructor(
 
     private companion object {
         val IDLE = Triple<Track?, Int, Int>(null, 0, 0)
+        val HEX: HexFormat = HexFormat.of()
     }
 }
 

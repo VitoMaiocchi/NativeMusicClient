@@ -14,6 +14,7 @@ package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.FakeRemoteLibrary
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -59,6 +60,25 @@ class ConnectivityMonitorTest {
         advanceTimeBy(11.seconds)
         runCurrent()
         assertEquals(listOf(false, true, false), seen)
+
+        job.cancel()
+    }
+
+    @Test
+    fun `a connectivity change re-pings without waiting for the interval`() = runTest {
+        val remote = FakeRemoteLibrary()
+        val changes = MutableSharedFlow<Unit>()
+        val monitor = ConnectivityMonitor(remote, 10.seconds, changes)
+        val seen = mutableListOf<Boolean>()
+        val job = launch { monitor.offline.collect { seen += it } }
+
+        runCurrent()
+        assertEquals(listOf(false), seen)
+
+        remote.online = false
+        changes.emit(Unit)
+        runCurrent()
+        assertEquals(listOf(false, true), seen)
 
         job.cancel()
     }

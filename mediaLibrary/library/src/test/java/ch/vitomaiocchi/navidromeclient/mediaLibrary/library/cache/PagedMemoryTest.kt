@@ -72,7 +72,7 @@ class PagedMemoryTest {
 
         assertEquals((0 until 5).map { "fresh-$it" }, memory.read(0, 5))
         assertEquals(1, stores.get())
-        assertEquals((0 until 50).map { "fresh-$it" }, stored.get())
+        assertEquals((0 until PAGE_SIZE).map { "fresh-$it" }, stored.get())
     }
 
     @Test
@@ -115,9 +115,9 @@ class PagedMemoryTest {
             },
         )
 
-        assertTrue(memory.read(60, 1).isEmpty())
+        assertTrue(memory.read(PAGE_SIZE, 1).isEmpty())
         assertEquals(1, remoteCalls.get())
-        assertTrue(memory.read(61, 1).isEmpty())
+        assertTrue(memory.read(PAGE_SIZE + 1, 1).isEmpty())
         assertEquals("a page already known unreachable must not be asked again", 1, remoteCalls.get())
     }
 
@@ -157,7 +157,7 @@ class PagedMemoryTest {
             localPage = { offset, size -> ids(offset, size) },
             remotePage = { offset, size ->
                 remoteCalls.incrementAndGet()
-                RemotePage(ids(offset, size), 200)
+                RemotePage(ids(offset, size), 2 * PAGE_SIZE)
             },
             storeLocal = { stores.incrementAndGet() },
         )
@@ -205,7 +205,7 @@ class PagedMemoryTest {
             remotePage = { offset, size ->
                 if (offset == PAGE_SIZE) pageOneCalls.incrementAndGet()
                 if (!online) throw IOException("offline")
-                RemotePage(ids(offset, size), 200)
+                RemotePage(ids(offset, size), 2 * PAGE_SIZE)
             },
         )
 

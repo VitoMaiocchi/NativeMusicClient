@@ -54,15 +54,21 @@ internal class QueueSessionPlayer(
     fun update(
         playbackState: PlayerState,
         current: Track?,
-        position: Duration,
         duration: Duration,
         queue: Queue,
     ) {
         this.playbackState = playbackState
         this.current = current
-        this.positionMs = position.inWholeMilliseconds.coerceAtLeast(0)
         this.durationMs = duration.inWholeMilliseconds.coerceAtLeast(0)
         this.queue = queue
+        state = buildState()
+        invalidateState()
+    }
+
+    fun updatePosition(position: Duration) {
+        val next = position.inWholeMilliseconds.coerceAtLeast(0)
+        if (next == positionMs) return
+        positionMs = next
         state = buildState()
         invalidateState()
     }

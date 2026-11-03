@@ -33,10 +33,14 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.Complex
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.simple.Simple
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.ConnectivityMonitor
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.toApi
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
 
@@ -45,15 +49,20 @@ class MediaRepositoryImpl(
     private val local: LocalLibrary,
     private val sources: MediaSources,
     private val offlineUpdates: Flow<Unit> = emptyFlow(),
+    networkChanges: Flow<Unit>? = null,
 ) : MediaLibrary {
 
     private val cache = MemoryCache()
     private val complex = Complex(remote, local, cache) { track -> sources.isAvailableOffline(track.toApi()) }
     private val simple = Simple(remote, local, cache) { track -> sources.isAvailableOffline(track.toApi()) }
     private val actions = Actions(remote, local)
-    private val monitor = ConnectivityMonitor(remote)
+    private val monitor = ConnectivityMonitor(remote, changes = networkChanges)
+    private val offlineFlags = ConcurrentHashMap<String, Boolean>()
 
-    override fun offline(): Flow<Boolean> = monitor.offline
+    private val sharedOffline: StateFlow<Boolean> = monitor.offline
+        .stateIn(cache.scope, SharingStarted.WhileSubscribed(OFFLINE_KEEP_ALIVE_MS), false)
+
+    override fun offline(): Flow<Boolean> = sharedOffline
 
     @Suppress("UNCHECKED_CAST")
     override fun <T : MediaItem> getList(list: AbstractList<T>): Flow<LazyList<T>> =
@@ -102,7 +111,10 @@ class MediaRepositoryImpl(
     private fun <T : MediaItem> Flow<LazyList<T>>.withCurrentOfflineList(): Flow<LazyList<T>> = channelFlow {
         val latest = MutableStateFlow<LazyList<T>?>(null)
         val updates = launch {
-            offlineUpdates.collect { latest.value?.let { send(it.withCurrentOfflineList()) } }
+            offlineUpdates.collect {
+                offlineFlags.clear()
+                latest.value?.let { send(it.withCurrentOfflineList()) }
+            }
         }
         try {
             this@withCurrentOfflineList.collect {
@@ -117,7 +129,10 @@ class MediaRepositoryImpl(
     private fun <T : MediaItem> Flow<T?>.withCurrentOfflineItem(): Flow<T?> = channelFlow {
         val latest = MutableStateFlow<ItemValue<T?>?>(null)
         val updates = launch {
-            offlineUpdates.collect { latest.value?.let { send(it.value?.withCurrentOfflineFlag()) } }
+            offlineUpdates.collect {
+                offlineFlags.clear()
+                latest.value?.let { send(it.value?.withCurrentOfflineFlag()) }
+            }
         }
         try {
             this@withCurrentOfflineItem.collect {
@@ -140,7 +155,10 @@ class MediaRepositoryImpl(
                 override fun observe(): Flow<T?> = channelFlow {
                     val latest = MutableStateFlow<ItemValue<T?>?>(entry.peek()?.let(::ItemValue))
                     val updates = launch {
-                        offlineUpdates.collect { latest.value?.let { send(it.value?.withCurrentOfflineFlag()) } }
+                        offlineUpdates.collect {
+                            offlineFlags.clear()
+                            latest.value?.let { send(it.value?.withCurrentOfflineFlag()) }
+                        }
                     }
                     try {
                         entry.observe().collect {
@@ -161,6 +179,14 @@ class MediaRepositoryImpl(
     private class ItemValue<T>(val value: T)
 
     @Suppress("UNCHECKED_CAST")
-    private fun <T : MediaItem> T.withCurrentOfflineFlag(): T =
-        if (this is Track) copy(offline = sources.isAvailableOffline(this)) as T else this
+    private fun <T : MediaItem> T.withCurrentOfflineFlag(): T {
+        if (this !is Track) return this
+        val available = offlineFlags[id]
+            ?: sources.isAvailableOffline(this).also { offlineFlags[id] = it }
+        return if (offline == available) this else copy(offline = available) as T
+    }
+
+    private companion object {
+        const val OFFLINE_KEEP_ALIVE_MS = 5_000L
+    }
 }

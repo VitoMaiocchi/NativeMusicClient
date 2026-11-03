@@ -99,12 +99,12 @@ class PagedMemoryWireTest {
             localPage = { _, _ -> emptyList() },
             remotePage = { offset, size ->
                 offsets += offset
-                RemotePage(ids(offset, size), 200)
+                RemotePage(ids(offset, size), 3 * PAGE_SIZE)
             },
             storeLocal = { stores.incrementAndGet() },
         )
 
-        assertEquals((0 until 120).toList(), memory.read(0, 120))
+        assertEquals((0 until 3 * PAGE_SIZE).toList(), memory.read(0, 3 * PAGE_SIZE))
 
         assertEquals(listOf(0, PAGE_SIZE, 2 * PAGE_SIZE), offsets)
         assertEquals("each page is its own write", 3, stores.get())
@@ -116,7 +116,7 @@ class PagedMemoryWireTest {
         val memory = memory(
             localPage = { _, _ -> emptyList() },
             remotePage = { offset, size ->
-                if (offset == 0) RemotePage(ids(offset, size), 200)
+                if (offset == 0) RemotePage(ids(offset, size), 2 * PAGE_SIZE)
                 else {
                     secondPageCalls.incrementAndGet()
                     null
@@ -140,7 +140,7 @@ class PagedMemoryWireTest {
             localPage = { _, _ -> emptyList() },
             remotePage = { offset, size ->
                 calls += offset
-                if (offset == PAGE_SIZE) throw IOException("offline") else RemotePage(ids(offset, size), 200)
+                if (offset == PAGE_SIZE) throw IOException("offline") else RemotePage(ids(offset, size), 3 * PAGE_SIZE)
             },
         )
 

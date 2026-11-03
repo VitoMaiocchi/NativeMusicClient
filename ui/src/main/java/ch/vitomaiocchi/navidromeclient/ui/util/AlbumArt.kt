@@ -8,6 +8,8 @@ must be written in a way where it is understandable without comments.
 
 package ch.vitomaiocchi.navidromeclient.ui.util
 
+import android.graphics.Bitmap
+import android.util.LruCache
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -17,8 +19,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -41,12 +47,15 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
-import ch.vitomaiocchi.navidromeclient.ui.theme.Palette
 import ch.vitomaiocchi.navidromeclient.ui.theme.paletteOf
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.withContext
 
 private const val PlaylistCoverPixels = 1024
+private const val PaletteSample = 48
+private const val AccentCacheEntries = 256
 private const val CoverFadeMillis = 120
 private const val CoverBlurSigma = 15f
 
@@ -155,19 +164,31 @@ internal fun rememberAccentColor(item: MediaItem?, library: MediaLibrary): Color
         rememberCoverArt(library, item, AppSizes.trackAlbumArt)
     }.collectAsState(CoverArt.Loading).value
     val bitmap = (art as? CoverArt.Ready)?.bitmap ?: return null
-    val palette = remember(bitmap) { paletteOfPixels(bitmap) }
+    val key = item?.coverArt?.takeIf { it.isNotBlank() } ?: item?.id.orEmpty()
+    var swatch by remember(key) { mutableStateOf(accentCache.get(key)) }
+    LaunchedEffect(key, bitmap) {
+        if (swatch != null) return@LaunchedEffect
+        val color = withContext(Dispatchers.Default) { accentOf(bitmap) } ?: return@LaunchedEffect
+        accentCache.put(key, color)
+        swatch = color
+    }
+    return swatch
+}
+
+private val accentCache = LruCache<String, Color>(AccentCacheEntries)
+
+private fun accentOf(bitmap: Bitmap): Color? {
+    val sample = Bitmap.createScaledBitmap(bitmap, PaletteSample, PaletteSample, true)
+    val pixels = IntArray(PaletteSample * PaletteSample)
+    sample.getPixels(pixels, 0, PaletteSample, 0, 0, PaletteSample, PaletteSample)
+    if (sample !== bitmap) sample.recycle()
+    val palette = paletteOf(pixels)
     val swatch = palette.vibrant
         ?: palette.dominant
         ?: palette.lightVibrant
         ?: palette.darkVibrant
         ?: return null
     return Color(swatch)
-}
-
-private fun paletteOfPixels(bitmap: android.graphics.Bitmap): Palette {
-    val pixels = IntArray(bitmap.width * bitmap.height)
-    bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-    return paletteOf(pixels)
 }
 
 private fun Modifier.blurred(sigma: Float): Modifier = graphicsLayer {
