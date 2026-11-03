@@ -41,6 +41,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -149,6 +150,13 @@ class OfflineCacheTest {
         }
     }
 
+    private fun permanentCovers(): Int =
+        coverDir.listFiles()?.count { it.name.endsWith(".cover") } ?: 0
+
+    private suspend fun awaitCovers(count: Int) {
+        awaitTrue { permanentCovers() == count && coverDir.listFiles()?.none { it.name.endsWith(".part") } != false }
+    }
+
     private suspend fun awaitCache(
         source: CoilMediaSources,
         predicate: (List<Triple<AbstractList<*>, Int, Int>>) -> Boolean,
@@ -176,6 +184,26 @@ class OfflineCacheTest {
             source.currentlyDownloading().first { it.first == null }
         }
         assertEquals(Triple(null, 0, 0), idle)
+    }
+
+    @Test
+    fun `a partially cached list is filled up to its configured limit while online`() = runBlocking {
+        val list = TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "")
+        val one = track("t1")
+        val two = track("t2")
+        val three = track("t3")
+        val fetcher = FakeFetcher(mapOf("t1" to 10_000L, "t2" to 10_000L, "t3" to 10_000L))
+        val library = FakeLibrary(
+            tracks = mapOf("library" to listOf(one, two, three)),
+            localTracks = mapOf("library" to listOf(one)),
+        )
+        val source = source(library, fetcher)
+
+        source.setOfflineCacheSize(listOf(list to 3), globalMax = 10)
+        val report = awaitCache(source) { it.singleOrNull()?.second == 3 }
+
+        assertEquals(listOf(Triple(list, 3, 1)), report)
+        assertTrue(listOf(one, two, three).all(source::isAvailableOffline))
     }
 
     @Test
@@ -345,7 +373,7 @@ class OfflineCacheTest {
 
         source.setOfflineCacheSize(listOf(list to 1), globalMax = 10)
         awaitCache(source) { it.singleOrNull()?.second == 1 }
-        awaitTrue { coverDir.listFiles()?.size == 1 }
+        awaitCovers(1)
 
         val loadedBefore = loads
         online = null
@@ -371,7 +399,7 @@ class OfflineCacheTest {
 
         source.setOfflineCacheSize(listOf(list to 1), globalMax = 10)
         awaitCache(source) { it.singleOrNull()?.second == 1 }
-        awaitTrue { coverDir.listFiles()?.size == 2 }
+        awaitCovers(2)
 
         val loadedBefore = loads
         online = null
@@ -397,7 +425,7 @@ class OfflineCacheTest {
 
         source.setOfflineCacheSize(listOf(list to 1), globalMax = 10)
         awaitCache(source) { it.singleOrNull()?.second == 1 }
-        awaitTrue { coverDir.listFiles()?.size == 3 }
+        awaitCovers(3)
 
         assertTrue(source.coverArt(performer, 64).toList().last() is CoverArt.Ready)
     }
@@ -416,9 +444,73 @@ class OfflineCacheTest {
 
         source.setOfflineCacheSize(listOf(list to 1), globalMax = 10)
         awaitCache(source) { it.singleOrNull()?.second == 1 }
-        awaitTrue { coverDir.listFiles()?.size == 2 }
+        awaitCovers(2)
 
         assertTrue(source.coverArt(record, 64).toList().last() is CoverArt.Ready)
+    }
+
+    @Test
+    fun `an offline reconcile keeps audio its lists no longer show`() = runBlocking {
+        val list = TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "")
+        val one = track("t1")
+        val two = track("t2")
+        val library = FakeLibrary(tracks = mapOf("library" to listOf(one, two)))
+        val source = source(library, FakeFetcher(mapOf("t1" to 10_000L, "t2" to 10_000L)))
+
+        source.setOfflineCacheSize(listOf(list to 2), globalMax = 10)
+        awaitCache(source) { it.singleOrNull()?.second == 2 }
+        assertEquals(2, audioDir.listFiles()?.count { it.name.endsWith(".audio") })
+
+        library.online = false
+        library.tracks = mapOf("library" to listOf(one))
+        source.setOfflineCacheSize(listOf(list to 2), globalMax = 10)
+        awaitCache(source) { it.singleOrNull()?.let { report -> report.second == 1 && report.third == 1 } == true }
+
+        assertEquals(
+            "audio the local lists cannot see must survive while offline",
+            2,
+            audioDir.listFiles()?.count { it.name.endsWith(".audio") },
+        )
+    }
+
+    @Test
+    fun `a display-sized cover never becomes the permanent cover`() = runBlocking {
+        val list = TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "")
+        val one = track("t1", coverArt = "track-cover")
+        val source = source(
+            FakeLibrary(tracks = mapOf("library" to listOf(one))),
+            FakeFetcher(mapOf("t1" to 10_000L)),
+            { _, size -> Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888) },
+        )
+
+        source.setOfflineCacheSize(listOf(list to 1), globalMax = 10)
+        awaitCache(source) { it.singleOrNull()?.second == 1 }
+        awaitCovers(1)
+        coverDir.listFiles()?.forEach { it.delete() }
+
+        val art = source.coverArt(one, 64).toList().last()
+
+        assertTrue(art is CoverArt.Ready)
+        assertEquals("a thumbnail must not be stored as the permanent cover", 0, coverDir.listFiles()?.size)
+    }
+
+    @Test
+    fun `a permanent cover is decoded at the requested size`() = runBlocking {
+        val list = TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "")
+        val one = track("t1", coverArt = "track-cover")
+        val source = source(
+            FakeLibrary(tracks = mapOf("library" to listOf(one))),
+            FakeFetcher(mapOf("t1" to 10_000L)),
+            { _, _ -> Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888) },
+        )
+
+        source.setOfflineCacheSize(listOf(list to 1), globalMax = 10)
+        awaitCache(source) { it.singleOrNull()?.second == 1 }
+        awaitCovers(1)
+
+        val art = source.coverArt(one, 64).toList().last() as CoverArt.Ready
+
+        assertEquals(64, art.bitmap.width)
     }
 
     private class FakeFetcher(
@@ -454,10 +546,12 @@ class OfflineCacheTest {
     }
 
     private class FakeLibrary(
-        private val tracks: Map<String, List<Track>> = emptyMap(),
+        @Volatile var tracks: Map<String, List<Track>> = emptyMap(),
         private val albums: List<Album> = emptyList(),
         private val artists: List<Artist> = emptyList(),
         private val playlists: List<Playlist> = emptyList(),
+        private val localTracks: Map<String, List<Track>> = emptyMap(),
+        @Volatile var online: Boolean = true,
     ) : MediaLibrary {
 
         @Suppress("UNCHECKED_CAST")
@@ -472,7 +566,13 @@ class OfflineCacheTest {
                 is ArtistList.Library -> artists
                 PlaylistList -> playlists
             }
-            return flowOf(lazy(items) as LazyList<T>)
+            val stored = if (list is TrackList.Library) localTracks["library"] else null
+            if (stored == null || stored.size >= items.size) return flowOf(lazy(items) as LazyList<T>)
+            return flow {
+                emit(lazy(stored) as LazyList<T>)
+                delay(50)
+                emit(lazy(items) as LazyList<T>)
+            }
         }
 
         override fun <T : MediaItem> getItem(id: String): Flow<T?> = flowOf(null)
@@ -491,7 +591,7 @@ class OfflineCacheTest {
         override fun audioSource(track: Track): AudioSource =
             AudioSource.Network("audio://${track.id}")
 
-        override fun offline(): Flow<Boolean> = flowOf(false)
+        override fun offline(): Flow<Boolean> = flowOf(!online)
 
         override fun setOfflineCacheSize(sizes: List<Pair<AbstractList<*>, Int>>, globalMax: Int) = Unit
 

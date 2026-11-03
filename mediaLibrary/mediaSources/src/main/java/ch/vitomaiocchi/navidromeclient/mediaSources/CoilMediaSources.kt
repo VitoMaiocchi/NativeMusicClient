@@ -15,6 +15,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import android.util.Log
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
@@ -84,6 +85,7 @@ private const val REFRESH_WAIT_MS = 1_500L
 private const val CONNECT_TIMEOUT_MS = 15_000
 private const val READ_TIMEOUT_MS = 30_000
 private const val COPY_BUFFER = 64 * 1024
+private const val COVER_MEMORY_BYTES = 32 * 1024 * 1024
 
 internal typealias CoverLoader = suspend (url: String, size: Int) -> Bitmap?
 
@@ -122,6 +124,9 @@ class CoilMediaSources internal constructor(
 
     private val lock = Mutex()
     private val scheduleLock = Any()
+    private val coverBitmaps = object : LruCache<String, Bitmap>(COVER_MEMORY_BYTES) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
 
     @Volatile
     private var generation = 0L
@@ -129,6 +134,7 @@ class CoilMediaSources internal constructor(
     private var reconcileJob: Job? = null
 
     private var config: List<Pair<AbstractList<*>, Int>> = readConfig()
+    private var trackCounts: Map<String, Int> = emptyMap()
     private var globalMaxMb: Int = prefs.getInt(KEY_GLOBAL_MAX, 0)
 
     val offlineChanges: Flow<Unit> = _offlineChanges.asSharedFlow()
@@ -162,17 +168,19 @@ class CoilMediaSources internal constructor(
             emit(CoverArt.Missing)
             return@flow
         }
-        val permanent = readPermanentCover(coverArt)
-        if (permanent != null) {
-            emit(CoverArt.Ready(permanent))
-            return@flow
-        }
         val pixels = when (item) {
             is Playlist -> PlaylistCoverPixels
             else -> size
         }.coerceAtLeast(1)
+        val permanent = readPermanentCover(coverArt, pixels)
+        if (permanent != null) {
+            emit(CoverArt.Ready(permanent))
+            return@flow
+        }
         val bitmap = loader(coverArtUrl(coverArt, pixels), pixels)
-        if (bitmap != null && coverArt in _coverIds.value) savePermanentCover(coverArt, bitmap)
+        if (bitmap != null && coverArt in _coverIds.value && bitmap.width >= PERMANENT_COVER_PIXELS) {
+            savePermanentCover(coverArt, bitmap)
+        }
         emit(if (bitmap == null) CoverArt.Missing else CoverArt.Ready(bitmap))
     }
 
@@ -237,19 +245,24 @@ class CoilMediaSources internal constructor(
         cleanupTemporary()
         val online = hasNetwork(mediaLibrary)
 
+        val previous = trackCounts
+        val counts = HashMap<String, Int>()
         val resolved = ArrayList<ResolvedList>(sizes.size)
+        var incomplete = false
         for ((list, limit) in sizes) {
             currentCoroutineContext().ensureActive()
             val listPlan = try {
-                resolveList(mediaLibrary, list, limit, online)
+                resolveList(mediaLibrary, list, limit, online, previous, counts)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                incomplete = true
                 ResolvedList(list, emptyList())
             }
             resolved += listPlan
         }
         if (current != generation) return
+        if (!incomplete) trackCounts = counts
 
         val queue = ArrayList<Track>()
         val seen = LinkedHashSet<String>()
@@ -266,7 +279,7 @@ class CoilMediaSources internal constructor(
             listPlan.owned = owned
         }
 
-        pruneAudio(seen)
+        if (online && !incomplete) pruneAudio(seen)
         val maxBytes = maxMb.coerceAtLeast(0).toLong() * BYTES_PER_MB
         trimToBudget(queue, maxBytes)
 
@@ -321,7 +334,7 @@ class CoilMediaSources internal constructor(
         _downloading.value = IDLE
         publishOffline()
         publishCacheReport(resolved)
-        ensureCovers(resolved)
+        ensureCovers(resolved, online && !incomplete)
         publishOffline()
     }
 
@@ -330,31 +343,67 @@ class CoilMediaSources internal constructor(
         list: AbstractList<*>,
         limit: Int,
         online: Boolean,
+        previous: Map<String, Int>,
+        counts: MutableMap<String, Int>,
     ): ResolvedList {
         if (limit <= 0) return ResolvedList(list, emptyList())
         val items = when (list) {
-            is TrackList -> entries(mediaLibrary, list, limit, online)
+            is TrackList -> entries(mediaLibrary, list, limit, online, expectedSize = limit)
                 .map { track -> PlannedItem(track.coverArt, emptyList(), listOf(track)) }
 
-            is AlbumList -> entries(mediaLibrary, list, limit, online).map { album ->
-                val tracks = entries(mediaLibrary, TrackList.Album(album.id), Int.MAX_VALUE, online)
+            is AlbumList -> entries(mediaLibrary, list, limit, online, expectedSize = limit).map { album ->
+                val tracks = resolveTracks(
+                    mediaLibrary, TrackList.Album(album.id), online, previous, counts,
+                )
                 PlannedItem(album.coverArt, emptyList(), tracks)
             }
 
-            is ArtistList -> entries(mediaLibrary, list, limit, online).map { artist ->
-                val albums = entries(mediaLibrary, AlbumList.Artist(artist.id), Int.MAX_VALUE, online)
+            is ArtistList -> entries(mediaLibrary, list, limit, online, expectedSize = limit).map { artist ->
+                val albums = resolveEntries(
+                    mediaLibrary, AlbumList.Artist(artist.id), online, previous, counts,
+                )
                 val tracks = albums.flatMap { album ->
-                    entries(mediaLibrary, TrackList.Album(album.id), Int.MAX_VALUE, online)
+                    resolveTracks(mediaLibrary, TrackList.Album(album.id), online, previous, counts)
                 }
                 PlannedItem(artist.coverArt, albums.map { it.coverArt }, tracks)
             }
 
-            PlaylistList -> entries(mediaLibrary, PlaylistList, limit, online).map { playlist ->
-                val tracks = entries(mediaLibrary, TrackList.Playlist(playlist.id), Int.MAX_VALUE, online)
+            PlaylistList -> entries(mediaLibrary, PlaylistList, limit, online, expectedSize = limit).map { playlist ->
+                val tracks = resolveEntries(
+                    mediaLibrary,
+                    TrackList.Playlist(playlist.id),
+                    online,
+                    previous,
+                    counts,
+                    knownSize = playlist.songCount,
+                )
                 PlannedItem(playlist.coverArt, emptyList(), tracks)
             }
         }
         return ResolvedList(list, items)
+    }
+
+    private suspend fun resolveTracks(
+        mediaLibrary: MediaLibrary,
+        list: TrackList,
+        online: Boolean,
+        previous: Map<String, Int>,
+        counts: MutableMap<String, Int>,
+    ): List<Track> = resolveEntries(mediaLibrary, list, online, previous, counts)
+
+    private suspend fun <T : MediaItem> resolveEntries(
+        mediaLibrary: MediaLibrary,
+        list: AbstractList<T>,
+        online: Boolean,
+        previous: Map<String, Int>,
+        counts: MutableMap<String, Int>,
+        knownSize: Int = 0,
+    ): List<T> {
+        val key = encodeList(list)
+        val expected = maxOf(knownSize, previous[key] ?: 0)
+        val rows = entries(mediaLibrary, list, Int.MAX_VALUE, online, expectedSize = expected)
+        counts[key] = rows.size
+        return rows
     }
 
     private suspend fun <T : MediaItem> entries(
@@ -362,11 +411,13 @@ class CoilMediaSources internal constructor(
         list: AbstractList<T>,
         limit: Int,
         online: Boolean,
+        expectedSize: Int = 0,
     ): List<T> {
         var rows = mediaLibrary.getList(list).first()
-        if (rows.size == 0 && online) {
+        val behind = online && (rows.size == 0 || rows.size < expectedSize)
+        if (behind) {
             withTimeoutOrNull(REFRESH_WAIT_MS) {
-                mediaLibrary.getList(list).first { it.size > 0 }
+                mediaLibrary.getList(list).first { it.size > rows.size }
             }?.let { rows = it }
         }
         val count = minOf(rows.size, limit.coerceAtLeast(0))
@@ -403,7 +454,7 @@ class CoilMediaSources internal constructor(
         }
     }
 
-    private suspend fun ensureCovers(resolved: List<ResolvedList>) {
+    private suspend fun ensureCovers(resolved: List<ResolvedList>, online: Boolean) {
         val covers = LinkedHashSet<String>()
         for (listPlan in resolved) {
             for (item in listPlan.items) {
@@ -419,7 +470,7 @@ class CoilMediaSources internal constructor(
             currentCoroutineContext().ensureActive()
             ensurePermanentCover(cover)
         }
-        pruneCovers(covers)
+        if (online) pruneCovers(covers)
     }
 
     private suspend fun ensurePermanentCover(coverArtId: String) {
@@ -503,13 +554,21 @@ class CoilMediaSources internal constructor(
         directory.listFiles()?.forEach { it.deleteRecursively() }
     }
 
-    private suspend fun readPermanentCover(coverArtId: String): Bitmap? = withContext(Dispatchers.IO) {
-        val file = coverFile(coverArtId)
-        if (!file.isFile) return@withContext null
-        val bitmap = runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
-        if (bitmap == null) file.delete()
-        bitmap
-    }
+    private suspend fun readPermanentCover(coverArtId: String, size: Int): Bitmap? =
+        withContext(Dispatchers.IO) {
+            val file = coverFile(coverArtId)
+            if (!file.isFile) return@withContext null
+            val target = size.coerceIn(1, PERMANENT_COVER_PIXELS)
+            val key = "$coverArtId@$target"
+            coverBitmaps.get(key)?.let { return@withContext it }
+            val bitmap = runCatching { decodeCover(file, target) }.getOrNull()
+            if (bitmap == null) {
+                file.delete()
+                return@withContext null
+            }
+            coverBitmaps.put(key, bitmap)
+            bitmap
+        }
 
     private suspend fun savePermanentCover(coverArtId: String, bitmap: Bitmap): Boolean =
         withContext(Dispatchers.IO) {
@@ -527,6 +586,20 @@ class CoilMediaSources internal constructor(
                 false
             }
         }
+
+    private fun decodeCover(file: File, targetPixels: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        val width = bounds.outWidth
+        if (width <= 0) return null
+        var sample = 1
+        while (width / (sample * 2) >= targetPixels) sample *= 2
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return BitmapFactory.decodeFile(file.absolutePath, options)
+    }
 
     private fun encodeConfig(): String = config.joinToString("\n") { (list, limit) ->
         "${encodeList(list)}|$limit"
