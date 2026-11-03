@@ -10,11 +10,13 @@ package ch.vitomaiocchi.navidromeclient.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.ui.screens.HomeScreen
 import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
 
@@ -26,15 +28,23 @@ fun PlayerUI(library: MediaLibrary, player: Player) {
     }
 }
 
-internal sealed interface AppPage {
-    data object Playlists : AppPage
-    data object Albums : AppPage
-    data object Tracks : AppPage
-    data object Search : AppPage
-    data object Settings : AppPage
-    data class Album(val albumId: String) : AppPage
-    data class Playlist(val playlistId: String) : AppPage
-    data class Artist(val artistId: String) : AppPage
+internal sealed class AppPage {
+    var scrollFactor by mutableFloatStateOf(0f)
+
+    object Playlists : AppPage()
+    object Albums : AppPage() {
+        var sortType by mutableStateOf(SortType.TOP_RATED)
+    }
+
+    object Tracks : AppPage() {
+        var sortType by mutableStateOf(SortType.TOP_RATED)
+    }
+
+    object Search : AppPage()
+    object Settings : AppPage()
+    data class Album(val albumId: String) : AppPage()
+    data class Playlist(val playlistId: String) : AppPage()
+    data class Artist(val artistId: String) : AppPage()
 }
 
 internal enum class PlayerSheet { Collapsed, Expanded, Queue }

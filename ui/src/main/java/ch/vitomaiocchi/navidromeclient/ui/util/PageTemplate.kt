@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
@@ -48,6 +49,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,8 +73,10 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 private val TopBarHeight = 56.dp
 
@@ -93,6 +97,7 @@ internal fun PageTemplate(
     content: LazyGridScope.() -> Unit,
 ) {
     val gridState = rememberLazyGridState()
+    val page = nav.pageStack.last()
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val offline by rememberFlow(library) { library.offline() }.collectAsState(initial = false)
     val barHeight = topInset + TopBarHeight
@@ -105,6 +110,11 @@ internal fun PageTemplate(
         derivedStateOf { ((barBottom - titleBottom) / fadeSpan).coerceIn(0f, 1f) }
     }
     val barTitleShowing by remember { derivedStateOf { opacity.value > 0.5f } }
+
+    LaunchedEffect(gridState) {
+        if (page.scrollFactor > 0f) gridState.restoreScroll(page.scrollFactor)
+        snapshotFlow { gridState.scrollFraction() }.collect { page.scrollFactor = it }
+    }
 
     Surface(Modifier.fillMaxSize(), color = AppColors.background) {
         Box {
@@ -360,4 +370,20 @@ internal fun <T> rememberEntryValue(entry: Entry<T>): T? {
         entry.observe().collect { fetched -> if (fetched != null) resolved.value = fetched }
     }
     return resolved.value
+}
+
+private fun LazyGridState.scrollFraction(): Float {
+    val info = layoutInfo
+    if (info.totalItemsCount == 0) return 0f
+    val first = info.visibleItemsInfo.firstOrNull() ?: return 0f
+    val itemHeight = first.size.height.coerceAtLeast(1)
+    return ((first.index - first.offset.y / itemHeight.toFloat()) / info.totalItemsCount).coerceIn(0f, 1f)
+}
+
+private suspend fun LazyGridState.restoreScroll(fraction: Float) {
+    val info = snapshotFlow { layoutInfo }.first { it.totalItemsCount > 0 }
+    val position = fraction * info.totalItemsCount
+    val index = position.toInt().coerceIn(0, info.totalItemsCount - 1)
+    val itemHeight = info.visibleItemsInfo.firstOrNull()?.size?.height ?: 0
+    scrollToItem(index, ((position - index) * itemHeight).roundToInt())
 }
