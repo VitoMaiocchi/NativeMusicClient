@@ -37,7 +37,7 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
 
 @Composable
-internal fun ListItem(
+private fun ListItem(
     title: String,
     library: MediaLibrary,
     modifier: Modifier = Modifier,

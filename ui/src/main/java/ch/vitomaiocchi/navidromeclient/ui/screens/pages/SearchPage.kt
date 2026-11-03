@@ -8,15 +8,20 @@ must be written in a way where it is understandable without comments.
 
 package ch.vitomaiocchi.navidromeclient.ui.screens.pages
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,12 +41,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
@@ -51,11 +58,12 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
-import ch.vitomaiocchi.navidromeclient.ui.util.ListItem
+import ch.vitomaiocchi.navidromeclient.ui.util.AlbumArt
 import ch.vitomaiocchi.navidromeclient.ui.util.TrackListItem
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberEntryValue
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberFlow
@@ -188,7 +196,7 @@ private fun SearchResults(
 
                 is SearchRow.AlbumRow -> {
                     val album = rememberEntryValue(row.album)
-                    ListItem(
+                    SearchResultRow(
                         title = album?.name ?: "",
                         subtitle = album?.artist ?: "",
                         library = library,
@@ -199,7 +207,7 @@ private fun SearchResults(
 
                 is SearchRow.ArtistRow -> {
                     val artist = rememberEntryValue(row.artist)
-                    ListItem(
+                    SearchResultRow(
                         title = artist?.name ?: "",
                         library = library,
                         cover = artist,
@@ -207,6 +215,30 @@ private fun SearchResults(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SearchResultRow(
+    title: String,
+    library: MediaLibrary,
+    subtitle: String = "",
+    cover: MediaItem? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = onClick != null) { onClick?.invoke() }
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AlbumArt(cover, library, Modifier.size(AppSizes.trackAlbumArt), corner = AppSizes.trackArtCorner)
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = AppTextStyles.listTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = AppTextStyles.listSubtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
