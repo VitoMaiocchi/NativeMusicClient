@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -55,7 +56,7 @@ internal fun SwipeableTile(
     val scope = rememberCoroutineScope()
 
     var offset by remember { mutableFloatStateOf(0f) }
-    val snapBack = remember { SnapBack() }
+    var snapBack by remember { mutableStateOf<Job?>(null) }
 
     Box(modifier) {
         Row(
@@ -70,10 +71,10 @@ internal fun SwipeableTile(
                             haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
                         }
                     },
-                    onDragStarted = { snapBack.job?.cancel() },
+                    onDragStarted = { snapBack?.cancel() },
                     onDragStopped = {
                         if (offset > thresholdPx) onSwipe()
-                        snapBack.job = scope.launch {
+                        snapBack = scope.launch {
                             animate(
                                 offset,
                                 0f,
@@ -95,8 +96,4 @@ internal fun SwipeableTile(
             content()
         }
     }
-}
-
-private class SnapBack {
-    var job: Job? = null
 }

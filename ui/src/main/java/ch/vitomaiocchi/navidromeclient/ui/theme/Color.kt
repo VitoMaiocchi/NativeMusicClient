@@ -14,8 +14,14 @@ internal object AppColors {
     val background = Color(0xFF000000)
     val surface = Color(0xFF1E1E1E)
     val elevated = Color(0xFF2A2A2A)
+    val placeholder = Color(0xFF3A3A3A)
+    val offlineAvailable = Color(0xFF4CAF50)
+    val offlineAvailableMark = Color(0xFF000000)
+    const val inactiveAlpha = 0.45f
     val textPrimary = Color(0xFFFFFFFF)
     val textSecondary = Color(0xFFB3B3B3)
     val progressIndicators = Color(0xFF9E9E9E)
+    val textMuted = Color(0x8AFFFFFF)
+    val textFaint = Color(0x61FFFFFF)
     val accentFallback = Color(0xFFFF9800)
 }

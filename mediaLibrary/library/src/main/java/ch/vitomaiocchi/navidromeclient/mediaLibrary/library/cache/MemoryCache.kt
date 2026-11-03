@@ -12,17 +12,21 @@ A registry of in-memory caches keyed by request. It hands out paged or simple ca
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache
 
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.RemotePage
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 internal class MemoryCache(
     val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
 ) {
 
-    private val paged = ConcurrentHashMap<String, PagedMemory<*>>()
-    private val simple = ConcurrentHashMap<String, SimpleMemory<*>>()
+    private val lock = Any()
+
+    private val entries = object : LinkedHashMap<String, Any>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Any>?): Boolean =
+            size > maxEntries
+    }
 
     @Suppress("UNCHECKED_CAST")
     fun <T : Any> paged(
@@ -33,9 +37,18 @@ internal class MemoryCache(
         storeLocal: suspend (List<T>) -> Unit,
         detail: Boolean = false,
         onRemote: suspend () -> Unit = {},
-    ): PagedMemory<T> = paged.getOrPut(key) {
-        PagedMemory(key, scope, localPage, localSize, remotePage, storeLocal, detail, onRemote)
-    } as PagedMemory<T>
+    ): PagedMemory<T> = synchronized(lock) {
+        entries[key] as? PagedMemory<T> ?: PagedMemory(
+            key,
+            scope,
+            localPage,
+            localSize,
+            remotePage,
+            storeLocal,
+            detail,
+            onRemote,
+        ).also { entries[key] = it }
+    }
 
     @Suppress("UNCHECKED_CAST")
     fun <T : Any> simple(
@@ -44,7 +57,10 @@ internal class MemoryCache(
         remote: suspend () -> List<T>,
         onRemote: suspend () -> Unit = {},
         store: suspend (List<T>) -> Unit,
-    ): SimpleMemory<T> = simple.getOrPut(key) {
-        SimpleMemory(scope, local, remote, onRemote, store)
-    } as SimpleMemory<T>
+    ): SimpleMemory<T> = synchronized(lock) {
+        entries[key] as? SimpleMemory<T> ?: SimpleMemory(scope, local, remote, onRemote, store)
+            .also { entries[key] = it }
+    }
 }
+
+private const val DEFAULT_MAX_ENTRIES = 64

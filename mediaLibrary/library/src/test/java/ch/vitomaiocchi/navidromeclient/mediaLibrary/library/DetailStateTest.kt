@@ -23,9 +23,11 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.AlbumDetail
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.ArtistDetail
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.helper.PlaylistDetail
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,6 +41,12 @@ class DetailStateTest {
 
     private fun guessedTracks(): List<ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack> =
         (0 until 4).map { libTrack("t$it", albumId = "al", title = "Guess $it") }
+
+    private suspend fun awaitTrue(timeoutMs: Long = 5_000, block: suspend () -> Boolean) {
+        withTimeout(timeoutMs) {
+            while (!block()) delay(5)
+        }
+    }
 
     private suspend fun trackTitles(repository: MediaRepositoryImpl, albumId: String): List<String?> {
         val rows = repository.getList(TrackList.Album(albumId)).firstWhere { it.size > 0 }
@@ -86,6 +94,7 @@ class DetailStateTest {
         repository.getList(PlaylistList).firstWhere { it.size == 1 }
         assertEquals("Mix", repository.getItem<Playlist>("pl").first()?.name)
 
+        awaitTrue { local.getTracks(TrackList.Playlist("pl"), 0, 100).size == 3 }
         assertEquals(
             "the playlist detail must be written through even when its row is unchanged",
             listOf("e0", "e1", "e2"),
@@ -106,6 +115,7 @@ class DetailStateTest {
         repository.getList(AlbumList.Artist("ar")).firstWhere { it.size == 2 }
         assertEquals("Band", repository.getItem<Artist>("ar").first()?.name)
 
+        awaitTrue { local.albumsById.keys.containsAll(listOf("a0", "a1")) }
         assertTrue(
             "the artist detail's albums must be written through",
             local.albumsById.keys.containsAll(listOf("a0", "a1")),

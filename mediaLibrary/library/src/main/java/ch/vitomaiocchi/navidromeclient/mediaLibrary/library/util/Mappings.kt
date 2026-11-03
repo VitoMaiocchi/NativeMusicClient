@@ -20,7 +20,7 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibArt
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPlaylist
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
 
-internal fun LibTrack.toApi(): Track = Track(
+internal fun LibTrack.toApi(offline: Boolean = false): Track = Track(
     id = id,
     title = title,
     artist = artist,
@@ -29,7 +29,7 @@ internal fun LibTrack.toApi(): Track = Track(
     albumId = albumId,
     userRating = userRating,
     duration = duration,
-    offline = false,
+    offline = offline,
 )
 
 internal fun LibAlbum.toApi(): Album = Album(

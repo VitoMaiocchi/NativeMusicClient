@@ -18,6 +18,9 @@ internal object AppSizes {
     val playlistAlbumArt: Dp = 56.dp
     val playlistArtCorner: Dp = 6.dp
 
+    val artistAlbumArt: Dp = 48.dp
+    val artistArtCorner: Dp = 24.dp
+
     val albumArtCorner: Dp = 8.dp
     val fullArtCorner: Dp = 12.dp
 }

@@ -20,13 +20,30 @@ internal class Actions(
     private val local: LocalLibrary,
 ) {
 
-    suspend fun setRating(trackId: String, rating: Int) {
-        val previous = local.track(trackId)
-        if (previous != null) local.updateTrack(previous.copy(userRating = rating))
+    suspend fun setRating(id: String, rating: Int) {
+        local.track(id)?.let { row ->
+            return writeRating(id, rating, row.userRating) { local.updateTrack(row.copy(userRating = it)) }
+        }
+        local.album(id)?.let { row ->
+            return writeRating(id, rating, row.userRating) { local.updateAlbum(row.copy(userRating = it)) }
+        }
+        local.artist(id)?.let { row ->
+            return writeRating(id, rating, row.userRating) { local.updateArtist(row.copy(userRating = it)) }
+        }
+        remote.setRating(id, rating)
+    }
+
+    private suspend fun writeRating(
+        id: String,
+        rating: Int,
+        previous: Int,
+        write: suspend (Int) -> Unit,
+    ) {
+        write(rating)
         try {
-            remote.setRating(trackId, rating)
+            remote.setRating(id, rating)
         } catch (e: Exception) {
-            if (previous != null) local.updateTrack(previous)
+            write(previous)
             throw e
         }
     }

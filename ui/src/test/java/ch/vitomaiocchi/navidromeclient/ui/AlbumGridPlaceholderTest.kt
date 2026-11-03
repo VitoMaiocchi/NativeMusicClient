@@ -34,7 +34,6 @@ import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.screens.HomeScreen
 import ch.vitomaiocchi.navidromeclient.ui.util.AlbumArt
-import ch.vitomaiocchi.navidromeclient.ui.util.cover
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -107,7 +106,7 @@ class AlbumGridPlaceholderTest {
         rule.setContent {
             NavidromeClientTheme {
                 Box(Modifier.fillMaxSize().background(Color.Red)) {
-                    AlbumArt(album.cover, LoadingLibrary(), Modifier.size(120.dp))
+                    AlbumArt(album, LoadingLibrary(), Modifier.size(120.dp))
                 }
             }
         }

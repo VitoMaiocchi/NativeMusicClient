@@ -30,6 +30,12 @@ internal object AppIcons {
             " 14 7.01 14 9.5 11.99 14 9.5 14z",
     )
 
+    val Artist = icon(
+        "Artist",
+        "M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2" +
+            "c0-2.66-5.33-4-8-4z",
+    )
+
     val Settings = icon(
         "Settings",
         "M19.43 12.98c.04-.32.07-.64.07-.98s-.03-.66-.07-.98l2.11-1.65c.19-.15.24-.42.12-.64" +
@@ -88,6 +94,8 @@ internal object AppIcons {
         "Close",
         "M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
     )
+
+    val DownloadArrow = icon("DownloadArrow", "M10.5 5h3v7h3.5L12 19 7 12h3.5z")
 
     val DragHandle = icon("DragHandle", "M20 9H4v2h16V9zM4 15h16v-2H4v2z")
 

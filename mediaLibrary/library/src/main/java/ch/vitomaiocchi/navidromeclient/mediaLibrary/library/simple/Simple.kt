@@ -36,6 +36,7 @@ internal class Simple(
     private val remote: RemoteLibrary,
     private val local: LocalLibrary,
     private val cache: MemoryCache,
+    private val isOffline: (LibTrack) -> Boolean = { false },
 ) {
 
     @Suppress("UNCHECKED_CAST")
@@ -67,7 +68,9 @@ internal class Simple(
     }
 
     fun track(id: String): Flow<ApiTrack?> =
-        trackMemory(id).flow().map { rows -> rows.firstOrNull()?.toApi() }
+        trackMemory(id).flow().map { rows ->
+            rows.firstOrNull()?.let { row -> row.toApi(isOffline(row)) }
+        }
 
     private fun trackMemory(id: String): SimpleMemory<LibTrack> =
         cache.simple(

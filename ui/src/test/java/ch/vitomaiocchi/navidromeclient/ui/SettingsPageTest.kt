@@ -21,9 +21,9 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlaylistList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
-import ch.vitomaiocchi.navidromeclient.ui.screens.AddCacheListButtonTag
-import ch.vitomaiocchi.navidromeclient.ui.screens.SettingsPage
-import ch.vitomaiocchi.navidromeclient.ui.screens.SettingsPageTag
+import ch.vitomaiocchi.navidromeclient.ui.screens.pages.AddCacheListButtonTag
+import ch.vitomaiocchi.navidromeclient.ui.screens.pages.SettingsPage
+import ch.vitomaiocchi.navidromeclient.ui.screens.pages.SettingsPageTag
 import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
