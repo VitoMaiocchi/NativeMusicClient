@@ -16,14 +16,12 @@ import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
 import ch.vitomaiocchi.navidromeclient.ui.util.ListItem
 import ch.vitomaiocchi.navidromeclient.ui.util.LoadingPage
 import ch.vitomaiocchi.navidromeclient.ui.util.PageTemplate
-import ch.vitomaiocchi.navidromeclient.ui.util.SortSelector
 import ch.vitomaiocchi.navidromeclient.ui.util.TrackTile
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberEntryValue
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberFlow
@@ -38,35 +36,21 @@ internal fun TrackListPage(
     player: Player,
     cover: MediaItem? = null,
     placeholder: Boolean = false,
-    sortType: SortType? = null,
-    onSortTypeChange: (SortType) -> Unit = {},
+    subheader: (@Composable () -> Unit)? = null,
 ) {
-    val list = (trackList as? TrackList.Library)?.let { sortable ->
-        sortType?.let { sortable.copy(sortType = it) } ?: sortable
-    } ?: trackList
-    val loaded by rememberFlow(library, list) { library.getList(list) }.collectAsState(initial = null)
+    val loaded by rememberFlow(library, trackList) { library.getList(trackList) }.collectAsState(initial = null)
     val items = loaded
     if (placeholder || items == null) {
         LoadingPage()
         return
     }
 
-    PageTemplate(
-        title,
-        nav,
-        library,
-        cover = cover,
-        subheader = if (sortType != null && list is TrackList.Library) {
-            { SortSelector(sortType, onSortTypeChange) }
-        } else {
-            null
-        },
-    ) {
+    PageTemplate(title, nav, library, cover = cover, subheader = subheader) {
         rows(items.size) { i ->
             TrackRow(
                 item = items[i],
                 position = i,
-                trackList = list,
+                trackList = trackList,
                 library = library,
                 player = player,
                 nav = nav,

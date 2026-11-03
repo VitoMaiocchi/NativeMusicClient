@@ -33,7 +33,7 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
 
-internal val MutedInk = Color(0x8AFFFFFF)
+private val MutedInk = Color(0x8AFFFFFF)
 
 internal val FaintInk = Color(0x61FFFFFF)
 
@@ -109,19 +109,3 @@ internal fun QueueCurrentTrackTile(track: Track, library: MediaLibrary) {
     )
 }
 
-@Composable
-internal fun QueueTrackTile(
-    track: Track,
-    library: MediaLibrary,
-    modifier: Modifier = Modifier,
-    handle: @Composable () -> Unit,
-) {
-    ListItem(
-        title = track.title,
-        subtitle = track.artist,
-        library = library,
-        cover = track,
-        modifier = modifier,
-        trailing = handle,
-    )
-}

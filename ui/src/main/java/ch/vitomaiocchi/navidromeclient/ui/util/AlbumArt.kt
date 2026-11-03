@@ -149,27 +149,19 @@ internal fun AlbumArtBlurred(
 
 @Composable
 internal fun rememberAccentColor(item: MediaItem?, library: MediaLibrary): Color? {
-    val palette = rememberPalette(item, library) ?: return null
+    val art = if (item == null || item.coverArt.isBlank()) {
+        flowOf(CoverArt.Missing)
+    } else {
+        rememberCoverArt(library, item, AppSizes.trackAlbumArt)
+    }.collectAsState(CoverArt.Loading).value
+    val bitmap = (art as? CoverArt.Ready)?.bitmap ?: return null
+    val palette = remember(bitmap) { paletteOfPixels(bitmap) }
     val swatch = palette.vibrant
         ?: palette.dominant
         ?: palette.lightVibrant
         ?: palette.darkVibrant
         ?: return null
     return Color(swatch)
-}
-
-@Composable
-private fun rememberPalette(item: MediaItem?, library: MediaLibrary): Palette? {
-    val flow = if (item == null || item.coverArt.isBlank()) {
-        flowOf(CoverArt.Missing)
-    } else {
-        rememberCoverArt(library, item, AppSizes.trackAlbumArt)
-    }
-    val art = flow.collectAsState(CoverArt.Loading).value
-    val bitmap = (art as? CoverArt.Ready)?.bitmap
-    return remember(bitmap) {
-        bitmap?.let { paletteOfPixels(it) }
-    }
 }
 
 private fun paletteOfPixels(bitmap: android.graphics.Bitmap): Palette {

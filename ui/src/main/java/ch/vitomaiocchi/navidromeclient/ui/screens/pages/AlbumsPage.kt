@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
@@ -37,12 +36,8 @@ private const val NoQuery = ""
 private val AlbumColumns = 4
 
 @Composable
-internal fun AlbumsPage(
-    nav: AppNavigationViewModel,
-    library: MediaLibrary,
-    sortType: SortType,
-    onSortTypeChange: (SortType) -> Unit,
-) {
+internal fun AlbumsPage(page: AppPage.Albums, nav: AppNavigationViewModel, library: MediaLibrary) {
+    val sortType = page.sortType
     val sort = remember(sortType) { AlbumList.Library(sortType, SortOrder.DESCENDING, NoQuery) }
     val loaded by rememberFlow(library, sort) { library.getList(sort) }
         .collectAsState(initial = null)
@@ -57,7 +52,7 @@ internal fun AlbumsPage(
         nav,
         library,
         columns = AlbumColumns,
-        subheader = { SortSelector(sortType, onSortTypeChange) },
+        subheader = { SortSelector(sortType, onSelect = { page.sortType = it }) },
     ) {
         items(albums.size) { i ->
             val album = rememberEntryValue(albums[i])

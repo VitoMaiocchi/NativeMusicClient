@@ -55,7 +55,6 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.util.FaintInk
 import ch.vitomaiocchi.navidromeclient.ui.util.ListItem
 import ch.vitomaiocchi.navidromeclient.ui.util.QueueCurrentTrackTile
-import ch.vitomaiocchi.navidromeclient.ui.util.QueueTrackTile
 import java.util.IdentityHashMap
 import kotlinx.coroutines.flow.firstOrNull
 import sh.calvin.reorderable.ReorderableCollectionItemScope
@@ -191,7 +190,14 @@ private fun QueueRowTile(
             trailing = handle,
         )
     } else {
-        QueueTrackTile(resolved, library, modifier = modifier, handle = handle ?: {})
+        ListItem(
+            title = resolved.title,
+            subtitle = resolved.artist,
+            library = library,
+            cover = resolved,
+            modifier = modifier,
+            trailing = handle ?: {},
+        )
     }
 }
 

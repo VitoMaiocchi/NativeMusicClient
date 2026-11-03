@@ -65,7 +65,6 @@ import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
@@ -78,6 +77,7 @@ import ch.vitomaiocchi.navidromeclient.ui.screens.pages.PlaylistsPage
 import ch.vitomaiocchi.navidromeclient.ui.screens.pages.SearchPage
 import ch.vitomaiocchi.navidromeclient.ui.screens.pages.SettingsPage
 import ch.vitomaiocchi.navidromeclient.ui.screens.pages.TrackListPage
+import ch.vitomaiocchi.navidromeclient.ui.util.SortSelector
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberFlow
 import kotlin.math.roundToInt
 
@@ -155,7 +155,7 @@ internal fun HomeScreen(
                 .height(screenHeight - navigationHeight - if (playerActive) miniPlayerHeight else 0.dp)
                 .graphicsLayer { alpha = if (factor() >= 1f) 0f else 1f },
         ) {
-            AppPageWidget(nav.pageStack.last(), nav, library, player)
+            AppPageWidget(nav, library, player)
         }
 
         Column(Modifier.align(Alignment.BottomCenter)) {
@@ -246,33 +246,24 @@ private fun Modifier.animatedHeight(px: () -> Float) = layout { measurable, cons
 
 private const val NoQuery = ""
 
-private val LibrarySort = TrackList.Library(SortType.TOP_RATED, SortOrder.DESCENDING, NoQuery)
-
 @Composable
-internal fun AppPageWidget(
-    page: AppPage,
-    nav: AppNavigationViewModel,
-    library: MediaLibrary,
-    player: Player,
-) {
-    when (page) {
+private fun AppPageWidget(nav: AppNavigationViewModel, library: MediaLibrary, player: Player) {
+    when (val page = nav.pageStack.last()) {
         AppPage.Playlists -> PlaylistsPage(nav, library)
 
-        AppPage.Albums -> AlbumsPage(
-            nav = nav,
-            library = library,
-            sortType = AppPage.Albums.sortType,
-            onSortTypeChange = { AppPage.Albums.sortType = it },
-        )
+        AppPage.Albums -> AlbumsPage(AppPage.Albums, nav, library)
 
         AppPage.Tracks -> TrackListPage(
             title = "Top Tracks",
-            trackList = LibrarySort,
+            trackList = remember(AppPage.Tracks.sortType) {
+                TrackList.Library(AppPage.Tracks.sortType, SortOrder.DESCENDING, NoQuery)
+            },
             nav = nav,
             library = library,
             player = player,
-            sortType = AppPage.Tracks.sortType,
-            onSortTypeChange = { AppPage.Tracks.sortType = it },
+            subheader = {
+                SortSelector(AppPage.Tracks.sortType, onSelect = { AppPage.Tracks.sortType = it })
+            },
         )
 
         AppPage.Search -> SearchPage(nav, library, player)
@@ -285,11 +276,11 @@ internal fun AppPageWidget(
             TrackListPage(
                 title = album?.name ?: "Album",
                 trackList = TrackList.Album(page.albumId),
-                cover = album,
-                placeholder = album == null,
                 nav = nav,
                 library = library,
                 player = player,
+                cover = album,
+                placeholder = album == null,
             )
         }
 
@@ -299,11 +290,11 @@ internal fun AppPageWidget(
             TrackListPage(
                 title = playlist?.name ?: "Playlist",
                 trackList = TrackList.Playlist(page.playlistId),
-                cover = playlist,
-                placeholder = playlist == null,
                 nav = nav,
                 library = library,
                 player = player,
+                cover = playlist,
+                placeholder = playlist == null,
             )
         }
 

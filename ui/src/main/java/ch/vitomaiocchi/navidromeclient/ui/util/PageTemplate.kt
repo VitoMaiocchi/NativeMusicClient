@@ -280,7 +280,7 @@ private fun TitleBar(
     }
 }
 
-internal fun LazyGridScope.row(content: @Composable () -> Unit) =
+private fun LazyGridScope.row(content: @Composable () -> Unit) =
     item(span = { GridItemSpan(maxLineSpan) }) { content() }
 
 internal fun LazyGridScope.rows(count: Int, content: @Composable (Int) -> Unit) =
@@ -288,7 +288,7 @@ internal fun LazyGridScope.rows(count: Int, content: @Composable (Int) -> Unit) 
 
 internal const val SortSelectorTag = "sort-selector"
 
-internal enum class SortChoice(val label: String, val sortType: SortType) {
+private enum class SortChoice(val label: String, val sortType: SortType) {
     TOP("Top", SortType.TOP_RATED),
     STARRED("Starred", SortType.STARRED_DATE),
     RECENTLY_ADDED("Recently Added", SortType.RECENTLY_ADDED),
@@ -296,13 +296,9 @@ internal enum class SortChoice(val label: String, val sortType: SortType) {
 }
 
 @Composable
-internal fun SortSelector(
-    selected: SortType,
-    onSelect: (SortType) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun SortSelector(selected: SortType, onSelect: (SortType) -> Unit) {
     Row(
-        modifier
+        Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp)
