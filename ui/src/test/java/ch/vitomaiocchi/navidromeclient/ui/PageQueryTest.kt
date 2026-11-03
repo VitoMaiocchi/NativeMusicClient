@@ -9,9 +9,12 @@ must be written in a way where it is understandable without comments.
 package ch.vitomaiocchi.navidromeclient.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
@@ -25,6 +28,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.ui.screens.HomeScreen
 import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
 import ch.vitomaiocchi.navidromeclient.ui.util.QueryFieldTag
+import ch.vitomaiocchi.navidromeclient.ui.util.SearchButtonTag
 import kotlinx.coroutines.flow.Flow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -77,6 +81,8 @@ class PageQueryTest {
         return library
     }
 
+    private fun openSearch() = rule.onNodeWithTag(SearchButtonTag).performClick()
+
     private fun RecordingLibrary.awaitsQuery(query: String) = rule.waitUntil(timeoutMillis = 10_000) {
         requests.any {
             (it as? AlbumList.Library)?.query == query ||
@@ -88,6 +94,7 @@ class PageQueryTest {
     @Test
     fun `the albums page asks the library for the typed query`() {
         val library = render(AppPage.Albums)
+        openSearch()
         rule.onNodeWithTag(QueryFieldTag).performTextInput("  hi  ")
         library.awaitsQuery("hi")
         assertEquals(
@@ -99,6 +106,7 @@ class PageQueryTest {
     @Test
     fun `the tracks page asks the library for the typed query`() {
         val library = render(AppPage.Tracks)
+        openSearch()
         rule.onNodeWithTag(QueryFieldTag).performTextInput("hi")
         library.awaitsQuery("hi")
         assertEquals(
@@ -110,6 +118,7 @@ class PageQueryTest {
     @Test
     fun `the artists page asks the library for the typed query`() {
         val library = render(AppPage.Artists)
+        openSearch()
         rule.onNodeWithTag(QueryFieldTag).performTextInput("hi")
         library.awaitsQuery("hi")
         assertEquals(
@@ -121,6 +130,7 @@ class PageQueryTest {
     @Test
     fun `a query is kept per page`() {
         render(AppPage.Albums)
+        openSearch()
         rule.onNodeWithTag(QueryFieldTag).performTextInput("hi")
         rule.waitForIdle()
         assertEquals("hi", AppPage.Albums.query)
@@ -129,8 +139,29 @@ class PageQueryTest {
     }
 
     @Test
+    fun `the search field is hidden until the search icon is tapped`() {
+        render(AppPage.Tracks)
+        rule.onNodeWithTag(QueryFieldTag).assertDoesNotExist()
+        openSearch()
+        rule.onNodeWithTag(QueryFieldTag).assertIsDisplayed()
+    }
+
+    @Test
+    fun `closing the search field clears the query and restores the title`() {
+        val library = render(AppPage.Artists)
+        openSearch()
+        rule.onNodeWithTag(QueryFieldTag).performTextInput("hi")
+        library.awaitsQuery("hi")
+        rule.onNodeWithContentDescription("Close search").performClick()
+        rule.waitForIdle()
+        assertEquals("", AppPage.Artists.query)
+        rule.onNodeWithTag(QueryFieldTag).assertDoesNotExist()
+        rule.onNodeWithTag(SearchButtonTag).assertIsDisplayed()
+    }
+
+    @Test
     fun `there is no search tab`() {
         render(AppPage.Tracks)
-        rule.onNodeWithContentDescription("Search").assertDoesNotExist()
+        rule.onNodeWithText("Search").assertDoesNotExist()
     }
 }

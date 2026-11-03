@@ -77,7 +77,6 @@ import ch.vitomaiocchi.navidromeclient.ui.screens.pages.ArtistPage
 import ch.vitomaiocchi.navidromeclient.ui.screens.pages.PlaylistsPage
 import ch.vitomaiocchi.navidromeclient.ui.screens.pages.SettingsPage
 import ch.vitomaiocchi.navidromeclient.ui.screens.pages.TrackListPage
-import ch.vitomaiocchi.navidromeclient.ui.util.QueryField
 import ch.vitomaiocchi.navidromeclient.ui.util.SortSelector
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberFlow
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberSettledQuery
@@ -263,11 +262,10 @@ private fun AppPageWidget(nav: AppNavigationViewModel, library: MediaLibrary, pl
                 nav = nav,
                 library = library,
                 player = player,
+                searchQuery = AppPage.Tracks.query,
+                onSearchQueryChange = { AppPage.Tracks.query = it },
                 subheader = {
-                    Column {
-                        QueryField(AppPage.Tracks.query, onValueChange = { AppPage.Tracks.query = it })
-                        SortSelector(AppPage.Tracks.sortType, onSelect = { AppPage.Tracks.sortType = it })
-                    }
+                    SortSelector(AppPage.Tracks.sortType, onSelect = { AppPage.Tracks.sortType = it })
                 },
             )
         }

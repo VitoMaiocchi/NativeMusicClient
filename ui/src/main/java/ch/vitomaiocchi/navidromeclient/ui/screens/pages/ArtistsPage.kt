@@ -8,7 +8,6 @@ must be written in a way where it is understandable without comments.
 
 package ch.vitomaiocchi.navidromeclient.ui.screens.pages
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -21,7 +20,6 @@ import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.util.ArtistListItem
 import ch.vitomaiocchi.navidromeclient.ui.util.LoadingPage
 import ch.vitomaiocchi.navidromeclient.ui.util.PageTemplate
-import ch.vitomaiocchi.navidromeclient.ui.util.QueryField
 import ch.vitomaiocchi.navidromeclient.ui.util.SortSelector
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberEntryValue
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberFlow
@@ -45,12 +43,9 @@ internal fun ArtistsPage(page: AppPage.Artists, nav: AppNavigationViewModel, lib
         "Artists",
         nav,
         library,
-        subheader = {
-            Column {
-                QueryField(page.query, onValueChange = { page.query = it })
-                SortSelector(sortType, onSelect = { page.sortType = it })
-            }
-        },
+        searchQuery = page.query,
+        onSearchQueryChange = { page.query = it },
+        subheader = { SortSelector(sortType, onSelect = { page.sortType = it }) },
     ) {
         rows(artists.size) { i ->
             ArtistListItem(

@@ -34,12 +34,11 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,6 +55,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -95,6 +97,8 @@ internal fun PageTemplate(
     columns: Int = 1,
     rowSpacing: Dp = 0.dp,
     columnSpacing: Dp = 0.dp,
+    searchQuery: String? = null,
+    onSearchQueryChange: ((String) -> Unit)? = null,
     subheader: (@Composable () -> Unit)? = null,
     content: LazyGridScope.() -> Unit,
 ) {
@@ -134,6 +138,8 @@ internal fun PageTemplate(
                         cover = cover,
                         topInset = topInset,
                         offline = offline && !barTitleShowing,
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = onSearchQueryChange,
                         onTitleBottom = { titleBottom = it },
                     )
                 }
@@ -154,6 +160,8 @@ private fun PageHeader(
     cover: MediaItem?,
     topInset: Dp,
     offline: Boolean,
+    searchQuery: String?,
+    onSearchQueryChange: ((String) -> Unit)?,
     onTitleBottom: (Float) -> Unit,
 ) {
     Box(Modifier.fillMaxWidth()) {
@@ -174,6 +182,8 @@ private fun PageHeader(
                     padding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp + topInset, bottom = 16.dp),
                     textAlign = TextAlign.Start,
                     offline = offline,
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = onSearchQueryChange,
                     onTitleBottom = onTitleBottom,
                 )
             } else {
@@ -194,6 +204,8 @@ private fun PageHeader(
                     padding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
                     textAlign = TextAlign.Center,
                     offline = offline,
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = onSearchQueryChange,
                     onTitleBottom = onTitleBottom,
                 )
             }
@@ -208,30 +220,66 @@ private fun HeaderTitle(
     padding: PaddingValues,
     textAlign: TextAlign,
     offline: Boolean,
+    searchQuery: String?,
+    onSearchQueryChange: ((String) -> Unit)?,
     onTitleBottom: (Float) -> Unit,
 ) {
+    val searchable = searchQuery != null && onSearchQueryChange != null
+    var searching by remember(title) { mutableStateOf(searchQuery?.isNotEmpty() == true) }
+
     Row(
         Modifier
             .fillMaxWidth()
             .onGloballyPositioned { onTitleBottom(it.positionInRoot().y + it.size.height) }
             .padding(padding),
-        horizontalArrangement = if (textAlign == TextAlign.Center) Arrangement.Center else Arrangement.Start,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            title,
-            Modifier.weight(1f, fill = false),
-            style = style,
-            textAlign = textAlign,
-        )
-        if (offline) {
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                AppIcons.CloudOff,
-                contentDescription = "Offline",
-                tint = AppColors.textSecondary,
-                modifier = Modifier.size(16.dp),
+        if (searching && searchable) {
+            QueryField(
+                value = searchQuery.orEmpty(),
+                onValueChange = onSearchQueryChange,
+                style = style,
+                modifier = Modifier.weight(1f),
+                onClose = {
+                    onSearchQueryChange("")
+                    searching = false
+                },
             )
+        } else {
+            Row(
+                Modifier.weight(1f),
+                horizontalArrangement = if (textAlign == TextAlign.Center) Arrangement.Center else Arrangement.Start,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    title,
+                    Modifier.weight(1f, fill = false),
+                    style = style,
+                    textAlign = textAlign,
+                )
+                if (offline) {
+                    Spacer(Modifier.width(8.dp))
+                    Icon(
+                        AppIcons.CloudOff,
+                        contentDescription = "Offline",
+                        tint = AppColors.textSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+            if (searchable) {
+                IconButton(
+                    onClick = { searching = true },
+                    modifier = Modifier.size(40.dp).testTag(SearchButtonTag),
+                ) {
+                    Icon(
+                        AppIcons.Search,
+                        contentDescription = "Search",
+                        tint = AppColors.textSecondary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -299,39 +347,47 @@ private enum class SortChoice(val label: String, val sortType: SortType) {
 
 internal const val QueryFieldTag = "query-field"
 
+internal const val SearchButtonTag = "search-button"
+
 private const val QueryDebounceMillis = 300L
 
 @Composable
-internal fun QueryField(value: String, onValueChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .testTag(QueryFieldTag),
-        placeholder = { Text("Search", style = AppTextStyles.listSubtitle) },
-        leadingIcon = { Icon(AppIcons.Search, contentDescription = null, tint = AppColors.textSecondary) },
-        trailingIcon = {
-            if (value.isNotEmpty()) {
-                IconButton(onClick = { onValueChange("") }) {
-                    Icon(AppIcons.Close, contentDescription = "Clear", tint = AppColors.textSecondary)
-                }
+internal fun QueryField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    onClose: () -> Unit,
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) {
+                Text("Search", style = style, color = AppColors.textSecondary, maxLines = 1)
             }
-        },
-        singleLine = true,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = AppColors.textPrimary,
-            unfocusedTextColor = AppColors.textPrimary,
-            cursorColor = AppColors.textPrimary,
-            focusedBorderColor = AppColors.textSecondary,
-            unfocusedBorderColor = AppColors.elevated,
-            focusedContainerColor = AppColors.surface,
-            unfocusedContainerColor = AppColors.surface,
-            focusedPlaceholderColor = AppColors.textSecondary,
-            unfocusedPlaceholderColor = AppColors.textSecondary,
-        ),
-    )
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester)
+                    .testTag(QueryFieldTag),
+                textStyle = style.copy(color = AppColors.textPrimary),
+                cursorBrush = SolidColor(AppColors.textPrimary),
+                singleLine = true,
+            )
+        }
+        IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
+            Icon(
+                AppIcons.Close,
+                contentDescription = "Close search",
+                tint = AppColors.textSecondary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
 }
 
 @Composable

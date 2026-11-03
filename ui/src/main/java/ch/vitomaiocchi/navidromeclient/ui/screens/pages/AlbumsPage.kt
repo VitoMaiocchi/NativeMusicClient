@@ -8,7 +8,6 @@ must be written in a way where it is understandable without comments.
 
 package ch.vitomaiocchi.navidromeclient.ui.screens.pages
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -25,7 +24,6 @@ import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.util.AlbumListItem
 import ch.vitomaiocchi.navidromeclient.ui.util.LoadingPage
 import ch.vitomaiocchi.navidromeclient.ui.util.PageTemplate
-import ch.vitomaiocchi.navidromeclient.ui.util.QueryField
 import ch.vitomaiocchi.navidromeclient.ui.util.SortSelector
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberEntryValue
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberFlow
@@ -51,12 +49,9 @@ internal fun AlbumsPage(page: AppPage.Albums, nav: AppNavigationViewModel, libra
         nav,
         library,
         columns = AlbumColumns,
-        subheader = {
-            Column {
-                QueryField(page.query, onValueChange = { page.query = it })
-                SortSelector(sortType, onSelect = { page.sortType = it })
-            }
-        },
+        searchQuery = page.query,
+        onSearchQueryChange = { page.query = it },
+        subheader = { SortSelector(sortType, onSelect = { page.sortType = it }) },
     ) {
         items(albums.size) { i ->
             AlbumListItem(

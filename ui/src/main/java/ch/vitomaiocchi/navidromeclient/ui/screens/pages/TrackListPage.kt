@@ -35,6 +35,8 @@ internal fun TrackListPage(
     player: Player,
     cover: MediaItem? = null,
     placeholder: Boolean = false,
+    searchQuery: String? = null,
+    onSearchQueryChange: ((String) -> Unit)? = null,
     subheader: (@Composable () -> Unit)? = null,
 ) {
     val loaded by rememberFlow(library, trackList) { library.getList(trackList) }.collectAsState(initial = null)
@@ -44,7 +46,15 @@ internal fun TrackListPage(
         return
     }
 
-    PageTemplate(title, nav, library, cover = cover, subheader = subheader) {
+    PageTemplate(
+        title,
+        nav,
+        library,
+        cover = cover,
+        searchQuery = searchQuery,
+        onSearchQueryChange = onSearchQueryChange,
+        subheader = subheader,
+    ) {
         rows(items.size) { i ->
             TrackRow(
                 item = items[i],
