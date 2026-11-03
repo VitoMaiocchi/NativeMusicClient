@@ -8,7 +8,9 @@ must be written in a way where it is understandable without comments.
 
 package ch.vitomaiocchi.navidromeclient.ui.util
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,11 +20,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -38,10 +42,10 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
 
 @Composable
 private fun ListItem(
-    title: String,
+    title: String?,
     library: MediaLibrary,
     modifier: Modifier = Modifier,
-    subtitle: String = "",
+    subtitle: String? = null,
     cover: MediaItem? = null,
     artSize: Dp = AppSizes.trackAlbumArt,
     corner: Dp = AppSizes.trackArtCorner,
@@ -58,23 +62,43 @@ private fun ListItem(
         AlbumArt(cover, library, Modifier.size(artSize), corner = corner)
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = AppTextStyles.listTitle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                subtitle,
-                style = AppTextStyles.listSubtitle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (title == null) {
+                PlaceholderBar(Modifier.fillMaxWidth(0.5f))
+            } else {
+                Text(
+                    title,
+                    style = AppTextStyles.listTitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (subtitle == null) {
+                PlaceholderBar(Modifier.fillMaxWidth(0.3f), lineHeight = 16.dp)
+            } else {
+                Text(
+                    subtitle,
+                    style = AppTextStyles.listSubtitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (trailing != null) {
             Spacer(Modifier.width(8.dp))
             trailing()
         }
+    }
+}
+
+@Composable
+private fun PlaceholderBar(modifier: Modifier = Modifier, lineHeight: Dp = 20.dp) {
+    Box(modifier.height(lineHeight), contentAlignment = Alignment.CenterStart) {
+        Box(
+            Modifier
+                .height(10.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(AppColors.placeholder),
+        )
     }
 }
 
@@ -88,7 +112,7 @@ internal fun TrackListItem(
     onSwipeToQueue: ((Track) -> Unit)? = null,
 ) {
     when {
-        track == null -> ListItem(title = "", library = library, modifier = modifier, trailing = trailing)
+        track == null -> ListItem(title = null, library = library, modifier = modifier, trailing = trailing)
         onSwipeToQueue == null -> TrackListItemRow(track, library, modifier, trailing, onClick)
         else -> SwipeableTile(
             onSwipe = { onSwipeToQueue(track) },
@@ -147,8 +171,8 @@ internal fun PlaylistListItem(
     onClick: ((Playlist) -> Unit)? = null,
 ) {
     ListItem(
-        title = playlist?.name.orEmpty(),
-        subtitle = playlist?.let { "${it.songCount} songs" }.orEmpty(),
+        title = playlist?.name,
+        subtitle = playlist?.let { "${it.songCount} songs" },
         library = library,
         modifier = modifier,
         cover = playlist,
@@ -178,12 +202,16 @@ internal fun AlbumListItem(
                 contentDescription = album?.name,
             )
             Spacer(Modifier.height(8.dp))
-            Text(
-                album?.name.orEmpty(),
-                style = AppTextStyles.listTitle,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (album == null) {
+                PlaceholderBar(Modifier.fillMaxWidth(0.6f))
+            } else {
+                Text(
+                    album.name,
+                    style = AppTextStyles.listTitle,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     } else {
         AlbumArt(
