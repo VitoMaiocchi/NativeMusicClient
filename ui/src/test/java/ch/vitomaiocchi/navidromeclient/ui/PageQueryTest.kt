@@ -10,14 +10,21 @@ package ch.vitomaiocchi.navidromeclient.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AbstractList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
@@ -30,6 +37,7 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
 import ch.vitomaiocchi.navidromeclient.ui.util.QueryFieldTag
 import ch.vitomaiocchi.navidromeclient.ui.util.SearchButtonTag
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -59,7 +67,7 @@ class PageQueryTest {
         AppPage.Artists.query = ""
     }
 
-    private class RecordingLibrary : FakeMediaLibrary() {
+    private open class RecordingLibrary : FakeMediaLibrary() {
         val requests = mutableListOf<AbstractList<*>>()
 
         override fun <T : MediaItem> getList(list: AbstractList<T>): Flow<LazyList<T>> {
@@ -68,10 +76,14 @@ class PageQueryTest {
         }
     }
 
-    private fun render(page: AppPage): RecordingLibrary {
+    private class LongTracksLibrary : RecordingLibrary() {
+        override fun tracksFor(list: TrackList): Flow<LazyList<Track>> =
+            flowOf(testTrackList((1..300).map { testTrack(it) }))
+    }
+
+    private fun render(page: AppPage, library: RecordingLibrary = RecordingLibrary()): RecordingLibrary {
         val nav = AppNavigationViewModel()
         nav.pushPage(page, newStack = true)
-        val library = RecordingLibrary()
         rule.setContent {
             NavidromeClientTheme {
                 HomeScreen(nav, library, FakePlayer())
@@ -82,6 +94,10 @@ class PageQueryTest {
     }
 
     private fun openSearch() = rule.onNodeWithTag(SearchButtonTag).performClick()
+
+    private fun openSearchInTitleBar() = rule.onAllNodesWithTag(SearchButtonTag)
+        .onLast()
+        .performClick()
 
     private fun RecordingLibrary.awaitsQuery(query: String) = rule.waitUntil(timeoutMillis = 10_000) {
         requests.any {
@@ -157,6 +173,20 @@ class PageQueryTest {
         assertEquals("", AppPage.Artists.query)
         rule.onNodeWithTag(QueryFieldTag).assertDoesNotExist()
         rule.onNodeWithTag(SearchButtonTag).assertIsDisplayed()
+    }
+
+    @Test
+    fun `the title bar searches while the page is scrolled`() {
+        val library = render(AppPage.Tracks, LongTracksLibrary())
+        repeat(4) {
+            rule.onAllNodes(hasScrollAction()).onFirst().performTouchInput { swipeUp() }
+            rule.waitForIdle()
+        }
+        rule.onNodeWithTag(QueryFieldTag).assertDoesNotExist()
+        openSearchInTitleBar()
+        rule.onNodeWithTag(QueryFieldTag).performTextInput("hi")
+        library.awaitsQuery("hi")
+        assertEquals("hi", AppPage.Tracks.query)
     }
 
     @Test

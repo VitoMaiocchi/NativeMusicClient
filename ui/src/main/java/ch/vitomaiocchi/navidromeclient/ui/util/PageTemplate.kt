@@ -111,6 +111,11 @@ internal fun PageTemplate(
     val barBottom = with(density) { barHeight.toPx() }
     val fadeSpan = with(density) { TitleFadeSpan.toPx() }
 
+    var searching by remember(title) { mutableStateOf(searchQuery?.isNotEmpty() == true) }
+    val closeSearch = {
+        onSearchQueryChange?.invoke("")
+        searching = false
+    }
     var titleBottom by remember { mutableFloatStateOf(Float.MAX_VALUE) }
     val opacity = remember {
         derivedStateOf { ((barBottom - titleBottom) / fadeSpan).coerceIn(0f, 1f) }
@@ -140,6 +145,9 @@ internal fun PageTemplate(
                         offline = offline && !barTitleShowing,
                         searchQuery = searchQuery,
                         onSearchQueryChange = onSearchQueryChange,
+                        searching = searching && !barTitleShowing,
+                        onOpenSearch = { searching = true },
+                        onCloseSearch = closeSearch,
                         onTitleBottom = { titleBottom = it },
                     )
                 }
@@ -148,7 +156,19 @@ internal fun PageTemplate(
                 }
                 content()
             }
-            TitleBar(title, nav, topInset, barHeight, offline && barTitleShowing) { opacity.value }
+            TitleBar(
+                title = title,
+                nav = nav,
+                topInset = topInset,
+                barHeight = barHeight,
+                offline = offline && barTitleShowing,
+                searchQuery = searchQuery,
+                onSearchQueryChange = onSearchQueryChange,
+                searching = searching && barTitleShowing,
+                showSearch = barTitleShowing,
+                onOpenSearch = { searching = true },
+                onCloseSearch = closeSearch,
+            ) { opacity.value }
         }
     }
 }
@@ -162,6 +182,9 @@ private fun PageHeader(
     offline: Boolean,
     searchQuery: String?,
     onSearchQueryChange: ((String) -> Unit)?,
+    searching: Boolean,
+    onOpenSearch: () -> Unit,
+    onCloseSearch: () -> Unit,
     onTitleBottom: (Float) -> Unit,
 ) {
     Box(Modifier.fillMaxWidth()) {
@@ -184,6 +207,9 @@ private fun PageHeader(
                     offline = offline,
                     searchQuery = searchQuery,
                     onSearchQueryChange = onSearchQueryChange,
+                    searching = searching,
+                    onOpenSearch = onOpenSearch,
+                    onCloseSearch = onCloseSearch,
                     onTitleBottom = onTitleBottom,
                 )
             } else {
@@ -206,6 +232,9 @@ private fun PageHeader(
                     offline = offline,
                     searchQuery = searchQuery,
                     onSearchQueryChange = onSearchQueryChange,
+                    searching = searching,
+                    onOpenSearch = onOpenSearch,
+                    onCloseSearch = onCloseSearch,
                     onTitleBottom = onTitleBottom,
                 )
             }
@@ -222,10 +251,12 @@ private fun HeaderTitle(
     offline: Boolean,
     searchQuery: String?,
     onSearchQueryChange: ((String) -> Unit)?,
+    searching: Boolean,
+    onOpenSearch: () -> Unit,
+    onCloseSearch: () -> Unit,
     onTitleBottom: (Float) -> Unit,
 ) {
     val searchable = searchQuery != null && onSearchQueryChange != null
-    var searching by remember(title) { mutableStateOf(searchQuery?.isNotEmpty() == true) }
 
     Row(
         Modifier
@@ -240,10 +271,7 @@ private fun HeaderTitle(
                 onValueChange = onSearchQueryChange,
                 style = style,
                 modifier = Modifier.weight(1f),
-                onClose = {
-                    onSearchQueryChange("")
-                    searching = false
-                },
+                onClose = onCloseSearch,
             )
         } else {
             Row(
@@ -269,7 +297,7 @@ private fun HeaderTitle(
             }
             if (searchable) {
                 IconButton(
-                    onClick = { searching = true },
+                    onClick = onOpenSearch,
                     modifier = Modifier.size(40.dp).testTag(SearchButtonTag),
                 ) {
                     Icon(
@@ -291,13 +319,24 @@ private fun TitleBar(
     topInset: Dp,
     barHeight: Dp,
     offline: Boolean,
+    searchQuery: String?,
+    onSearchQueryChange: ((String) -> Unit)?,
+    searching: Boolean,
+    showSearch: Boolean,
+    onOpenSearch: () -> Unit,
+    onCloseSearch: () -> Unit,
     opacity: () -> Float,
 ) {
+    val searchable = searchQuery != null && onSearchQueryChange != null
+    val fade = Modifier.graphicsLayer { alpha = opacity() }
+
     Row(
         Modifier
             .fillMaxWidth()
             .height(barHeight)
-            .drawBehind { drawRect(AppColors.background.copy(alpha = opacity())) }
+            .drawBehind {
+                drawRect(AppColors.background.copy(alpha = if (searching && searchable) 1f else opacity()))
+            }
             .padding(top = topInset),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -308,24 +347,48 @@ private fun TitleBar(
         } else {
             Spacer(Modifier.width(16.dp))
         }
-        Text(
-            title,
-            Modifier
-                .weight(1f, fill = false)
-                .graphicsLayer { alpha = opacity() }
-                .padding(start = 8.dp, end = if (offline) 8.dp else 16.dp),
-            style = AppTextStyles.pageTitle,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (offline) {
-            Icon(
-                AppIcons.CloudOff,
-                contentDescription = "Offline",
-                tint = AppColors.textSecondary,
-                modifier = Modifier.size(16.dp).graphicsLayer { alpha = opacity() },
+        if (searching && searchable) {
+            QueryField(
+                value = searchQuery.orEmpty(),
+                onValueChange = onSearchQueryChange,
+                style = AppTextStyles.pageTitle,
+                modifier = Modifier.weight(1f).graphicsLayer { alpha = opacity() },
+                onClose = onCloseSearch,
             )
-            Spacer(Modifier.width(16.dp))
+        } else {
+            Row(Modifier.weight(1f).then(fade), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    Modifier
+                        .weight(1f, fill = false)
+                        .padding(start = 8.dp, end = if (searchable && !offline) 8.dp else 16.dp),
+                    style = AppTextStyles.pageTitle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (offline) {
+                    Spacer(Modifier.width(8.dp))
+                    Icon(
+                        AppIcons.CloudOff,
+                        contentDescription = "Offline",
+                        tint = AppColors.textSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+            if (searchable && showSearch) {
+                IconButton(
+                    onClick = onOpenSearch,
+                    modifier = Modifier.size(40.dp).testTag(SearchButtonTag).then(fade),
+                ) {
+                    Icon(
+                        AppIcons.Search,
+                        contentDescription = "Search",
+                        tint = AppColors.textSecondary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
         }
     }
 }
