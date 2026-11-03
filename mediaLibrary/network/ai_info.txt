@@ -8,3 +8,5 @@ DEPENDS ON: :mediaLibrary:interfaces
 NOTES:
 - RemoteMediaLibrary routes each call to Subsonic or Navidrome depending on the query.
 - Integration tests need -Pnd.host, -Pnd.user and -Pnd.pass.
+BLOCKED ON TYPE I (not urgent):
+- Track search uses the Navidrome FTS filter, which also matches album fields, while local search only covers title and artist. Exact parity needs the local schema change described in ../database/ai_info.txt.
