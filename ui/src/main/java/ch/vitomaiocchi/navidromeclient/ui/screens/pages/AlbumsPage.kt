@@ -8,6 +8,7 @@ must be written in a way where it is understandable without comments.
 
 package ch.vitomaiocchi.navidromeclient.ui.screens.pages
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -24,18 +25,19 @@ import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.util.AlbumListItem
 import ch.vitomaiocchi.navidromeclient.ui.util.LoadingPage
 import ch.vitomaiocchi.navidromeclient.ui.util.PageTemplate
+import ch.vitomaiocchi.navidromeclient.ui.util.QueryField
 import ch.vitomaiocchi.navidromeclient.ui.util.SortSelector
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberEntryValue
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberFlow
-
-private const val NoQuery = ""
+import ch.vitomaiocchi.navidromeclient.ui.util.rememberSettledQuery
 
 private val AlbumColumns = 4
 
 @Composable
 internal fun AlbumsPage(page: AppPage.Albums, nav: AppNavigationViewModel, library: MediaLibrary) {
     val sortType = page.sortType
-    val sort = remember(sortType) { AlbumList.Library(sortType, SortOrder.DESCENDING, NoQuery) }
+    val query = rememberSettledQuery(page.query.trim())
+    val sort = remember(sortType, query) { AlbumList.Library(sortType, SortOrder.DESCENDING, query) }
     val loaded by rememberFlow(library, sort) { library.getList(sort) }
         .collectAsState(initial = null)
     val albums = loaded
@@ -49,7 +51,12 @@ internal fun AlbumsPage(page: AppPage.Albums, nav: AppNavigationViewModel, libra
         nav,
         library,
         columns = AlbumColumns,
-        subheader = { SortSelector(sortType, onSelect = { page.sortType = it }) },
+        subheader = {
+            Column {
+                QueryField(page.query, onValueChange = { page.query = it })
+                SortSelector(sortType, onSelect = { page.sortType = it })
+            }
+        },
     ) {
         items(albums.size) { i ->
             AlbumListItem(

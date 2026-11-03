@@ -74,11 +74,12 @@ import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
 import ch.vitomaiocchi.navidromeclient.ui.screens.pages.AlbumsPage
 import ch.vitomaiocchi.navidromeclient.ui.screens.pages.ArtistPage
 import ch.vitomaiocchi.navidromeclient.ui.screens.pages.PlaylistsPage
-import ch.vitomaiocchi.navidromeclient.ui.screens.pages.SearchPage
 import ch.vitomaiocchi.navidromeclient.ui.screens.pages.SettingsPage
 import ch.vitomaiocchi.navidromeclient.ui.screens.pages.TrackListPage
+import ch.vitomaiocchi.navidromeclient.ui.util.QueryField
 import ch.vitomaiocchi.navidromeclient.ui.util.SortSelector
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberFlow
+import ch.vitomaiocchi.navidromeclient.ui.util.rememberSettledQuery
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -244,8 +245,6 @@ private fun Modifier.animatedHeight(px: () -> Float) = layout { measurable, cons
     layout(placeable.width, height) { placeable.place(0, 0) }
 }
 
-private const val NoQuery = ""
-
 @Composable
 private fun AppPageWidget(nav: AppNavigationViewModel, library: MediaLibrary, player: Player) {
     when (val page = nav.pageStack.last()) {
@@ -253,20 +252,24 @@ private fun AppPageWidget(nav: AppNavigationViewModel, library: MediaLibrary, pl
 
         AppPage.Albums -> AlbumsPage(AppPage.Albums, nav, library)
 
-        AppPage.Tracks -> TrackListPage(
-            title = "Top Tracks",
-            trackList = remember(AppPage.Tracks.sortType) {
-                TrackList.Library(AppPage.Tracks.sortType, SortOrder.DESCENDING, NoQuery)
-            },
-            nav = nav,
-            library = library,
-            player = player,
-            subheader = {
-                SortSelector(AppPage.Tracks.sortType, onSelect = { AppPage.Tracks.sortType = it })
-            },
-        )
-
-        AppPage.Search -> SearchPage(nav, library, player)
+        AppPage.Tracks -> {
+            val query = rememberSettledQuery(AppPage.Tracks.query.trim())
+            TrackListPage(
+                title = "Tracks",
+                trackList = remember(AppPage.Tracks.sortType, query) {
+                    TrackList.Library(AppPage.Tracks.sortType, SortOrder.DESCENDING, query)
+                },
+                nav = nav,
+                library = library,
+                player = player,
+                subheader = {
+                    Column {
+                        QueryField(AppPage.Tracks.query, onValueChange = { AppPage.Tracks.query = it })
+                        SortSelector(AppPage.Tracks.sortType, onSelect = { AppPage.Tracks.sortType = it })
+                    }
+                },
+            )
+        }
 
         AppPage.Settings -> SettingsPage(library)
 
@@ -306,7 +309,6 @@ private val Tabs: List<Tab> = listOf(
     Tab("Playlists", AppIcons.QueueMusic, AppPage.Playlists),
     Tab("Albums", AppIcons.Album, AppPage.Albums),
     Tab("Tracks", AppIcons.MusicNote, AppPage.Tracks),
-    Tab("Search", AppIcons.Search, AppPage.Search),
     Tab("Settings", AppIcons.Settings, AppPage.Settings),
 )
 

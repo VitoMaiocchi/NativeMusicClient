@@ -34,13 +34,14 @@ internal sealed class AppPage {
     object Playlists : AppPage()
     object Albums : AppPage() {
         var sortType by mutableStateOf(SortType.TOP_RATED)
+        var query by mutableStateOf("")
     }
 
     object Tracks : AppPage() {
         var sortType by mutableStateOf(SortType.TOP_RATED)
+        var query by mutableStateOf("")
     }
 
-    object Search : AppPage()
     object Settings : AppPage()
     data class Album(val albumId: String) : AppPage()
     data class Playlist(val playlistId: String) : AppPage()

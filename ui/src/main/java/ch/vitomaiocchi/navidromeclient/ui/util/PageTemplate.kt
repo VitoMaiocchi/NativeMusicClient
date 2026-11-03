@@ -38,6 +38,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -293,6 +295,53 @@ private enum class SortChoice(val label: String, val sortType: SortType) {
     STARRED("Starred", SortType.STARRED_DATE),
     RECENTLY_ADDED("Recently Added", SortType.RECENTLY_ADDED),
     RECENTLY_LISTENED("Recently Listened", SortType.RECENTLY_LISTENED),
+}
+
+internal const val QueryFieldTag = "query-field"
+
+private const val QueryDebounceMillis = 300L
+
+@Composable
+internal fun QueryField(value: String, onValueChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .testTag(QueryFieldTag),
+        placeholder = { Text("Search", style = AppTextStyles.listSubtitle) },
+        leadingIcon = { Icon(AppIcons.Search, contentDescription = null, tint = AppColors.textSecondary) },
+        trailingIcon = {
+            if (value.isNotEmpty()) {
+                IconButton(onClick = { onValueChange("") }) {
+                    Icon(AppIcons.Close, contentDescription = "Clear", tint = AppColors.textSecondary)
+                }
+            }
+        },
+        singleLine = true,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = AppColors.textPrimary,
+            unfocusedTextColor = AppColors.textPrimary,
+            cursorColor = AppColors.textPrimary,
+            focusedBorderColor = AppColors.textSecondary,
+            unfocusedBorderColor = AppColors.elevated,
+            focusedContainerColor = AppColors.surface,
+            unfocusedContainerColor = AppColors.surface,
+            focusedPlaceholderColor = AppColors.textSecondary,
+            unfocusedPlaceholderColor = AppColors.textSecondary,
+        ),
+    )
+}
+
+@Composable
+internal fun rememberSettledQuery(query: String): String {
+    var settled by remember { mutableStateOf(query) }
+    LaunchedEffect(query) {
+        delay(QueryDebounceMillis)
+        settled = query
+    }
+    return settled
 }
 
 @Composable
