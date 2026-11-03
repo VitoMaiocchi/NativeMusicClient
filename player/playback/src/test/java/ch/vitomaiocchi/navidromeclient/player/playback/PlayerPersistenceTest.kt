@@ -16,7 +16,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.player.interfaces.PlaybackStore
-import ch.vitomaiocchi.navidromeclient.player.interfaces.StoredPlayback
+import ch.vitomaiocchi.navidromeclient.player.interfaces.types.StoredPlayback
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds

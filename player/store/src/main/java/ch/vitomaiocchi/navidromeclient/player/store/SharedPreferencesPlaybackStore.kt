@@ -13,7 +13,7 @@ package ch.vitomaiocchi.navidromeclient.player.store
 
 import android.content.Context
 import ch.vitomaiocchi.navidromeclient.player.interfaces.PlaybackStore
-import ch.vitomaiocchi.navidromeclient.player.interfaces.StoredPlayback
+import ch.vitomaiocchi.navidromeclient.player.interfaces.types.StoredPlayback
 
 class SharedPreferencesPlaybackStore(context: Context) : PlaybackStore {
 

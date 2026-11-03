@@ -29,10 +29,10 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
 import ch.vitomaiocchi.navidromeclient.player.interfaces.AudioEngine
-import ch.vitomaiocchi.navidromeclient.player.interfaces.AudioRequest
-import ch.vitomaiocchi.navidromeclient.player.interfaces.EngineEvent
+import ch.vitomaiocchi.navidromeclient.player.interfaces.types.AudioRequest
+import ch.vitomaiocchi.navidromeclient.player.interfaces.types.EngineEvent
 import ch.vitomaiocchi.navidromeclient.player.interfaces.PlaybackStore
-import ch.vitomaiocchi.navidromeclient.player.interfaces.StoredPlayback
+import ch.vitomaiocchi.navidromeclient.player.interfaces.types.StoredPlayback
 
 internal fun testTrack(index: Int, duration: Duration = 3.minutes): Track = Track(
     id = "track$index",

@@ -29,8 +29,8 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import ch.vitomaiocchi.navidromeclient.player.interfaces.AudioEngine
-import ch.vitomaiocchi.navidromeclient.player.interfaces.AudioRequest
-import ch.vitomaiocchi.navidromeclient.player.interfaces.EngineEvent
+import ch.vitomaiocchi.navidromeclient.player.interfaces.types.AudioRequest
+import ch.vitomaiocchi.navidromeclient.player.interfaces.types.EngineEvent
 import java.io.File
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow

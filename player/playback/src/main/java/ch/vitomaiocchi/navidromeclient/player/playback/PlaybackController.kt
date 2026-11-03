@@ -15,10 +15,10 @@ import android.util.Log
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.player.interfaces.AudioEngine
-import ch.vitomaiocchi.navidromeclient.player.interfaces.AudioRequest
-import ch.vitomaiocchi.navidromeclient.player.interfaces.EngineEvent
+import ch.vitomaiocchi.navidromeclient.player.interfaces.types.AudioRequest
+import ch.vitomaiocchi.navidromeclient.player.interfaces.types.EngineEvent
 import ch.vitomaiocchi.navidromeclient.player.interfaces.PlaybackStore
-import ch.vitomaiocchi.navidromeclient.player.interfaces.StoredPlayback
+import ch.vitomaiocchi.navidromeclient.player.interfaces.types.StoredPlayback
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry

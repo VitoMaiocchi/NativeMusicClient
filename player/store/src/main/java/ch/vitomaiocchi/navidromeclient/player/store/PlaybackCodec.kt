@@ -14,7 +14,7 @@ package ch.vitomaiocchi.navidromeclient.player.store
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
-import ch.vitomaiocchi.navidromeclient.player.interfaces.StoredPlayback
+import ch.vitomaiocchi.navidromeclient.player.interfaces.types.StoredPlayback
 import java.nio.charset.StandardCharsets
 import java.util.Base64
 import kotlin.time.Duration.Companion.milliseconds
