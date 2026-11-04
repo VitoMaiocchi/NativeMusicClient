@@ -5,4 +5,6 @@ ENTRY POINTS:
 DEPENDS ON: :interfaces, :mediaLibrary:interfaces, Coil
 NOTES:
 - The public constructor hides Coil, Context and URLs from callers.
+- isAvailableOffline answers from an in-memory index of the offline audio directory, rebuilt on reconcile and maintained after downloads and prunes, instead of stat-ing a file per call.
+- Permanent covers are fetched in batches of four; the per-list cache report is published every ten downloads rather than after every track.
 - An internal constructor exists so JVM tests can avoid a real image loader.

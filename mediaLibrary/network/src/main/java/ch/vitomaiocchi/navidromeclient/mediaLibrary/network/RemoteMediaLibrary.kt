@@ -167,6 +167,8 @@ class RemoteMediaLibrary(
 internal class RefreshingValue<T : Any>(private val ttlMillis: Long) {
 
     private val lock = Mutex()
+
+    @Volatile
     private var cached: Pair<Long, T>? = null
 
     suspend fun get(refresh: Boolean, fetch: suspend () -> T): T {

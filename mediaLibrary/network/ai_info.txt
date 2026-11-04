@@ -7,6 +7,8 @@ ENTRY POINTS:
 DEPENDS ON: :mediaLibrary:interfaces
 NOTES:
 - RemoteMediaLibrary routes each call to Subsonic or Navidrome depending on the query.
+- login and createAdmin run on Dispatchers.IO; the SSE endpoint resolves its token through the suspending ensureToken, so collecting events never blocks the caller.
+- Subsonic played maps to playDate, HTTP errors are raised before the body is read, and JSON string fields accept primitives only (nulls become empty strings, not "null").
 - Integration tests need -Pnd.host, -Pnd.user and -Pnd.pass.
 BLOCKED ON TYPE I (not urgent):
 - Track search uses the Navidrome FTS filter, which also matches album fields, while local search only covers title and artist. Exact parity needs the local schema change described in ../database/ai_info.txt.

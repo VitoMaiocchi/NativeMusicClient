@@ -65,8 +65,8 @@ class Subsonic(
         params: Map<String, String> = emptyMap(),
     ): Element = withContext(Dispatchers.IO) {
         http.newCall(Request.Builder().url(url(endpoint, params)).build()).execute().use { resp ->
-            val body = resp.body?.string() ?: throw IOException("empty body for $endpoint")
             if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} for $endpoint")
+            val body = resp.body?.string() ?: throw IOException("empty body for $endpoint")
             val doc = Ksoup.parse(body)
             val status = doc.selectFirst("subsonic-response")?.attr("status")
             if (status != "ok") {

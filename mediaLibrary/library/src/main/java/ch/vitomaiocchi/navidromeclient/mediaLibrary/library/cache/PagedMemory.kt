@@ -61,7 +61,13 @@ internal class PagedMemory<T : Any>(
 
     suspend fun read(offset: Int, size: Int): List<T> {
         if (offset < 0 || size <= 0) return emptyList()
-        val end = lock.withLock { knownTotal?.let { minOf(offset + size, it) } ?: (offset + size) }
+        val end = lock.withLock {
+            val requested = offset.toLong() + size
+            val limit = knownTotal?.toLong()
+            (if (limit != null) minOf(requested, limit) else requested)
+                .coerceAtMost(Int.MAX_VALUE.toLong())
+                .toInt()
+        }
         if (end <= offset) return emptyList()
 
         var page = offset / PAGE_SIZE
@@ -78,10 +84,10 @@ internal class PagedMemory<T : Any>(
         val out = ArrayList<T>(clampedEnd - offset)
         var fallback: List<T>? = null
         for (index in offset until clampedEnd) {
-            val page = index / PAGE_SIZE
-            val held = lock.withLock { pages[page] }
+            val pageIndex = index / PAGE_SIZE
+            val held = lock.withLock { pages[pageIndex] }
             if (held != null) {
-                held.items.getOrNull(index - page * PAGE_SIZE)?.let { out += it }
+                held.items.getOrNull(index - pageIndex * PAGE_SIZE)?.let { out += it }
                 continue
             }
             val rows = fallback ?: localPage(offset, clampedEnd - offset).also { fallback = it }
