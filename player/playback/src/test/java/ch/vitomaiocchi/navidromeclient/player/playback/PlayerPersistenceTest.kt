@@ -22,6 +22,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -47,6 +48,7 @@ class PlayerPersistenceTest {
         backgroundScope,
         maxLoadRetries = 0,
         retryDelay = { Duration.ZERO },
+        persistDispatcher = StandardTestDispatcher(testScheduler),
     )
 
     private fun tracks(n: Int) = (1..n).map { testTrack(it) }

@@ -32,7 +32,9 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -42,6 +44,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 open class PlaybackController(
@@ -53,6 +57,7 @@ open class PlaybackController(
     private val retryDelay: (Int) -> Duration = { attempt ->
         DEFAULT_RETRY_BASE * (1 shl (attempt - 1).coerceIn(0, MAX_RETRY_SHIFT))
     },
+    persistDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : Player {
 
     private val playerJob = SupervisorJob(scope.coroutineContext[Job])
@@ -61,6 +66,8 @@ open class PlaybackController(
             Log.w(TAG, "player task failed", error)
         },
     )
+    private val persistScope = CoroutineScope(SupervisorJob(playerJob) + persistDispatcher)
+    private val persistMutex = Mutex()
     private val scrobbler = Scrobbler(library, playerScope)
     private val queueCore = QueueCore()
 
@@ -780,17 +787,25 @@ open class PlaybackController(
 
     private fun persist() {
         lastPersistedAt = System.currentTimeMillis()
-        try {
-            store.save(
-                StoredPlayback(
-                    queue = QueueCodec.encode(queueCore.export()),
-                    trackList = queueCore.trackList(),
-                    position = _position.value,
-                    playWhenReady = playWhenReady,
-                )
-            )
-        } catch (e: Exception) {
-            Unit
+        val queue = queueCore.export()
+        val trackList = queueCore.trackList()
+        val position = _position.value
+        val whenReady = playWhenReady
+        persistScope.launch {
+            persistMutex.withLock {
+                try {
+                    store.save(
+                        StoredPlayback(
+                            queue = QueueCodec.encode(queue),
+                            trackList = trackList,
+                            position = position,
+                            playWhenReady = whenReady,
+                        )
+                    )
+                } catch (e: Exception) {
+                    Unit
+                }
+            }
         }
     }
 

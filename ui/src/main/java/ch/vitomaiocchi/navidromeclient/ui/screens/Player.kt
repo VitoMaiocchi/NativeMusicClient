@@ -14,7 +14,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,7 +36,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,10 +50,13 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -72,6 +76,7 @@ import ch.vitomaiocchi.navidromeclient.ui.util.AlbumArt
 import ch.vitomaiocchi.navidromeclient.ui.util.AlbumArtBlurred
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberAccentColor
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 @Composable
 internal fun PlayerWidget(
@@ -87,9 +92,13 @@ internal fun PlayerWidget(
 ) {
     val track by player.currentTrack.collectAsState(initial = null)
     val playback by player.state.collectAsState(initial = PlayerState.STOPPED)
-    val position by player.position.collectAsState(initial = Duration.ZERO)
+    val position = remember { mutableStateOf(Duration.ZERO) }
     val duration by player.duration.collectAsState(initial = Duration.ZERO)
     val playing = playback == PlayerState.PLAYING
+
+    LaunchedEffect(player) {
+        player.position.collect { position.value = it }
+    }
 
     val cover = track
     val accent = rememberAccentColor(cover, library)
@@ -108,7 +117,7 @@ internal fun PlayerWidget(
                 track = track,
                 library = library,
                 playing = playing,
-                position = position,
+                position = { position.value },
                 duration = duration,
                 accent = accent,
                 topInset = topInset,
@@ -136,7 +145,7 @@ internal fun PlayerWidget(
                 track = track,
                 library = library,
                 playing = playing,
-                progress = progressOf(position, duration),
+                progress = { progressOf(position.value, duration) },
                 accent = accent,
                 height = miniHeight,
                 alpha = { 1f - expand() },
@@ -170,7 +179,7 @@ private fun MiniPlayer(
     track: Track?,
     library: MediaLibrary,
     playing: Boolean,
-    progress: Float,
+    progress: () -> Float,
     accent: Color?,
     height: Dp,
     alpha: () -> Float,
@@ -185,8 +194,12 @@ private fun MiniPlayer(
         Box(Modifier.fillMaxSize().background(AppColors.surface))
         Box(
             Modifier
-                .fillMaxWidth(progress)
+                .fillMaxWidth()
                 .fillMaxHeight()
+                .graphicsLayer {
+                    scaleX = progress()
+                    transformOrigin = TransformOrigin(0f, 0.5f)
+                }
                 .background(accent ?: AppColors.progressIndicators),
         )
         Row(
@@ -231,7 +244,7 @@ private fun ExpandedPlayer(
     track: Track?,
     library: MediaLibrary,
     playing: Boolean,
-    position: Duration,
+    position: () -> Duration,
     duration: Duration,
     accent: Color?,
     topInset: Dp,
@@ -244,17 +257,14 @@ private fun ExpandedPlayer(
     onOpenArtist: (() -> Unit)?,
 ) {
     Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha() }) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val backdrop = maxWidth * 1.25f
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                AlbumArtBlurred(
-                    track,
-                    library,
-                    Modifier.requiredWidth(backdrop).aspectRatio(1f),
-                    opacity = 0.42f,
-                    fade = true,
-                )
-            }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            AlbumArtBlurred(
+                track,
+                library,
+                Modifier.requiredWidth((LocalConfiguration.current.screenWidthDp * 1.25f).dp).aspectRatio(1f),
+                opacity = 0.42f,
+                fade = true,
+            )
         }
         Column(
             Modifier
@@ -297,13 +307,13 @@ private fun ExpandedPlayer(
             )
             Spacer(Modifier.height(20.dp))
             SeekBar(
-                progress = progressOf(position, duration),
+                progress = { progressOf(position(), duration) },
                 played = accent ?: AppColors.textPrimary,
                 onSeek = onSeek,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = SheetEdgeInset),
             )
             Row(Modifier.fillMaxWidth().padding(horizontal = SheetEdgeInset)) {
-                Text(formatDuration(position), style = AppTextStyles.listSubtitle, modifier = Modifier.weight(1f))
+                ElapsedText(position, style = AppTextStyles.listSubtitle, modifier = Modifier.weight(1f))
                 Text(
                     formatDuration(duration),
                     style = AppTextStyles.listSubtitle,
@@ -357,13 +367,12 @@ private fun TransportButton(
 
 @Composable
 private fun SeekBar(
-    progress: Float,
+    progress: () -> Float,
     played: Color,
     onSeek: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var held by remember { mutableStateOf<Float?>(null) }
-    val shown = held ?: progress
     val thumbRadius = with(LocalDensity.current) { SeekThumbRadius.toPx() }
 
     fun fractionAt(x: Float, width: Int): Float = seekFraction(x, width, thumbRadius)
@@ -387,6 +396,7 @@ private fun SeekBar(
                 }
             },
     ) {
+        val shown = held ?: progress()
         val centre = size.height / 2f
         val thumb = SeekThumbRadius.toPx()
         val left = thumb
@@ -412,6 +422,16 @@ private fun SeekBar(
         }
         drawCircle(AppColors.textPrimary, thumb, Offset(thumbX, centre))
     }
+}
+
+@Composable
+private fun ElapsedText(
+    position: () -> Duration,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+) {
+    val seconds by remember { derivedStateOf { position().inWholeSeconds } }
+    Text(formatDuration(seconds.seconds), style = style, modifier = modifier)
 }
 
 private fun progressOf(position: Duration, duration: Duration): Float =

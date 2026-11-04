@@ -23,7 +23,6 @@ import androidx.compose.foundation.gestures.animateTo
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -54,7 +53,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
@@ -80,7 +78,6 @@ import ch.vitomaiocchi.navidromeclient.ui.screens.pages.TrackListPage
 import ch.vitomaiocchi.navidromeclient.ui.util.SortSelector
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberFlow
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberSettledQuery
-import kotlin.math.roundToInt
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -159,7 +156,7 @@ internal fun HomeScreen(
             AppPageWidget(nav, library, player)
         }
 
-        Column(Modifier.align(Alignment.BottomCenter)) {
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(screenHeight)) {
             if (playerActive) {
                 PlayerWidget(
                     player = player,
@@ -171,8 +168,16 @@ internal fun HomeScreen(
                     showMini = showMini,
                     showFull = showFull,
                     modifier = Modifier
+                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .animatedHeight { lerp(miniPx, screenPx, factor().coerceIn(0f, 1f)) }
+                        .height(screenHeight)
+                        .graphicsLayer {
+                            translationY = lerp(
+                                screenPx - miniPx - navPx,
+                                0f,
+                                factor().coerceIn(0f, 1f),
+                            )
+                        }
                         .clickable(enabled = nav.playerState == PlayerSheet.Collapsed) {
                             nav.changePlayerState(PlayerSheet.Expanded)
                         }
@@ -182,8 +187,10 @@ internal fun HomeScreen(
             NavigationBarWidget(
                 nav = nav,
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .animatedHeight { navPx * (1f - factor()).coerceIn(0f, 1f) },
+                    .height(navigationHeight)
+                    .graphicsLayer { translationY = navPx * factor().coerceIn(0f, 1f) },
             )
         }
 
@@ -237,12 +244,6 @@ private class SheetConnection(
         state.settle(available.y)
         return available
     }
-}
-
-private fun Modifier.animatedHeight(px: () -> Float) = layout { measurable, constraints ->
-    val height = px().roundToInt().coerceAtLeast(0)
-    val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
-    layout(placeable.width, height) { placeable.place(0, 0) }
 }
 
 @Composable

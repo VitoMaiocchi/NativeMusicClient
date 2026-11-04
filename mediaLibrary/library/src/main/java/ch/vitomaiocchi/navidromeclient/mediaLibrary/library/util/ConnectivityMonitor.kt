@@ -11,22 +11,43 @@ Polls the remote library and publishes whether it is reachable, so the rest of t
 
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.channels.produce
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal class ConnectivityMonitor(
     private val remote: RemoteLibrary,
     private val interval: Duration = 10.seconds,
+    private val changes: Flow<Unit>? = null,
 ) {
-    val offline: Flow<Boolean> = flow {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val offline: Flow<Boolean> = channelFlow {
+        val signals: ReceiveChannel<Unit>? = changes?.let { source ->
+            this.produce { source.collect { send(Unit) } }
+        }
         while (true) {
-            emit(!reachable())
-            delay(interval)
+            send(!reachable())
+            if (signals == null) {
+                delay(interval)
+            } else {
+                val change = withTimeoutOrNull(interval) { signals.receiveCatching() }
+                if (change != null && change.isClosed) delay(interval)
+            }
         }
     }
 
@@ -38,4 +59,29 @@ internal class ConnectivityMonitor(
     } catch (e: Exception) {
         false
     }
+}
+
+fun networkChanges(context: Context): Flow<Unit> = callbackFlow {
+    val manager = context.getSystemService(ConnectivityManager::class.java)
+    val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            trySend(Unit)
+        }
+
+        override fun onLost(network: Network) {
+            trySend(Unit)
+        }
+
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            trySend(Unit)
+        }
+    }
+    val registered = try {
+        manager?.registerDefaultNetworkCallback(callback)
+        manager != null
+    } catch (e: Exception) {
+        false
+    }
+    if (!registered) trySend(Unit)
+    awaitClose { if (registered) manager?.unregisterNetworkCallback(callback) }
 }

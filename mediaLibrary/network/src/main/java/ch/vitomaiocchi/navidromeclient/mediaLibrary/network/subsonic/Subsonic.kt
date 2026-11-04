@@ -19,6 +19,7 @@ import okhttp3.Request
 import java.io.IOException
 import java.net.URLEncoder
 import java.security.MessageDigest
+import java.util.HexFormat
 
 enum class AlbumListType(val wire: String) {
     RANDOM("random"),
@@ -189,6 +190,6 @@ class Subsonic(
 }
 
 internal fun md5(input: String): String =
-    MessageDigest.getInstance("MD5")
-        .digest(input.toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
+    HexFormat.of().formatHex(
+        MessageDigest.getInstance("MD5").digest(input.toByteArray(Charsets.UTF_8))
+    )

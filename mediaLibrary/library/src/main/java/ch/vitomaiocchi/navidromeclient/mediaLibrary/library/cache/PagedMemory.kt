@@ -20,10 +20,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-internal const val PAGE_SIZE = 50
+internal const val PAGE_SIZE = 200
+
+private const val PREFETCH_ROWS = 20
 
 internal class PagedMemory<T : Any>(
     val key: String,
@@ -38,6 +41,7 @@ internal class PagedMemory<T : Any>(
 
     private val lock = Mutex()
     private val pages = HashMap<Int, Page<T>>()
+    @Volatile
     private var knownTotal: Int? = null
     private var advertisedTotal: Int? = null
 
@@ -66,6 +70,7 @@ internal class PagedMemory<T : Any>(
             if (lock.withLock { needsFetch(page) }) load(page)
             page++
         }
+        prefetch(lastPage + 1, end)
 
         val clampedEnd = lock.withLock { knownTotal?.let { minOf(end, it) } ?: end }
         if (clampedEnd <= offset) return emptyList()
@@ -83,6 +88,14 @@ internal class PagedMemory<T : Any>(
             rows.getOrNull(index - offset)?.let { out += it }
         }
         return out
+    }
+
+    private fun prefetch(page: Int, readEnd: Int) {
+        val within = readEnd % PAGE_SIZE
+        if (within != 0 && within < PAGE_SIZE - PREFETCH_ROWS) return
+        val total = knownTotal
+        if (total != null && page * PAGE_SIZE >= total) return
+        scope.launch { runCatching { load(page) } }
     }
 
     private fun needsFetch(page: Int): Boolean =

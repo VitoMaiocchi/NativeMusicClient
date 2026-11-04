@@ -23,10 +23,13 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
 import ch.vitomaiocchi.navidromeclient.player.PlayerSessionService
 import ch.vitomaiocchi.navidromeclient.player.interfaces.SessionHost
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class MediaSessionHost(
@@ -56,25 +59,31 @@ class MediaSessionHost(
         mediaSession = session
         SessionRegistry.publish(session)
         syncJob = scope.launch(Dispatchers.Main.immediate) {
-            combine(
-                player.state,
-                player.currentTrack,
-                player.position,
-                player.duration,
-                player.queue,
-                ::Snapshot,
-            ).collect { snapshot ->
-                sessionPlayer.update(
-                    snapshot.state,
-                    snapshot.current,
-                    snapshot.position,
-                    snapshot.duration,
-                    snapshot.queue,
-                )
-                if (snapshot.state == PlayerState.PLAYING && !serviceStarted) {
-                    serviceStarted = true
-                    PlayerSessionService.start(appContext)
+            launch {
+                combine(
+                    player.state,
+                    player.currentTrack,
+                    player.duration,
+                    player.queue,
+                    ::Snapshot,
+                ).collect { snapshot ->
+                    sessionPlayer.update(
+                        snapshot.state,
+                        snapshot.current,
+                        snapshot.duration,
+                        snapshot.queue,
+                    )
+                    if (snapshot.state == PlayerState.PLAYING && !serviceStarted) {
+                        serviceStarted = true
+                        PlayerSessionService.start(appContext)
+                    }
                 }
+            }
+            launch {
+                player.position
+                    .map { it.inWholeSeconds }
+                    .distinctUntilChanged()
+                    .collect { sessionPlayer.updatePosition(it.seconds) }
             }
         }
         PlayerSessionService.start(appContext)
@@ -107,7 +116,6 @@ class MediaSessionHost(
     private data class Snapshot(
         val state: PlayerState,
         val current: Track?,
-        val position: Duration,
         val duration: Duration,
         val queue: Queue,
     )

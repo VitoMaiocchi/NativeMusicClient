@@ -12,6 +12,7 @@ import android.content.Context
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.database.SqliteLocalLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.MediaRepositoryImpl
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.networkChanges
 import ch.vitomaiocchi.navidromeclient.mediaSources.CoilMediaSources
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.RemoteMediaLibrary
 
@@ -30,7 +31,7 @@ private fun build(context: Context, credentials: BackendCredentials): MediaLibra
     val local = SqliteLocalLibrary.create(context)
     lateinit var library: MediaLibrary
     val sources = CoilMediaSources(context, remote::coverArtUrl, remote::streamUrl) { library }
-    library = MediaRepositoryImpl(remote, local, sources, sources.offlineChanges)
+    library = MediaRepositoryImpl(remote, local, sources, sources.offlineChanges, networkChanges(context))
     sources.start()
     return library
 }
