@@ -32,6 +32,7 @@ class AppBackendTest {
         context = context,
         scope = scope,
         credentials = BackendCredentials(url, user, "secret"),
+        dummy = false,
     )
 
     @Test

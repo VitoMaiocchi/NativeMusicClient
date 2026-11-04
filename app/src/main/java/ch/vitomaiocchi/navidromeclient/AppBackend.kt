@@ -9,6 +9,7 @@ must be written in a way where it is understandable without comments.
 package ch.vitomaiocchi.navidromeclient
 
 import android.content.Context
+import ch.vitomaiocchi.navidromeclient.dummyBackend.DummyBackend
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.BackendCredentials
@@ -20,15 +21,18 @@ class AppBackend(
     context: Context,
     scope: CoroutineScope,
     credentials: BackendCredentials = buildCredentials(),
+    dummy: Boolean = BuildConfig.DUMMY_BACKEND,
 ) {
-    val mediaLibrary: MediaLibrary = MediaRepository(context, credentials)
+    private val dummyBackend: DummyBackend? = if (dummy) DummyBackend() else null
+
+    val mediaLibrary: MediaLibrary = dummyBackend?.mediaLibrary ?: MediaRepository(context, credentials)
 
     init {
-        PlaybackHost.install(context, mediaLibrary, scope)
+        if (dummyBackend == null) PlaybackHost.install(context, mediaLibrary, scope)
     }
 
     val player: Player
-        get() = PlaybackHost.playerOrCreate()
+        get() = dummyBackend?.player ?: PlaybackHost.playerOrCreate()
             ?: error("the player was requested before AppBackend installed the host")
 }
 

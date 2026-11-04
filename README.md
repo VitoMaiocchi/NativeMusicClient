@@ -12,6 +12,17 @@ SUBSONIC_USER=username
 SUBSONIC_PASSWORD=password
 ```
 
+To run the app against a fast, fully local fake backend instead of a real
+server, add:
+
+```
+DUMMY_BACKEND=true
+```
+
+The dummy backend serves 400 fake albums, 4000 fake tracks with unique
+generated covers, and plays a synthesized tone, so UI problems can be
+told apart from backend problems.
+
 ## Architecture
 
 ### File and Module Types
