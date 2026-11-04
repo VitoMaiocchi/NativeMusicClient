@@ -33,7 +33,7 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.Complex
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.simple.Simple
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.ConnectivityMonitor
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.toApi
-import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -57,7 +57,6 @@ class MediaRepositoryImpl(
     private val simple = Simple(remote, local, cache) { track -> sources.isAvailableOffline(track.toApi()) }
     private val actions = Actions(remote, local)
     private val monitor = ConnectivityMonitor(remote, changes = networkChanges)
-    private val offlineFlags = ConcurrentHashMap<String, Boolean>()
 
     private val sharedOffline: StateFlow<Boolean> = monitor.offline
         .stateIn(cache.scope, SharingStarted.WhileSubscribed(OFFLINE_KEEP_ALIVE_MS), false)
@@ -110,9 +109,8 @@ class MediaRepositoryImpl(
 
     private fun <T : MediaItem> Flow<LazyList<T>>.withCurrentOfflineList(): Flow<LazyList<T>> = channelFlow {
         val latest = MutableStateFlow<LazyList<T>?>(null)
-        val updates = launch {
+        val updates = launch(start = CoroutineStart.UNDISPATCHED) {
             offlineUpdates.collect {
-                offlineFlags.clear()
                 latest.value?.let { send(it.withCurrentOfflineList()) }
             }
         }
@@ -128,9 +126,8 @@ class MediaRepositoryImpl(
 
     private fun <T : MediaItem> Flow<T?>.withCurrentOfflineItem(): Flow<T?> = channelFlow {
         val latest = MutableStateFlow<ItemValue<T?>?>(null)
-        val updates = launch {
+        val updates = launch(start = CoroutineStart.UNDISPATCHED) {
             offlineUpdates.collect {
-                offlineFlags.clear()
                 latest.value?.let { send(it.value?.withCurrentOfflineFlag()) }
             }
         }
@@ -154,9 +151,8 @@ class MediaRepositoryImpl(
 
                 override fun observe(): Flow<T?> = channelFlow {
                     val latest = MutableStateFlow<ItemValue<T?>?>(entry.peek()?.let(::ItemValue))
-                    val updates = launch {
+                    val updates = launch(start = CoroutineStart.UNDISPATCHED) {
                         offlineUpdates.collect {
-                            offlineFlags.clear()
                             latest.value?.let { send(it.value?.withCurrentOfflineFlag()) }
                         }
                     }
@@ -181,8 +177,7 @@ class MediaRepositoryImpl(
     @Suppress("UNCHECKED_CAST")
     private fun <T : MediaItem> T.withCurrentOfflineFlag(): T {
         if (this !is Track) return this
-        val available = offlineFlags[id]
-            ?: sources.isAvailableOffline(this).also { offlineFlags[id] = it }
+        val available = sources.isAvailableOffline(this)
         return if (offline == available) this else copy(offline = available) as T
     }
 

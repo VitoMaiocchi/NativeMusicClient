@@ -75,6 +75,7 @@ import ch.vitomaiocchi.navidromeclient.ui.util.AlbumArt
 import ch.vitomaiocchi.navidromeclient.ui.util.AlbumArtBlurred
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberAccentColor
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 @Composable
 internal fun PlayerWidget(
@@ -433,7 +434,7 @@ private fun ElapsedText(
     modifier: Modifier = Modifier,
 ) {
     val seconds by remember { derivedStateOf { position().inWholeSeconds } }
-    Text(formatDuration(Duration.seconds(seconds)), style = style, modifier = modifier)
+    Text(formatDuration(seconds.seconds), style = style, modifier = modifier)
 }
 
 private fun progressOf(position: Duration, duration: Duration): Float =

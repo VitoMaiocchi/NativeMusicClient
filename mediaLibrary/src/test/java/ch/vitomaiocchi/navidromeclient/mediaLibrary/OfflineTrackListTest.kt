@@ -85,10 +85,10 @@ class OfflineTrackListTest {
         val rows = withTimeout(10_000) { repository.getList(list).first { it.size == TOTAL } }
         remote.online = false
 
-        assertNull(withTimeout(10_000) { rows[60].observe().last() })
-        assertEquals(1, remote.attempts(offset = 50))
-        assertNull(withTimeout(10_000) { rows[61].observe().last() })
-        assertEquals(1, remote.attempts(offset = 50))
+        assertNull(withTimeout(10_000) { rows[SECOND_PAGE].observe().last() })
+        assertEquals(1, remote.attempts(offset = SECOND_PAGE))
+        assertNull(withTimeout(10_000) { rows[SECOND_PAGE + 1].observe().last() })
+        assertEquals(1, remote.attempts(offset = SECOND_PAGE))
     }
 
     @Test
@@ -98,14 +98,14 @@ class OfflineTrackListTest {
         val rows = withTimeout(10_000) { repository.getList(list).first { it.size == TOTAL } }
 
         remote.online = false
-        assertNull(withTimeout(10_000) { rows[60].observe().last() })
-        assertEquals(1, remote.attempts(offset = 50))
+        assertNull(withTimeout(10_000) { rows[SECOND_PAGE].observe().last() })
+        assertEquals(1, remote.attempts(offset = SECOND_PAGE))
 
         remote.online = true
         repository.refresh(list)
 
-        awaitUntil { withTimeout(5_000) { rows[60].observe().last() }?.id == "track-60" }
-        assertEquals(2, remote.attempts(offset = 50))
+        awaitUntil { withTimeout(5_000) { rows[SECOND_PAGE].observe().last() }?.id == "track-$SECOND_PAGE" }
+        assertEquals(2, remote.attempts(offset = SECOND_PAGE))
     }
 
     private class FakeRemote(var online: Boolean = true) : RemoteLibrary {
@@ -161,7 +161,8 @@ class OfflineTrackListTest {
     }
 
     private companion object {
-        const val TOTAL = 120
+        const val TOTAL = 400
+        const val SECOND_PAGE = 200
 
         fun track(position: Int) = LibTrack(
             id = "track-$position",

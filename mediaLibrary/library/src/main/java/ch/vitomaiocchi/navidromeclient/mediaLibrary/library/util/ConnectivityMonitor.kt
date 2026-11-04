@@ -61,7 +61,7 @@ internal class ConnectivityMonitor(
     }
 }
 
-internal fun networkChanges(context: Context): Flow<Unit> = callbackFlow {
+fun networkChanges(context: Context): Flow<Unit> = callbackFlow {
     val manager = context.getSystemService(ConnectivityManager::class.java)
     val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {

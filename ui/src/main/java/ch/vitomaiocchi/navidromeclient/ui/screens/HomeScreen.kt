@@ -174,7 +174,7 @@ internal fun HomeScreen(
                         .graphicsLayer {
                             translationY = lerp(
                                 screenPx - miniPx - navPx,
-                                -navPx,
+                                0f,
                                 factor().coerceIn(0f, 1f),
                             )
                         }
