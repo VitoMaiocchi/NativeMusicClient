@@ -88,8 +88,8 @@ internal fun HomeScreen(
     miniPlayerHeight: Dp = 60.dp,
     navigationHeight: Dp = 80.dp,
 ) {
-    val track by player.currentTrack.collectAsState(initial = null)
-    val playerActive = track != null
+    val trackState = player.currentTrack.collectAsState(initial = null)
+    val playerActive by remember(player, trackState) { derivedStateOf { trackState.value != null } }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(AppColors.background)) {
         val density = LocalDensity.current
@@ -111,15 +111,15 @@ internal fun HomeScreen(
             )
         }
 
-        SideEffect {
-            state.updateAnchors(
-                DraggableAnchors {
-                    PlayerSheet.Collapsed at 0f
-                    PlayerSheet.Expanded at -growth
-                    PlayerSheet.Queue at -2 * growth
-                }
-            )
+        val anchors = remember(growth) {
+            DraggableAnchors {
+                PlayerSheet.Collapsed at 0f
+                PlayerSheet.Expanded at -growth
+                PlayerSheet.Queue at -2 * growth
+            }
         }
+
+        SideEffect { state.updateAnchors(anchors) }
 
         fun factor(): Float {
             if (!playerActive) return 0f
@@ -129,6 +129,7 @@ internal fun HomeScreen(
 
         val showMini by remember(growth, playerActive) { derivedStateOf { factor() < ExpandFade } }
         val showFull by remember(growth, playerActive) { derivedStateOf { factor() > 0f } }
+        val showQueue by remember(growth, playerActive) { derivedStateOf { factor() > 1f } }
 
         LaunchedEffect(playerActive) {
             if (!playerActive) nav.changePlayerState(PlayerSheet.Collapsed)
@@ -138,14 +139,11 @@ internal fun HomeScreen(
         LaunchedEffect(state) {
             snapshotFlow { state.settledValue }.collect { nav.changePlayerState(it) }
         }
-
-        BackHandler(enabled = nav.playerState != PlayerSheet.Collapsed || nav.pageStack.size > 1) {
-            when (nav.playerState) {
-                PlayerSheet.Queue -> nav.changePlayerState(PlayerSheet.Expanded)
-                PlayerSheet.Expanded -> nav.changePlayerState(PlayerSheet.Collapsed)
-                PlayerSheet.Collapsed -> nav.popPage()
-            }
+        LaunchedEffect(showQueue) {
+            if (!showQueue) reordering = false
         }
+
+        NavigationBackHandler(nav)
 
         Box(
             Modifier
@@ -194,6 +192,7 @@ internal fun HomeScreen(
             )
         }
 
+        val onReorderingChange = remember { { value: Boolean -> reordering = value } }
         val connection = remember(state, growth) {
             SheetConnection(state, queueOffset = -2 * growth, isReordering = { reordering })
         }
@@ -203,13 +202,25 @@ internal fun HomeScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxSize()
+                .then(if (showQueue) Modifier else Modifier.height(0.dp))
                 .graphicsLayer {
                     val revealed = (factor() - 1f).coerceIn(0f, 1f)
                     translationY = (1f - revealed) * screenPx
                 }
                 .nestedScroll(connection),
-            onReorderingChange = { reordering = it },
+            onReorderingChange = onReorderingChange,
         )
+    }
+}
+
+@Composable
+private fun NavigationBackHandler(nav: AppNavigationViewModel) {
+    BackHandler(enabled = nav.playerState != PlayerSheet.Collapsed || nav.pageStack.size > 1) {
+        when (nav.playerState) {
+            PlayerSheet.Queue -> nav.changePlayerState(PlayerSheet.Expanded)
+            PlayerSheet.Expanded -> nav.changePlayerState(PlayerSheet.Collapsed)
+            PlayerSheet.Collapsed -> nav.popPage()
+        }
     }
 }
 
@@ -280,7 +291,7 @@ private fun AppPageWidget(nav: AppNavigationViewModel, library: MediaLibrary, pl
                 .collectAsState(initial = null)
             TrackListPage(
                 title = album?.name ?: "Album",
-                trackList = TrackList.Album(page.albumId),
+                trackList = remember(page.albumId) { TrackList.Album(page.albumId) },
                 nav = nav,
                 library = library,
                 player = player,
@@ -294,7 +305,7 @@ private fun AppPageWidget(nav: AppNavigationViewModel, library: MediaLibrary, pl
                 .collectAsState(initial = null)
             TrackListPage(
                 title = playlist?.name ?: "Playlist",
-                trackList = TrackList.Playlist(page.playlistId),
+                trackList = remember(page.playlistId) { TrackList.Playlist(page.playlistId) },
                 nav = nav,
                 library = library,
                 player = player,

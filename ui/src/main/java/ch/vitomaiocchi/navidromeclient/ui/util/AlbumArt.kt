@@ -50,7 +50,6 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.paletteOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 
 private const val PlaylistCoverPixels = 1024
@@ -67,13 +66,19 @@ internal fun AlbumArt(
     corner: Dp = 0.dp,
     contentDescription: String? = null,
     blurredBackdrop: Boolean = false,
+    side: Dp? = null,
 ) {
-    BoxWithConstraints(modifier.clip(RoundedCornerShape(corner))) {
-        val side = minOf(maxWidth, maxHeight)
-        if (side <= 0.dp || side == Dp.Infinity) {
+    val artModifier = modifier.clip(RoundedCornerShape(corner))
+    if (side != null) {
+        Box(artModifier) { SizedArt(item, library, side, contentDescription, blurredBackdrop) }
+        return
+    }
+    BoxWithConstraints(artModifier) {
+        val measured = minOf(maxWidth, maxHeight)
+        if (measured <= 0.dp || measured == Dp.Infinity) {
             PlaceholderArt(Modifier.fillMaxSize())
         } else {
-            SizedArt(item, library, side, contentDescription, blurredBackdrop)
+            SizedArt(item, library, measured, contentDescription, blurredBackdrop)
         }
     }
 }
@@ -91,14 +96,21 @@ private fun SizedArt(
         return
     }
 
-    val low = rememberCoverArt(library, item, AppSizes.trackAlbumArt)
-        .collectAsState(CoverArt.Loading).value
     val small = side <= AppSizes.trackAlbumArt
-    val high = (if (small) null else rememberCoverArt(library, item, side))
-        ?.collectAsState(CoverArt.Loading)?.value
+    val lowArt = if (small || blurredBackdrop) {
+        rememberCoverArt(library, item, AppSizes.trackAlbumArt)
+            .collectAsState(CoverArt.Loading).value
+    } else {
+        CoverArt.Loading
+    }
+    val highArt = if (small) {
+        CoverArt.Loading
+    } else {
+        rememberCoverArt(library, item, side).collectAsState(CoverArt.Loading).value
+    }
 
-    val lowBitmap = (low as? CoverArt.Ready)?.bitmap
-    val highBitmap = (high as? CoverArt.Ready)?.bitmap
+    val lowBitmap = (lowArt as? CoverArt.Ready)?.bitmap
+    val highBitmap = (highArt as? CoverArt.Ready)?.bitmap
 
     Box(Modifier.fillMaxSize()) {
         PlaceholderArt(Modifier.fillMaxSize())
@@ -116,8 +128,9 @@ private fun SizedArt(
 @Composable
 private fun CoverImage(bitmap: android.graphics.Bitmap?, contentDescription: String?, blurred: Boolean) {
     if (bitmap == null) return
+    val image = remember(bitmap) { bitmap.asImageBitmap() }
     Image(
-        bitmap = bitmap.asImageBitmap(),
+        bitmap = image,
         contentDescription = contentDescription,
         modifier = Modifier
             .fillMaxSize()
@@ -158,16 +171,14 @@ internal fun AlbumArtBlurred(
 
 @Composable
 internal fun rememberAccentColor(item: MediaItem?, library: MediaLibrary): Color? {
-    val art = if (item == null || item.coverArt.isBlank()) {
-        flowOf(CoverArt.Missing)
-    } else {
-        rememberCoverArt(library, item, AppSizes.trackAlbumArt)
-    }.collectAsState(CoverArt.Loading).value
-    val bitmap = (art as? CoverArt.Ready)?.bitmap ?: return null
     val key = item?.coverArt?.takeIf { it.isNotBlank() } ?: item?.id.orEmpty()
     var swatch by remember(key) { mutableStateOf(accentCache.get(key)) }
+    if (item == null || item.coverArt.isBlank() || swatch != null) return swatch
+
+    val art = rememberCoverArt(library, item, AppSizes.trackAlbumArt).collectAsState(CoverArt.Loading).value
+    val bitmap = (art as? CoverArt.Ready)?.bitmap
     LaunchedEffect(key, bitmap) {
-        if (swatch != null) return@LaunchedEffect
+        if (bitmap == null) return@LaunchedEffect
         val color = withContext(Dispatchers.Default) { accentOf(bitmap) } ?: return@LaunchedEffect
         accentCache.put(key, color)
         swatch = color

@@ -65,7 +65,7 @@ private fun ListItem(
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AlbumArt(cover, library, Modifier.size(artSize), corner = corner)
+        AlbumArt(cover, library, Modifier.size(artSize), corner = corner, side = artSize)
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             if (title == null) {

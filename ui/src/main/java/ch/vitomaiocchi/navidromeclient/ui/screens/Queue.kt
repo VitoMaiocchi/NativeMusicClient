@@ -284,7 +284,7 @@ internal class QueueRows {
             incoming += QueueRow(keys.getOrPut(entry) { "q${nextKey++}" }, entry, null, false)
         }
 
-        if (drawn.toList() != incoming) {
+        if (drawn.size != incoming.size || incoming.indices.any { drawn[it] != incoming[it] }) {
             drawn.clear()
             drawn.addAll(incoming)
         }

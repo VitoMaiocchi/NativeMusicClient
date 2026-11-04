@@ -72,8 +72,6 @@ private val CacheSortOrder = SortOrder.DESCENDING
 internal fun SettingsPage(library: MediaLibrary) {
     val cache by rememberFlow(library) { library.getOfflineCacheSize() }
         .collectAsState(initial = emptyList<Triple<AbstractList<*>, Int, Int>>())
-    val downloading by rememberFlow(library) { library.currentlyDownloading() }
-        .collectAsState(initial = Triple<Track?, Int, Int>(null, 0, 0))
 
     var addingList by rememberSaveable { mutableStateOf(false) }
 
@@ -148,10 +146,7 @@ internal fun SettingsPage(library: MediaLibrary) {
             item { Spacer(Modifier.height(8.dp)) }
 
             item { Text("Downloading", style = AppTextStyles.sectionTitle) }
-            item {
-                val (track, current, total) = downloading
-                DownloadingRow(title = track?.title, current = current, total = total)
-            }
+            item { DownloadingSection(library) }
         }
     }
 
@@ -260,6 +255,14 @@ private fun CachePriorityRow(
             )
         }
     }
+}
+
+@Composable
+private fun DownloadingSection(library: MediaLibrary) {
+    val downloading by rememberFlow(library) { library.currentlyDownloading() }
+        .collectAsState(initial = Triple<Track?, Int, Int>(null, 0, 0))
+    val (track, current, total) = downloading
+    DownloadingRow(title = track?.title, current = current, total = total)
 }
 
 @Composable
