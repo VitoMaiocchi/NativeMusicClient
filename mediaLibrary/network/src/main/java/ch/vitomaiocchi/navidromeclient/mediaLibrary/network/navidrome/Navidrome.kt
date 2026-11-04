@@ -23,6 +23,8 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -47,22 +49,22 @@ class Navidrome(
     @Volatile
     private var token: String? = null
 
-    suspend fun login(): NavidromeAuthDto {
+    suspend fun login(): NavidromeAuthDto = withContext(Dispatchers.IO) {
         val body = ndJson.encodeToString(
             NavidromeCredentialsDto.serializer(),
             NavidromeCredentialsDto(username, password),
         ).jsonBody()
         val resp = http.newCall(Request.Builder().url("$baseUrl/auth/login").post(body).build()).execute()
-        return resp.use { parseAuth(it) }
+        resp.use { parseAuth(it) }
     }
 
-    suspend fun createAdmin(username: String, password: String): NavidromeAuthDto {
+    suspend fun createAdmin(username: String, password: String): NavidromeAuthDto = withContext(Dispatchers.IO) {
         val body = ndJson.encodeToString(
             NavidromeCredentialsDto.serializer(),
             NavidromeCredentialsDto(username, password),
         ).jsonBody()
         val resp = http.newCall(Request.Builder().url("$baseUrl/auth/createAdmin").post(body).build()).execute()
-        return resp.use { parseAuth(it) }
+        resp.use { parseAuth(it) }
     }
 
     fun clearToken() {
@@ -384,7 +386,7 @@ class Navidrome(
         val request = Request.Builder()
             .url("$baseUrl/api/events")
             .header("Accept", "text/event-stream")
-            .header("x-nd-authorization", "Bearer ${ensureTokenBlocking()}")
+            .header("x-nd-authorization", "Bearer ${ensureToken()}")
             .build()
         val call = http.newCall(request)
         call.enqueue(object : Callback {
@@ -529,22 +531,6 @@ class Navidrome(
         token ?: login().token ?: throw IOException("Navidrome login failed")
     }
 
-    private fun ensureTokenBlocking(): String {
-        token?.let { return it }
-        val body = ndJson.encodeToString(
-            NavidromeCredentialsDto.serializer(),
-            NavidromeCredentialsDto(username, password),
-        ).jsonBody()
-        return http.newCall(Request.Builder().url("$baseUrl/auth/login").post(body).build()).execute().use { resp ->
-            val auth = if (resp.isSuccessful) {
-                ndJson.decodeFromString(NavidromeAuthDto.serializer(), resp.body?.string().orEmpty())
-            } else {
-                throw IOException("login HTTP ${resp.code}")
-            }
-            auth.token?.also { token = it } ?: throw IOException("Navidrome login failed")
-        }
-    }
-
     private fun parseAuth(resp: Response): NavidromeAuthDto {
         if (!resp.isSuccessful) {
             val code = resp.code
@@ -569,7 +555,8 @@ class Navidrome(
         mediaFile = ndJson.decodeFromString(NavidromeSongDto.serializer(), toString()),
     )
 
-    private fun JsonObject.stringValue(key: String): String = this[key]?.toString()?.trim('"').orEmpty()
+    private fun JsonObject.stringValue(key: String): String =
+        (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
 
     private fun String.jsonBody(): RequestBody = toRequestBody("application/json".toMediaType())
 

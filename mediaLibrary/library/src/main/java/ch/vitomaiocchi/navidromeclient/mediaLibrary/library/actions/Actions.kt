@@ -11,6 +11,11 @@ Write operations for the library: rating, starring and scrobbling. Each keeps th
 
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.actions
 
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.LocalLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
 import kotlin.time.Duration
@@ -20,17 +25,23 @@ internal class Actions(
     private val local: LocalLibrary,
 ) {
 
-    suspend fun setRating(id: String, rating: Int) {
-        local.track(id)?.let { row ->
-            return writeRating(id, rating, row.userRating) { local.updateTrack(row.copy(userRating = it)) }
+    suspend fun setRating(item: MediaItem, rating: Int) {
+        when (item) {
+            is Track -> local.track(item.id)?.let { row ->
+                return writeRating(item.id, rating, row.userRating) { local.updateTrack(row.copy(userRating = it)) }
+            }
+
+            is Album -> local.album(item.id)?.let { row ->
+                return writeRating(item.id, rating, row.userRating) { local.updateAlbum(row.copy(userRating = it)) }
+            }
+
+            is Artist -> local.artist(item.id)?.let { row ->
+                return writeRating(item.id, rating, row.userRating) { local.updateArtist(row.copy(userRating = it)) }
+            }
+
+            is Playlist -> return
         }
-        local.album(id)?.let { row ->
-            return writeRating(id, rating, row.userRating) { local.updateAlbum(row.copy(userRating = it)) }
-        }
-        local.artist(id)?.let { row ->
-            return writeRating(id, rating, row.userRating) { local.updateArtist(row.copy(userRating = it)) }
-        }
-        remote.setRating(id, rating)
+        remote.setRating(item.id, rating)
     }
 
     private suspend fun writeRating(
@@ -48,12 +59,16 @@ internal class Actions(
         }
     }
 
-    suspend fun setStarred(id: String, starred: Boolean) {
-        remote.setStarred(id, starred)
+    suspend fun setStarred(item: MediaItem, starred: Boolean) {
+        if (item is Playlist) return
+        remote.setStarred(item.id, starred)
         val at = if (starred) System.currentTimeMillis() else null
-        local.track(id)?.let { return local.updateTrack(it.copy(starredAt = at)) }
-        local.album(id)?.let { return local.updateAlbum(it.copy(starredAt = at)) }
-        local.artist(id)?.let { local.updateArtist(it.copy(starredAt = at)) }
+        when (item) {
+            is Track -> local.track(item.id)?.let { local.updateTrack(it.copy(starredAt = at)) }
+            is Album -> local.album(item.id)?.let { local.updateAlbum(it.copy(starredAt = at)) }
+            is Artist -> local.artist(item.id)?.let { local.updateArtist(it.copy(starredAt = at)) }
+            is Playlist -> Unit
+        }
     }
 
     suspend fun scrobble(trackId: String, timestamp: Duration) {

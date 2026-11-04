@@ -49,7 +49,7 @@ class MediaSessionHost(
     private var serviceStarted = false
 
     override fun attach(player: Player) {
-        release()
+        detach(stopService = false)
         val sessionPlayer = QueueSessionPlayer(Looper.getMainLooper(), player, artwork::metadataFor)
         val session = MediaSession.Builder(appContext, sessionPlayer)
             .setId(SESSION_ID)
@@ -77,6 +77,7 @@ class MediaSessionHost(
                         serviceStarted = true
                         PlayerSessionService.start(appContext)
                     }
+                    if (snapshot.state == PlayerState.STOPPED) serviceStarted = false
                 }
             }
             launch {
@@ -90,6 +91,10 @@ class MediaSessionHost(
     }
 
     override fun release() {
+        detach(stopService = true)
+    }
+
+    private fun detach(stopService: Boolean) {
         val wasAttached = mediaSession != null
         syncJob?.cancel()
         syncJob = null
@@ -100,7 +105,7 @@ class MediaSessionHost(
         }
         mediaSession = null
         serviceStarted = false
-        if (wasAttached) PlayerSessionService.stop(appContext)
+        if (stopService && wasAttached) PlayerSessionService.stop(appContext)
     }
 
     private fun sessionActivity(): PendingIntent? =

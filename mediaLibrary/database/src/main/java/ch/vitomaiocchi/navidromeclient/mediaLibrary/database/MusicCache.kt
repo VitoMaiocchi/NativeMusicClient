@@ -90,6 +90,10 @@ private class CacheDbHelper(context: Context) : SQLiteOpenHelper(
     null,
     SCHEMA_VERSION,
 ) {
+    init {
+        setWriteAheadLoggingEnabled(true)
+    }
+
     override fun onCreate(db: SQLiteDatabase) = createSchema(db)
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = resetSchema(db)

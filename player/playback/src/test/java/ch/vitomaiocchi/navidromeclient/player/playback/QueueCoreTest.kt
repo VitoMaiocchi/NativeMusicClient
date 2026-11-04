@@ -154,6 +154,19 @@ class QueueCoreTest {
     }
 
     @Test
+    fun `a slice of the queued rows resolves the rows it claims`() = runBlocking {
+        val core = QueueCore()
+        core.start(FakeLazyList((0..19).map { entry(it) }), index = 0)
+        core.setCurrent(testTrack(0))
+        core.add(testTrack(99))
+        val queued = core.snapshot().activeQueue
+        assertEquals(listOf("track99"), ids(queued))
+        val passive = core.snapshot().passiveQueue
+        assertEquals(19, passive.size)
+        assertEquals(listOf("track15", "track16"), ids(passive.slice(14, 2)))
+        assertEquals(listOf("track1", "track2"), ids(passive.slice(0, 2)))
+    }
+    @Test
     fun `clear leaves an empty queue with no tracklist`() = runBlocking {
         val core = QueueCore()
         core.start(listOfTracks(1, 2), index = 0)

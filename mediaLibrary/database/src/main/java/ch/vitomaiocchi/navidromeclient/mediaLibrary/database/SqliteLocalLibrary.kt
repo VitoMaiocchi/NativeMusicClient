@@ -52,7 +52,7 @@ class SqliteLocalLibrary(private val cache: MusicCache) : LocalLibrary {
             )
 
             is TrackList.Library -> cache.query(
-                "SELECT * FROM tracks ${filter("(title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\')", trackList.query)} " +
+                "SELECT * FROM tracks ${libraryWhere(trackList.sortType, "(title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\')", trackList.query)} " +
                     "ORDER BY ${orderColumn(trackList.sortType)} " +
                     "${direction(trackList.sortOrder)}, id ASC LIMIT ? OFFSET ?",
                 filterArgs(trackList.query, 2) + page,
@@ -73,7 +73,7 @@ class SqliteLocalLibrary(private val cache: MusicCache) : LocalLibrary {
             )
 
             is AlbumList.Library -> cache.query(
-                "SELECT * FROM albums ${filter("(name LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\')", albumList.query)} " +
+                "SELECT * FROM albums ${libraryWhere(albumList.sortType, "(name LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\')", albumList.query)} " +
                     "ORDER BY ${orderColumn(albumList.sortType)} ${direction(albumList.sortOrder)}, " +
                     "id ASC LIMIT ? OFFSET ?",
                 filterArgs(albumList.query, 2) + page,
@@ -86,7 +86,7 @@ class SqliteLocalLibrary(private val cache: MusicCache) : LocalLibrary {
         if (size <= 0 || offset < 0) return@io emptyList()
         when (artistList) {
             is ArtistList.Library -> cache.query(
-                "SELECT * FROM artists ${filter("(name LIKE ? ESCAPE '\\')", artistList.query)} " +
+                "SELECT * FROM artists ${libraryWhere(artistList.sortType, "(name LIKE ? ESCAPE '\\')", artistList.query)} " +
                     "ORDER BY ${orderColumn(artistList.sortType)} ${direction(artistList.sortOrder)}, " +
                     "id ASC LIMIT ? OFFSET ?",
                 filterArgs(artistList.query, 1) + arrayOf("$size", "$offset"),
@@ -103,7 +103,7 @@ class SqliteLocalLibrary(private val cache: MusicCache) : LocalLibrary {
             is TrackList.Playlist ->
                 count("SELECT COUNT(*) FROM playlist_tracks WHERE playlistId = ?", arrayOf(trackList.playlistId))
             is TrackList.Library -> count(
-                "SELECT COUNT(*) FROM tracks ${filter("(title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\')", trackList.query)}",
+                "SELECT COUNT(*) FROM tracks ${libraryWhere(trackList.sortType, "(title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\')", trackList.query)}",
                 filterArgs(trackList.query, 2),
             )
         }
@@ -114,7 +114,7 @@ class SqliteLocalLibrary(private val cache: MusicCache) : LocalLibrary {
             is AlbumList.Artist ->
                 count("SELECT COUNT(*) FROM albums WHERE artistId = ?", arrayOf(albumList.artistId))
             is AlbumList.Library -> count(
-                "SELECT COUNT(*) FROM albums ${filter("(name LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\')", albumList.query)}",
+                "SELECT COUNT(*) FROM albums ${libraryWhere(albumList.sortType, "(name LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\')", albumList.query)}",
                 filterArgs(albumList.query, 2),
             )
         }
@@ -123,7 +123,7 @@ class SqliteLocalLibrary(private val cache: MusicCache) : LocalLibrary {
     override suspend fun getArtistsSize(artistList: ArtistList): Int = io {
         when (artistList) {
             is ArtistList.Library -> count(
-                "SELECT COUNT(*) FROM artists ${filter("(name LIKE ? ESCAPE '\\')", artistList.query)}",
+                "SELECT COUNT(*) FROM artists ${libraryWhere(artistList.sortType, "(name LIKE ? ESCAPE '\\')", artistList.query)}",
                 filterArgs(artistList.query, 1),
             )
         }
@@ -211,8 +211,12 @@ private fun direction(order: SortOrder): String =
 private fun likeEscape(value: String): String =
     value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
-private fun filter(clause: String, query: String): String =
-    if (query.isBlank()) "" else "WHERE $clause"
+private fun libraryWhere(sortType: SortType, clause: String, query: String): String {
+    val conditions = ArrayList<String>(2)
+    if (sortType == SortType.STARRED_DATE) conditions += "starredAt IS NOT NULL"
+    if (query.isNotBlank()) conditions += clause
+    return if (conditions.isEmpty()) "" else "WHERE " + conditions.joinToString(" AND ")
+}
 
 private fun filterArgs(query: String, count: Int): Array<String> {
     val needle = query.trim()

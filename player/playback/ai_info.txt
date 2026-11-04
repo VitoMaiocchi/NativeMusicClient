@@ -7,4 +7,9 @@ DEPENDS ON: :interfaces, :player:interfaces, coroutines
 NOTES:
 - Owns the queue and all policy; the engine only ever plays the current item.
 - Encodes the queue to an opaque string for :player:store.
+- Persistence runs through a conflated channel on a private IO scope; the queue text is
+  encoded once per queue revision, so position-only saves reuse the cached string.
+- Every async op (play/advance/retry/restore) captures a generation counter and aborts when
+  a user action bumps it; pause/previous also cancel stale retry jobs.
+- QueueLazyList answers row lookups by binary search over cached prefix sums.
 - Unit tests here cover the controller, queue, resilience, offline behavior and persistence.

@@ -87,9 +87,9 @@ class MediaRepositoryImpl(
     override fun <T : MediaItem> getItem(id: String): Flow<T?> =
         (simple.item<MediaItem>(id) as Flow<T?>).withCurrentOfflineItem()
 
-    override suspend fun setRating(item: MediaItem, rating: Int) = actions.setRating(item.id, rating)
+    override suspend fun setRating(item: MediaItem, rating: Int) = actions.setRating(item, rating)
 
-    override suspend fun setStarred(item: MediaItem, starred: Boolean) = actions.setStarred(item.id, starred)
+    override suspend fun setStarred(item: MediaItem, starred: Boolean) = actions.setStarred(item, starred)
 
     override suspend fun scrobble(track: Track, timestamp: Duration) =
         actions.scrobble(track.id, timestamp)

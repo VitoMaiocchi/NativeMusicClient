@@ -50,6 +50,15 @@ class PlaybackCodecTest {
     }
 
     @Test
+    fun `payloads written with the single line queue field still decode`() {
+        val queue = "Q1\nA|0"
+        val encoded = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(queue.toByteArray(Charsets.UTF_8))
+        val stored = PlaybackCodec.decode("P1\nQ|$encoded\nL|E\nT|5\nW|0")
+        assertEquals(StoredPlayback(queue, TrackList.Empty, 5.milliseconds, false), stored)
+    }
+
+    @Test
     fun `malformed payloads are rejected`() {
         assertNull(PlaybackCodec.decode(""))
         assertNull(PlaybackCodec.decode("garbage"))

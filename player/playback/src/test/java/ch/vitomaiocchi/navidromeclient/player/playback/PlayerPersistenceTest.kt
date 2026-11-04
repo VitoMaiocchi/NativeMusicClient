@@ -147,6 +147,40 @@ class PlayerPersistenceTest {
     }
 
     @Test
+    fun `rapid saves are conflated so only the newest snapshot reaches the store`() = runTest {
+        val library = FakeLibrary(tracks(10))
+        val store = InMemoryPlayerStore()
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine, store)
+        player.play(list, 0)
+        runCurrent()
+        val savesAfterPlay = store.saveCount
+        player.seekTo(10.seconds)
+        player.seekTo(20.seconds)
+        player.seekTo(30.seconds)
+        runCurrent()
+        assertEquals(30.seconds, store.saved?.position)
+        assertTrue(store.saveCount - savesAfterPlay < 3)
+    }
+    @Test
+    fun `the position and queue are stored when the player is released`() = runTest {
+        val library = FakeLibrary(tracks(10))
+        val store = InMemoryPlayerStore()
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine, store)
+        player.play(list, 0)
+        runCurrent()
+        advanceTimeBy(7.seconds)
+        runCurrent()
+        player.queueAdd(testTrack(50))
+        player.release()
+        runCurrent()
+        val saved = store.saved!!
+        assertEquals(7.seconds, saved.position)
+        assertTrue(saved.playWhenReady)
+        assertTrue(saved.queue.contains("Q1"))
+    }
+    @Test
     fun `the codec round trips queue segments history and current track`() {
         val tracks = tracks(8)
         val stored = StoredQueue(

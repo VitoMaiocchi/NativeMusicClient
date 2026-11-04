@@ -188,6 +188,19 @@ class PlaybackControllerTest {
     }
 
     @Test
+    fun `a buffer event while paused keeps the player paused`() = runTest {
+        val library = FakeLibrary(tracks(5))
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine)
+        player.play(list, 0)
+        runCurrent()
+        player.pause()
+        runCurrent()
+        engine.buffering()
+        runCurrent()
+        assertEquals(PlayerState.PAUSED, player.state.first())
+    }
+    @Test
     fun `seek stops at the ends of the track`() = runTest {
         val library = FakeLibrary(tracks(5))
         val engine = FakeAudioEngine { testScheduler.currentTime }

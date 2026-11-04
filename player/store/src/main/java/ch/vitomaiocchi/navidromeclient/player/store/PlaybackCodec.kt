@@ -34,6 +34,7 @@ internal object PlaybackCodec {
     }.joinToString("\n")
 
     fun decode(text: String): StoredPlayback? {
+        if (text.length > MAX_TEXT_LENGTH) return null
         val lines = text.split('\n')
         if (lines.firstOrNull() != VERSION) return null
 
@@ -62,6 +63,7 @@ internal object PlaybackCodec {
             val parts = line.split('|')
             try {
                 when (parts[0]) {
+                    "Q" -> queue = decodeText(parts[1])
                     "L" -> trackList = decodeList(parts) ?: return null
                     "T" -> positionMs = parts[1].toLong()
                     "W" -> playWhenReady = parts[1] == "1"
@@ -96,9 +98,15 @@ internal object PlaybackCodec {
         else -> null
     }
 
+    private val encoder = Base64.getUrlEncoder().withoutPadding()
+
+    private val decoder = Base64.getUrlDecoder()
+
     private fun encodeText(value: String): String =
-        Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(StandardCharsets.UTF_8))
+        encoder.encodeToString(value.toByteArray(StandardCharsets.UTF_8))
 
     private fun decodeText(value: String): String =
-        String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8)
+        String(decoder.decode(value), StandardCharsets.UTF_8)
+
+    private const val MAX_TEXT_LENGTH = 8 * 1024 * 1024
 }

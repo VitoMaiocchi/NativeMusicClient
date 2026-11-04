@@ -81,7 +81,13 @@ internal class PagedMemory<T : Any>(
     @Suppress("UNCHECKED_CAST")
     suspend fun read(offset: Int, size: Int): List<T> {
         if (offset < 0 || size <= 0) return emptyList()
-        val end = lock.withLock { knownTotal?.let { minOf(offset + size, it) } ?: (offset + size) }
+        val end = lock.withLock {
+            val requested = offset.toLong() + size
+            val limit = knownTotal?.toLong()
+            (if (limit != null) minOf(requested, limit) else requested)
+                .coerceAtMost(Int.MAX_VALUE.toLong())
+                .toInt()
+        }
         if (end <= offset) return emptyList()
 
         val firstPage = offset / PAGE_SIZE

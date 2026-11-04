@@ -53,6 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -89,6 +90,8 @@ private const val CONNECT_TIMEOUT_MS = 15_000
 private const val READ_TIMEOUT_MS = 30_000
 private const val COPY_BUFFER = 64 * 1024
 private const val COVER_MEMORY_BYTES = 32 * 1024 * 1024
+private const val COVER_FETCH_BATCH = 4
+private const val CACHE_REPORT_EVERY = 10
 
 internal typealias CoverLoader = suspend (url: String, size: Int) -> Bitmap?
 
@@ -135,6 +138,9 @@ class CoilMediaSources internal constructor(
 
     @Volatile
     private var generation = 0L
+
+    @Volatile
+    private var offlineAudio: Set<String>? = null
 
     private var reconcileJob: Job? = null
 
@@ -215,8 +221,21 @@ class CoilMediaSources internal constructor(
     override fun currentlyDownloading(): Flow<Triple<Track?, Int, Int>> = _downloading.asStateFlow()
 
     override fun isAvailableOffline(track: Track): Boolean {
-        val file = audioFile(track.id)
+        val names = offlineAudio
+        return if (names != null) audioFileName(track.id) in names else hasAudioFile(track.id)
+    }
+
+    private fun hasAudioFile(trackId: String): Boolean {
+        val file = audioFile(trackId)
         return file.isFile && file.length() > 0
+    }
+
+    private fun refreshOfflineAudio() {
+        val names = HashSet<String>()
+        audioDir.listFiles()?.forEach { file ->
+            if (file.isFile && file.length() > 0 && !file.name.endsWith(".part")) names += file.name
+        }
+        offlineAudio = names
     }
 
     private fun scheduleReconcile() {
@@ -248,6 +267,7 @@ class CoilMediaSources internal constructor(
         }
         ensureDirectories()
         cleanupTemporary()
+        refreshOfflineAudio()
         val online = hasNetwork(mediaLibrary)
 
         val previous = trackCounts
@@ -294,7 +314,7 @@ class CoilMediaSources internal constructor(
         var completed = 0
         if (missing.isNotEmpty()) {
             _downloading.value = Triple(missing.first(), 0, total)
-            for (track in missing) {
+            for ((position, track) in missing.withIndex()) {
                 currentCoroutineContext().ensureActive()
                 if (current != generation) return
                 if (maxBytes - used <= 0) break
@@ -316,6 +336,7 @@ class CoilMediaSources internal constructor(
                             if (temp.renameTo(target)) {
                                 used += target.length()
                                 completed++
+                                offlineAudio = (offlineAudio ?: emptySet()) + target.name
                                 publishOffline()
                             } else {
                                 temp.delete()
@@ -331,7 +352,7 @@ class CoilMediaSources internal constructor(
 
                     FetchResult.Failed -> temp.delete()
                 }
-                publishCacheReport(resolved)
+                if ((position + 1) % CACHE_REPORT_EVERY == 0) publishCacheReport(resolved)
             }
         }
 
@@ -471,9 +492,11 @@ class CoilMediaSources internal constructor(
             }
         }
         _coverIds.value = covers
-        for (cover in covers) {
+        for (batch in covers.chunked(COVER_FETCH_BATCH)) {
             currentCoroutineContext().ensureActive()
-            ensurePermanentCover(cover)
+            coroutineScope {
+                batch.forEach { cover -> launch { ensurePermanentCover(cover) } }
+            }
         }
         if (online) pruneCovers(covers)
     }
@@ -497,6 +520,7 @@ class CoilMediaSources internal constructor(
     private fun clearCaches() {
         deleteChildren(audioDir)
         deleteChildren(coverDir)
+        offlineAudio = emptySet()
         _coverIds.value = emptySet()
         _cacheSize.value = emptyList()
         _downloading.value = IDLE
@@ -506,7 +530,11 @@ class CoilMediaSources internal constructor(
     private fun pruneAudio(desired: Set<String>) {
         if (!audioDir.isDirectory) return
         val keep = desired.mapTo(HashSet()) { audioFileName(it) }
-        audioDir.listFiles()?.forEach { file -> if (file.name !in keep) file.delete() }
+        var removed = false
+        audioDir.listFiles()?.forEach { file ->
+            if (file.name !in keep && file.delete()) removed = true
+        }
+        if (removed) refreshOfflineAudio()
     }
 
     private fun pruneCovers(desired: Set<String>) {
@@ -517,6 +545,7 @@ class CoilMediaSources internal constructor(
 
     private fun trimToBudget(queue: List<Track>, maxBytes: Long) {
         var used = 0L
+        var removed = false
         for (track in queue) {
             val file = audioFile(track.id)
             if (!file.isFile) continue
@@ -524,9 +553,10 @@ class CoilMediaSources internal constructor(
             if (used + size <= maxBytes) {
                 used += size
             } else {
-                file.delete()
+                if (file.delete()) removed = true
             }
         }
+        if (removed) refreshOfflineAudio()
     }
 
     private fun audioBytes(queue: List<Track>): Long = queue.sumOf { track ->

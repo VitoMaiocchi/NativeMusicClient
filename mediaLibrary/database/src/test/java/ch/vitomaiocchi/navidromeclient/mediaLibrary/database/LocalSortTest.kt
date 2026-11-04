@@ -73,6 +73,41 @@ class LocalSortTest {
     }
 
     @Test
+    fun `a starred list only holds rows that carry a starred date`() = runBlocking {
+        library.updateTracks(IDS.map(::track).map { if (it.id == "a") it.copy(starredAt = null) else it })
+        library.updateAlbums(IDS.map(::album).map { if (it.id == "a") it.copy(starredAt = null) else it })
+        library.updateArtists(IDS.map(::artist).map { if (it.id == "a") it.copy(starredAt = null) else it })
+
+        for (order in SortOrder.entries) {
+            val expected = if (order == SortOrder.ASCENDING) listOf("b", "c") else listOf("c", "b")
+            assertEquals(expected, library.getTracks(TrackList.Library(SortType.STARRED_DATE, order, ""), 0, 10).map { it.id })
+            assertEquals(expected, library.getAlbums(AlbumList.Library(SortType.STARRED_DATE, order, ""), 0, 10).map { it.id })
+            assertEquals(expected, library.getArtists(ArtistList.Library(SortType.STARRED_DATE, order, ""), 0, 10).map { it.id })
+        }
+
+        assertEquals(2, library.getTracksSize(TrackList.Library(SortType.STARRED_DATE, SortOrder.ASCENDING, "")))
+        assertEquals(2, library.getAlbumsSize(AlbumList.Library(SortType.STARRED_DATE, SortOrder.ASCENDING, "")))
+        assertEquals(2, library.getArtistsSize(ArtistList.Library(SortType.STARRED_DATE, SortOrder.ASCENDING, "")))
+        assertEquals(3, library.getTracksSize(TrackList.Library(SortType.MOST_PLAYED, SortOrder.ASCENDING, "")))
+    }
+
+    @Test
+    fun `a starred search keeps both the starred and the query filter`() = runBlocking {
+        library.updateTracks(IDS.map(::track).map {
+            when (it.id) {
+                "a" -> it.copy(title = "Hello", starredAt = 1)
+                "b" -> it.copy(title = "Hello", starredAt = null)
+                else -> it
+            }
+        })
+
+        val list = TrackList.Library(SortType.STARRED_DATE, SortOrder.DESCENDING, "Hello")
+
+        assertEquals(listOf("a"), library.getTracks(list, 0, 10).map { it.id })
+        assertEquals(1, library.getTracksSize(list))
+    }
+
+    @Test
     fun `a playlist reads back its own order and an album filters by albumId`() = runBlocking {
         val tracks = IDS.map(::track)
         library.updateTracks(tracks)

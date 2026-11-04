@@ -7,6 +7,8 @@ ENTRY POINTS:
 DEPENDS ON: :interfaces, :mediaLibrary:interfaces
 NOTES:
 - There are no list-order tables; every list is derived with ORDER BY over the row tables.
+- STARRED_DATE lists describe the starred set: both the page query and the size count add "starredAt IS NOT NULL", ANDed with any text filter.
+- The file-backed cache runs with write-ahead logging so page reads are not blocked by reconcile writes.
 - The cache is disposable; a schema change drops it and repopulates from the server.
 BLOCKED ON TYPE I (not urgent):
 - LocalLibrary is upsert-only. Rows deleted or renamed on the server stay in SQLite forever and keep showing up offline. Needs a seam such as deleteTracks(ids) or replaceList(list, rows) on LocalLibrary so the library can drop ids missing from the newest full read.
