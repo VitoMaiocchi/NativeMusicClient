@@ -19,8 +19,10 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal class ArtworkMetadata(
@@ -75,10 +77,12 @@ internal class ArtworkMetadata(
             compress(ready.bitmap)
         }
 
-    private fun compress(bitmap: Bitmap): ByteArray? = runCatching {
-        ByteArrayOutputStream().use { output ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, ARTWORK_QUALITY, output)
-            output.toByteArray()
+    private suspend fun compress(bitmap: Bitmap): ByteArray? = runCatching {
+        withContext(Dispatchers.Default) {
+            ByteArrayOutputStream().use { output ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, ARTWORK_QUALITY, output)) return@withContext null
+                output.toByteArray()
+            }
         }
     }.getOrNull()
 

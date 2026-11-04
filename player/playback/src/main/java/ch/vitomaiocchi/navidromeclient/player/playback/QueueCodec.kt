@@ -47,6 +47,7 @@ internal object QueueCodec {
     }.joinToString("\n")
 
     fun decode(text: String): StoredQueue? {
+        if (text.length > MAX_TEXT_LENGTH) return null
         val lines = text.split('\n')
         if (lines.firstOrNull() != VERSION) return null
 
@@ -106,6 +107,8 @@ internal object QueueCodec {
 
     private fun unText(value: String): String =
         String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8)
+
+    private const val MAX_TEXT_LENGTH = 4 * 1024 * 1024
 
     private const val MAX_SEGMENTS = 10_000
 

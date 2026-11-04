@@ -43,11 +43,13 @@ class SessionTransportTest {
     }
 
     @Test
-    fun `prepare resumes a paused player but not a playing one`() {
+    fun `prepare resumes a paused player but not a playing or buffering one`() {
         transport.prepare(PlayerState.PAUSED)
         transport.prepare(PlayerState.PLAYING)
+        transport.prepare(PlayerState.BUFFERING)
+        transport.prepare(PlayerState.STOPPED)
 
-        assertEquals(listOf("play"), player.calls)
+        assertEquals(listOf("play", "play"), player.calls)
     }
 
     @Test

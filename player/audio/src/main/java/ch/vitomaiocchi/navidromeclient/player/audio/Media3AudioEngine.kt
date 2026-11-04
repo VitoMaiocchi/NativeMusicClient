@@ -41,7 +41,12 @@ class Media3AudioEngine(context: Context) : AudioEngine {
 
     private val appContext: Context = context.applicationContext
 
-    private val player: ExoPlayer = ExoPlayer.Builder(context)
+    private val factories = object : LinkedHashMap<SourceKey, MediaSource.Factory>(FACTORY_CACHE_SIZE, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<SourceKey, MediaSource.Factory>) =
+            size > FACTORY_CACHE_SIZE
+    }
+
+    private val player: ExoPlayer = ExoPlayer.Builder(appContext)
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -118,6 +123,7 @@ class Media3AudioEngine(context: Context) : AudioEngine {
     }
 
     override fun load(request: AudioRequest) {
+        interrupted = false
         val item = MediaItem.Builder()
             .setMediaId(request.mediaId)
             .setCustomCacheKey(request.mediaId)
@@ -146,6 +152,14 @@ class Media3AudioEngine(context: Context) : AudioEngine {
         }
 
     private fun mediaSourceFactory(headers: Map<String, String>, useCache: Boolean): MediaSource.Factory {
+        val key = SourceKey(headers, useCache)
+        synchronized(factories) {
+            factories[key]?.let { return it }
+            return buildSourceFactory(headers, useCache).also { factories[key] = it }
+        }
+    }
+
+    private fun buildSourceFactory(headers: Map<String, String>, useCache: Boolean): MediaSource.Factory {
         val upstream = DefaultDataSource.Factory(
             appContext,
             DefaultHttpDataSource.Factory()
@@ -184,7 +198,11 @@ class Media3AudioEngine(context: Context) : AudioEngine {
         player.release()
     }
 
+    private data class SourceKey(val headers: Map<String, String>, val useCache: Boolean)
+
     private companion object {
+        const val FACTORY_CACHE_SIZE = 4
+
         const val CONNECT_TIMEOUT_MS = 15_000
 
         const val READ_TIMEOUT_MS = 15_000

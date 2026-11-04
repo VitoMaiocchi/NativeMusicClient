@@ -7,5 +7,8 @@ ENTRY POINTS:
 DEPENDS ON: :interfaces, :player:interfaces, Media3
 NOTES:
 - QueueSessionPlayer exposes the queue as a read-only Media3 timeline and routes transport commands into playback.
-- ArtworkMetadata loads cover art and refreshes the timeline when it arrives.
+- ArtworkMetadata loads cover art and refreshes the timeline when it arrives; compression runs off the main thread.
+- prepare() only resumes PAUSED/STOPPED players; BUFFERING and PLAYING are left alone.
+- attach() tears down the old session without stopping the service, release() stops it, so a
+  re-attach never races a stop/start pair.
 - The service FQN and its manifest entry are load-bearing for :app.

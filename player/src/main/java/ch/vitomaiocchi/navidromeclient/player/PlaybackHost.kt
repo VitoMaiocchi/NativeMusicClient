@@ -79,8 +79,12 @@ object PlaybackHost {
             scope = scope,
         )
         val host = MediaSessionHost(context, scope, library)
-        host.attach(controller)
-        session = host
+        try {
+            host.attach(controller)
+            session = host
+        } catch (e: RuntimeException) {
+            host.release()
+        }
         return controller
     }
 }

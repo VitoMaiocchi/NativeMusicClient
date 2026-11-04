@@ -37,6 +37,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,8 +45,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 open class PlaybackController(
@@ -57,7 +57,7 @@ open class PlaybackController(
     private val retryDelay: (Int) -> Duration = { attempt ->
         DEFAULT_RETRY_BASE * (1 shl (attempt - 1).coerceIn(0, MAX_RETRY_SHIFT))
     },
-    persistDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val persistDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : Player {
 
     private val playerJob = SupervisorJob(scope.coroutineContext[Job])
@@ -66,8 +66,36 @@ open class PlaybackController(
             Log.w(TAG, "player task failed", error)
         },
     )
-    private val persistScope = CoroutineScope(SupervisorJob(playerJob) + persistDispatcher)
-    private val persistMutex = Mutex()
+    private val persistScope = CoroutineScope(
+        scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]) + persistDispatcher,
+    )
+    private val saveChannel = Channel<SaveTask>(Channel.CONFLATED)
+    private val saverJob: Job = persistScope.launch {
+        var encodedRevision = -1L
+        var encodedQueue = ""
+        for (task in saveChannel) {
+            val text = if (task.revision != encodedRevision) {
+                QueueCodec.encode(task.queue).also {
+                    encodedQueue = it
+                    encodedRevision = task.revision
+                }
+            } else {
+                encodedQueue
+            }
+            try {
+                store.save(
+                    StoredPlayback(
+                        queue = text,
+                        trackList = task.trackList,
+                        position = task.position,
+                        playWhenReady = task.playWhenReady,
+                    )
+                )
+            } catch (e: Exception) {
+                Unit
+            }
+        }
+    }
     private val scrobbler = Scrobbler(library, playerScope)
     private val queueCore = QueueCore()
 
@@ -78,6 +106,12 @@ open class PlaybackController(
     private val _position = MutableStateFlow(Duration.ZERO)
     private val _duration = MutableStateFlow(Duration.ZERO)
     private val _queue = MutableStateFlow(queueCore.snapshot())
+
+    private var queueRevision = 0L
+
+    private var exportedRevision = -1L
+
+    private var queueSnapshot: StoredQueue? = null
 
     private var playWhenReady = false
 
@@ -90,6 +124,8 @@ open class PlaybackController(
     private var pendingAdvance = false
 
     private var generation = 0
+
+    private var advanceInFlight = false
 
     private var ticker: Job? = null
 
@@ -142,6 +178,8 @@ open class PlaybackController(
     override fun play(trackList: TrackList, index: Int) {
         val gen = ++generation
         pendingAdvance = false
+        advanceRetryJob?.cancel()
+        advanceRetryJob = null
         playerScope.launch {
             val items = try {
                 withTimeoutOrNull(LIST_TIMEOUT_MS) { library.getList(trackList).first() }
@@ -231,18 +269,28 @@ open class PlaybackController(
             restartCurrent()
             return
         }
-        _state.value = PlayerState.PLAYING
+        if (_state.value != PlayerState.BUFFERING) _state.value = PlayerState.PLAYING
         engine.play()
         persist()
     }
 
     override fun pause() {
+        val interruptedAdvance = advanceInFlight
+        generation++
+        if (interruptedAdvance) {
+            pendingAdvance = true
+            needsReload = true
+        } else {
+            pendingAdvance = false
+        }
         playWhenReady = false
         pendingPlay = false
         heldForOffline = false
-        pendingAdvance = false
         advanceRetryJob?.cancel()
         advanceRetryJob = null
+        retryJob?.cancel()
+        retryJob = null
+        retryAttempt = 0
         if (!queueCore.hasCurrent) {
             if (_state.value == PlayerState.PLAYING || _state.value == PlayerState.BUFFERING) {
                 _state.value = PlayerState.PAUSED
@@ -259,6 +307,8 @@ open class PlaybackController(
 
     override fun previous() {
         generation++
+        advanceRetryJob?.cancel()
+        advanceRetryJob = null
         val current = queueCore.current ?: return
         val previous = queueCore.peekPrevious()
         if (previous != null && offline && !playableOffline(previous)) {
@@ -320,6 +370,7 @@ open class PlaybackController(
     fun release() {
         generation++
         persist()
+        saveChannel.close()
         playWhenReady = false
         playerJob.cancel()
         ticker?.cancel()
@@ -337,43 +388,49 @@ open class PlaybackController(
             return
         }
         val gen = ++generation
+        advanceInFlight = true
         playerScope.launch {
-            val pending = queueCore.peekNext()
-            if (pending == null) {
-                if (gen == generation) finish()
-                return@launch
-            }
-            val track = resolve(pending)
-            if (gen != generation) return@launch
-            if (track == null) {
-                if (auto) {
-                    pendingAdvance = true
-                    needsReload = true
-                    _state.value = PlayerState.PAUSED
-                    persist()
-                    scheduleAdvanceRetry()
+            try {
+                val pending = queueCore.peekNext()
+                if (pending == null) {
+                    if (gen == generation) finish()
+                    return@launch
                 }
-                return@launch
-            }
-            if (offline && !playableOffline(track)) {
-                if (auto) {
-                    pendingAdvance = true
-                    needsReload = true
-                    _state.value = PlayerState.PAUSED
-                    persist()
+                val track = resolve(pending)
+                if (gen != generation) return@launch
+                if (track == null) {
+                    if (auto) {
+                        pendingAdvance = true
+                        needsReload = true
+                        _state.value = PlayerState.PAUSED
+                        persist()
+                        scheduleAdvanceRetry()
+                    }
+                    return@launch
                 }
-                return@launch
-            }
+                if (offline && !playableOffline(track)) {
+                    if (auto) {
+                        pendingAdvance = true
+                        needsReload = true
+                        _state.value = PlayerState.PAUSED
+                        persist()
+                    }
+                    return@launch
+                }
 
-            queueCore.advance() ?: run {
-                finish()
-                return@launch
+                queueCore.advance() ?: run {
+                    finish()
+                    return@launch
+                }
+                advanceRetryJob?.cancel()
+                advanceRetryJob = null
+                pendingAdvance = false
+                retryAttempt = 0
+                publish()
+                beginTrack(track, 0)
+            } finally {
+                advanceInFlight = false
             }
-            advanceRetryJob?.cancel()
-            advanceRetryJob = null
-            pendingAdvance = false
-            publish()
-            beginTrack(track, 0)
         }
     }
 
@@ -536,13 +593,18 @@ open class PlaybackController(
             holdForOffline()
             return
         }
-        if (retryAttempt >= maxLoadRetries) return
+        if (retryAttempt >= maxLoadRetries) {
+            persist()
+            return
+        }
         retryAttempt++
         val wait = retryDelay(retryAttempt)
         val positionMs = _position.value.inWholeMilliseconds
+        val gen = generation
         retryJob?.cancel()
         retryJob = playerScope.launch {
             delay(wait)
+            if (gen != generation) return@launch
             if (!playWhenReady || queueCore.current?.id != track.id) return@launch
             if (offline && !playableOffline(track)) {
                 heldForOffline = true
@@ -555,7 +617,6 @@ open class PlaybackController(
             if (request == null) {
                 lastRequest = null
                 _state.value = PlayerState.PAUSED
-                persist()
                 retryJob = null
                 scheduleRetry()
                 return@launch
@@ -569,9 +630,11 @@ open class PlaybackController(
         if (retryAttempt >= maxLoadRetries) return
         retryAttempt++
         val wait = retryDelay(retryAttempt)
+        val gen = generation
         advanceRetryJob?.cancel()
         advanceRetryJob = playerScope.launch {
             delay(wait)
+            if (gen != generation) return@launch
             if (!playWhenReady || !pendingAdvance || offline) return@launch
             advance(auto = true)
         }
@@ -579,6 +642,7 @@ open class PlaybackController(
 
     private fun holdForOffline() {
         if (!queueCore.hasCurrent) return
+        refreshPosition()
         heldForOffline = true
         needsReload = true
         retryJob?.cancel()
@@ -630,7 +694,7 @@ open class PlaybackController(
         when (event) {
             EngineEvent.Buffering -> {
                 if (!queueCore.hasCurrent) return
-                if (heldForOffline) return
+                if (heldForOffline || !playWhenReady) return
                 _state.value = PlayerState.BUFFERING
             }
 
@@ -660,6 +724,7 @@ open class PlaybackController(
 
             EngineEvent.Interrupted -> {
                 if (!queueCore.hasCurrent) return
+                refreshPosition()
                 playWhenReady = false
                 heldForOffline = false
                 pendingPlay = false
@@ -706,7 +771,11 @@ open class PlaybackController(
     private suspend fun restoreState() {
         val gen = generation
         val stored = try {
-            withTimeoutOrNull(RESTORE_TIMEOUT_MS) { store.load() }
+            withTimeoutOrNull(RESTORE_TIMEOUT_MS) {
+                withContext(persistDispatcher) { store.load() }
+            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             null
         } ?: return
@@ -781,31 +850,30 @@ open class PlaybackController(
     }
 
     private fun publish(save: Boolean = true) {
+        queueRevision++
         _queue.value = queueCore.snapshot()
         if (save) persist()
     }
 
     private fun persist() {
         lastPersistedAt = System.currentTimeMillis()
-        val queue = queueCore.export()
-        val trackList = queueCore.trackList()
-        val position = _position.value
-        val whenReady = playWhenReady
-        persistScope.launch {
-            persistMutex.withLock {
-                try {
-                    store.save(
-                        StoredPlayback(
-                            queue = QueueCodec.encode(queue),
-                            trackList = trackList,
-                            position = position,
-                            playWhenReady = whenReady,
-                        )
-                    )
-                } catch (e: Exception) {
-                    Unit
-                }
-            }
+        saveChannel.trySend(
+            SaveTask(
+                revision = queueRevision,
+                queue = exportedQueue(),
+                trackList = queueCore.trackList(),
+                position = _position.value,
+                playWhenReady = playWhenReady,
+            )
+        )
+    }
+
+    private fun exportedQueue(): StoredQueue {
+        val cached = queueSnapshot
+        if (cached != null && exportedRevision == queueRevision) return cached
+        return queueCore.export().also {
+            queueSnapshot = it
+            exportedRevision = queueRevision
         }
     }
 
@@ -813,6 +881,14 @@ open class PlaybackController(
         val now = System.currentTimeMillis()
         if (now - lastPersistedAt >= POSITION_PERSIST_INTERVAL_MS) persist()
     }
+
+    private data class SaveTask(
+        val revision: Long,
+        val queue: StoredQueue,
+        val trackList: TrackList,
+        val position: Duration,
+        val playWhenReady: Boolean,
+    )
 
     private companion object {
         const val TAG = "PlaybackController"

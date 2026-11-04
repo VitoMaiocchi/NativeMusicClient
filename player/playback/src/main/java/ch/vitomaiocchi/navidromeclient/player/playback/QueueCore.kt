@@ -338,12 +338,36 @@ private class QueueLazyList(
     private val cache: ConcurrentHashMap<RowKey, Entry<Track>>,
 ) : LazyList<Track> {
 
+    private val starts: IntArray by lazy(LazyThreadSafetyMode.NONE) {
+        val out = IntArray(segments.size + 1)
+        var total = 0
+        for (i in segments.indices) {
+            out[i] = total
+            total += segments[i].size
+        }
+        out[segments.size] = total
+        out
+    }
+
     override fun get(index: Int): Entry<Track> {
         require(index in 0 until size) { "index $index out of bounds (size $size)" }
-        val (_, segment, offset) = locate(segments, from + index)
+        val absolute = from + index
+        val segmentIndex = segmentIndex(absolute)
+        val segment = segments[segmentIndex]
+        val offset = absolute - starts[segmentIndex]
         val key = segment.keyAt(offset)
         if (cache.size >= ENTRY_CACHE_LIMIT) cache.clear()
         return cache.computeIfAbsent(key) { segment.entry(offset) }
+    }
+
+    private fun segmentIndex(index: Int): Int {
+        var low = 0
+        var high = segments.size - 1
+        while (low < high) {
+            val mid = (low + high + 1) ushr 1
+            if (starts[mid] <= index) low = mid else high = mid - 1
+        }
+        return low
     }
 
     override fun slice(from: Int, count: Int): LazyList<Track> {

@@ -7,3 +7,6 @@ DEPENDS ON: :player:interfaces, Media3
 NOTES:
 - Plays exactly one item at a time and reports readiness, endings, interruptions and failures.
 - Offline items bypass the cache; network items are cached within a small budget.
+- The engine is built from the application context; MediaSource factories are memoized per
+  header set + cache flag, so repeated loads do not rebuild data sources.
+- The interrupted flag is cleared on every load so a stale interruption cannot leak forward.

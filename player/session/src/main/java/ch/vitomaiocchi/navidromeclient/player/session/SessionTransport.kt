@@ -22,7 +22,7 @@ internal class SessionTransport(private val playback: ch.vitomaiocchi.navidromec
     }
 
     fun prepare(state: PlayerState) {
-        if (state != PlayerState.PLAYING) playback.play()
+        if (state == PlayerState.PAUSED || state == PlayerState.STOPPED) playback.play()
     }
 
     fun stop() {

@@ -216,6 +216,10 @@ internal class FakeAudioEngine(private val clock: () -> Long = { 0L }) : AudioEn
         _events.tryEmit(EngineEvent.Failed())
     }
 
+    fun buffering() {
+        _events.tryEmit(EngineEvent.Buffering)
+    }
+
     fun interrupt() {
         if (playing) basePosition = positionMs
         playing = false
