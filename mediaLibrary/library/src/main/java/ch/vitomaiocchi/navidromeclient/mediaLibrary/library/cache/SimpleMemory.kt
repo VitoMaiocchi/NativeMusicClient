@@ -41,6 +41,8 @@ internal class SimpleMemory<T : Any>(
 
     private var answer: List<T>? = null
 
+    private var epoch = 0L
+
     fun flow(): Flow<List<T>> = flow {
         fill()
         emitAll(cell.filterNotNull().map { it.items }.distinctUntilChanged())
@@ -54,6 +56,7 @@ internal class SimpleMemory<T : Any>(
     suspend fun refresh() {
         val remoteItems = runCatching { remote() }.getOrNull() ?: return
         val changed = lock.withLock {
+            epoch++
             answer = remoteItems
             val current = cell.value
             if (current != null && current.items == remoteItems) {
@@ -75,26 +78,35 @@ internal class SimpleMemory<T : Any>(
     }
 
     private suspend fun CoroutineScope.runFill() {
+        val started = lock.withLock { epoch }
         val fromLocal = async { runCatching { local() } }
         val fromRemote = async { runCatching { remote() } }
 
         val localItems = fromLocal.await()
         lock.withLock {
-            if (cell.value == null) {
+            if (epoch == started && cell.value == null) {
                 cell.value = Page(localItems.getOrDefault(emptyList()), local = localItems.isSuccess)
             }
         }
 
         fromRemote.await().getOrNull()?.let { remoteItems ->
-            lock.withLock { answer = remoteItems }
-            val current = cell.value
-            if (current == null || current.items != remoteItems) {
-                cell.value = Page(remoteItems, remote = true)
-                runCatching { store(remoteItems) }
-            } else {
-                cell.value = current.copy(remote = true)
+            var changed = false
+            val accepted = lock.withLock {
+                if (epoch != started) return@withLock false
+                answer = remoteItems
+                val current = cell.value
+                if (current != null && current.items == remoteItems) {
+                    cell.value = current.copy(remote = true)
+                } else {
+                    cell.value = Page(remoteItems, remote = true)
+                    changed = true
+                }
+                true
             }
-            runCatching { onRemote() }
+            if (accepted) {
+                if (changed) runCatching { store(remoteItems) }
+                runCatching { onRemote() }
+            }
         }
     }
 }

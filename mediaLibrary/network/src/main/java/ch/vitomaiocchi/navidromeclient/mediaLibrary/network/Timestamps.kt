@@ -18,8 +18,9 @@ import java.time.ZoneOffset
 
 internal fun String?.toEpochMillis(): Long? {
     val text = this?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    return runCatching { Instant.parse(text).toEpochMilli() }
-        .recoverCatching { OffsetDateTime.parse(text).toInstant().toEpochMilli() }
-        .recoverCatching { LocalDateTime.parse(text).toInstant(ZoneOffset.UTC).toEpochMilli() }
-        .getOrNull()
+    val instant = runCatching {
+        if (text.endsWith('Z') || text.endsWith('z')) Instant.parse(text)
+        else OffsetDateTime.parse(text).toInstant()
+    }.recoverCatching { LocalDateTime.parse(text).toInstant(ZoneOffset.UTC) }.getOrNull()
+    return instant?.toEpochMilli()
 }

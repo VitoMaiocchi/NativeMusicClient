@@ -40,6 +40,8 @@ internal class PagedMemory<T : Any>(
 ) {
 
     private val lock = Mutex()
+    private val refreshLock = Mutex()
+
     private val pages = HashMap<Int, Page<T>>()
     @Volatile
     private var knownTotal: Int? = null
@@ -51,48 +53,82 @@ internal class PagedMemory<T : Any>(
 
     private val inFlight = HashMap<Int, Deferred<Unit>>()
 
+    @Volatile
+    private var epoch = 0L
+
     private val signal = MutableStateFlow(0L)
 
     val version: StateFlow<Long> get() = signal
 
-    suspend fun total(): Int = lock.withLock {
-        (knownTotal ?: localSize()).also { advertisedTotal = it }
+    suspend fun total(): Int {
+        val known = lock.withLock { knownTotal?.also { advertisedTotal = it } }
+        if (known != null) return known
+        val size = localSize()
+        return lock.withLock { (knownTotal ?: size).also { advertisedTotal = it } }
+    }
+
+    suspend fun itemAt(index: Int): T? {
+        if (index < 0) return null
+        val held = lock.withLock {
+            pages[index / PAGE_SIZE]?.takeIf { it.remote }?.items?.getOrNull(index % PAGE_SIZE)
+        }
+        return held ?: read(index, 1).firstOrNull()
     }
 
     suspend fun read(offset: Int, size: Int): List<T> {
         if (offset < 0 || size <= 0) return emptyList()
-        val end = lock.withLock {
-            val requested = offset.toLong() + size
-            val limit = knownTotal?.toLong()
-            (if (limit != null) minOf(requested, limit) else requested)
-                .coerceAtMost(Int.MAX_VALUE.toLong())
-                .toInt()
-        }
+        val end = lock.withLock { clampEnd(offset, size) }
         if (end <= offset) return emptyList()
 
         var page = offset / PAGE_SIZE
         val lastPage = (end - 1) / PAGE_SIZE
         while (page <= lastPage) {
-            if (lock.withLock { needsFetch(page) }) load(page)
+            load(page)
             page++
         }
         prefetch(lastPage + 1, end)
 
-        val clampedEnd = lock.withLock { knownTotal?.let { minOf(end, it) } ?: end }
+        val clampedEnd = lock.withLock { clampEnd(offset, size) }
         if (clampedEnd <= offset) return emptyList()
+        val held = lock.withLock { snapshot(offset, clampedEnd) }
 
         val out = ArrayList<T>(clampedEnd - offset)
         var fallback: List<T>? = null
-        for (index in offset until clampedEnd) {
+        var index = offset
+        while (index < clampedEnd) {
             val pageIndex = index / PAGE_SIZE
-            val held = lock.withLock { pages[pageIndex] }
-            if (held != null) {
-                held.items.getOrNull(index - pageIndex * PAGE_SIZE)?.let { out += it }
+            val within = index - pageIndex * PAGE_SIZE
+            val items = held[pageIndex]
+            if (items != null && within < items.size) {
+                val take = minOf(items.size - within, clampedEnd - index)
+                out.addAll(items.subList(within, within + take))
+                index += take
                 continue
             }
             val rows = fallback ?: localPage(offset, clampedEnd - offset).also { fallback = it }
             rows.getOrNull(index - offset)?.let { out += it }
+            index++
         }
+        return out
+    }
+
+    private fun clampEnd(offset: Int, size: Int): Int {
+        val requested = offset.toLong() + size
+        val limit = knownTotal?.toLong()
+        return (if (limit != null) minOf(requested, limit) else requested)
+            .coerceAtMost(Int.MAX_VALUE.toLong())
+            .toInt()
+    }
+
+    private fun snapshot(offset: Int, end: Int): Map<Int, List<T>> {
+        val first = offset / PAGE_SIZE
+        val last = (end - 1) / PAGE_SIZE
+        if (first == last) {
+            val single = pages[first]?.items ?: return emptyMap()
+            return mapOf(first to single)
+        }
+        val out = HashMap<Int, List<T>>(last - first + 1)
+        for (index in first..last) pages[index]?.items?.let { out[index] = it }
         return out
     }
 
@@ -108,6 +144,10 @@ internal class PagedMemory<T : Any>(
         page !in failed && page !in resolved && pages[page]?.remote != true
 
     suspend fun refresh() {
+        refreshLock.withLock { refreshLocked() }
+    }
+
+    private suspend fun refreshLocked() {
         val remote = runCatching { remotePage(0, PAGE_SIZE) }.getOrNull()
         val remoteItems = remote?.items ?: emptyList()
         val changed = lock.withLock {
@@ -126,10 +166,10 @@ internal class PagedMemory<T : Any>(
                 else -> current.items != head
             }
             if (moved) {
-                pages.keys.filter { it != 0 }.forEach {
-                    pages.remove(it)
-                    resolved.remove(it)
-                }
+                pages.keys.filter { it != 0 }.forEach { pages.remove(it) }
+                resolved.clear()
+                inFlight.clear()
+                epoch++
                 fileLocked(0, remote)
             } else {
                 pages[0] = (current ?: Page(head, local = true)).copy(remote = true)
@@ -172,35 +212,45 @@ internal class PagedMemory<T : Any>(
         try {
             job.await()
         } finally {
-            lock.withLock { inFlight.remove(page) }
+            lock.withLock { if (inFlight[page] === job) inFlight.remove(page) }
         }
     }
 
     private suspend fun fetch(page: Int) {
+        val started = epoch
         val offset = page * PAGE_SIZE
         coroutineScope {
             val fromLocal = async { runCatching { localPage(offset, PAGE_SIZE) } }
             val fromRemote = async { runCatching { remotePage(offset, PAGE_SIZE) } }
 
             fromLocal.await().getOrNull()?.let { items ->
-                lock.withLock { if (pages[page] == null) pages[page] = Page(items, local = true) }
+                lock.withLock {
+                    if (epoch == started && pages[page] == null) pages[page] = Page(items, local = true)
+                }
             }
 
             val answer = fromRemote.await()
             when {
-                answer.isFailure -> lock.withLock { failed += page }
-                answer.getOrNull() == null -> lock.withLock { resolved += page }
+                answer.isFailure -> lock.withLock { if (epoch == started) failed += page }
+                answer.getOrNull() == null -> lock.withLock { if (epoch == started) resolved += page }
                 else -> {
-                    applyRemote(offset, answer.getOrNull()!!)
-                    runCatching { onRemote() }
+                    applyRemote(offset, answer.getOrNull()!!, started)
+                    if (epoch == started) runCatching { onRemote() }
                 }
             }
         }
     }
 
-    private suspend fun applyRemote(offset: Int, remote: RemotePage<T>) {
-        val dirty = lock.withLock { fileLocked(offset, remote) }
-        if (dirty) storeLocal(remote.items)
+    private suspend fun applyRemote(offset: Int, remote: RemotePage<T>, started: Long) {
+        var dirty = false
+        val stale = lock.withLock {
+            if (epoch != started) true
+            else {
+                dirty = fileLocked(offset, remote)
+                false
+            }
+        }
+        if (!stale && dirty) storeLocal(remote.items)
     }
 
     private fun fileLocked(offset: Int, remote: RemotePage<T>): Boolean {

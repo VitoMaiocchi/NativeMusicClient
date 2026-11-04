@@ -13,6 +13,7 @@ package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache
 
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.RemotePage
 import java.io.IOException
+import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
@@ -241,6 +242,45 @@ class PagedMemoryTest {
         memory.refresh()
 
         assertTrue("a larger wire total must reach the reader", memory.version.value > version)
+    }
+
+    @Test
+    fun `a page fill overtaken by a refresh cannot cache its stale rows`() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val stores = Collections.synchronizedList(mutableListOf<List<String>>())
+        var refreshed = false
+        val memory = PagedMemory(
+            key = "stale-fill",
+            scope = scope,
+            localPage = { _, _ -> emptyList() },
+            localSize = { 0 },
+            remotePage = { offset, size ->
+                when {
+                    offset == 0 && refreshed -> RemotePage((0 until size).map { "new-$it" }, 2 * PAGE_SIZE)
+                    offset == 0 -> RemotePage((0 until size).map { "head-$it" }, 2 * PAGE_SIZE)
+                    else -> {
+                        gate.await()
+                        RemotePage((offset until offset + size).map { "stale-$it" }, 2 * PAGE_SIZE)
+                    }
+                }
+            },
+            storeLocal = { stores += it },
+        )
+
+        assertEquals(listOf("head-0"), memory.read(0, 1))
+
+        val slow = launch { memory.read(PAGE_SIZE, 1) }
+        delay(100)
+        refreshed = true
+        memory.refresh()
+        gate.complete(Unit)
+        slow.join()
+
+        assertTrue(
+            "a page filled for the old list must not reach the disk",
+            stores.none { page -> page.any { it.startsWith("stale-") } },
+        )
+        assertEquals(listOf("stale-$PAGE_SIZE"), memory.read(PAGE_SIZE, 1))
     }
 
     private fun ids(offset: Int, size: Int): List<Int> = (offset until offset + size).toList()

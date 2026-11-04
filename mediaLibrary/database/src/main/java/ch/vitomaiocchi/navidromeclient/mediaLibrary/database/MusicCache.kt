@@ -16,19 +16,21 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.database.sqlite.SQLiteStatement
 
 class MusicCache(private val helper: SQLiteOpenHelper) {
 
-    fun <T> query(query: String, args: Array<String>? = null, map: (Cursor) -> T): List<T> =
+    fun <T> query(query: String, args: Array<String>? = null, map: (Row) -> T): List<T> =
         helper.readableDatabase.rawQuery(query, args).use { cursor ->
             val out = ArrayList<T>(cursor.count)
-            while (cursor.moveToNext()) out += map(cursor)
+            val row = Row(cursor)
+            while (cursor.moveToNext()) out += map(row)
             out
         }
 
-    fun <T> queryFirst(query: String, args: Array<String>? = null, map: (Cursor) -> T): T? =
+    fun <T> queryFirst(query: String, args: Array<String>? = null, map: (Row) -> T): T? =
         helper.readableDatabase.rawQuery(query, args).use { cursor ->
-            if (cursor.moveToFirst()) map(cursor) else null
+            if (cursor.moveToFirst()) map(Row(cursor)) else null
         }
 
     fun replace(table: String, values: ContentValues) {
@@ -42,13 +44,40 @@ class MusicCache(private val helper: SQLiteOpenHelper) {
 
     fun replaceAll(table: String, rows: List<ContentValues>) {
         if (rows.isEmpty()) return
-        val db = helper.writableDatabase
-        db.beginTransaction()
-        try {
+        transaction { db -> replaceAll(db, table, rows) }
+    }
+
+    fun replaceAll(db: SQLiteDatabase, table: String, rows: List<ContentValues>) {
+        if (rows.isEmpty()) return
+        val keys = rows.first().keySet()
+        if (rows.all { it.keySet() == keys }) {
+            val columns = keys.toList()
+            val sql = "INSERT OR REPLACE INTO $table (${columns.joinToString(",")}) " +
+                "VALUES (${columns.joinToString(",") { "?" }})"
+            db.compileStatement(sql).use { statement ->
+                rows.forEach { row ->
+                    columns.forEachIndexed { index, column -> bind(statement, index + 1, row.get(column)) }
+                    statement.executeInsert()
+                }
+            }
+        } else {
             rows.forEach { db.insertWithOnConflict(table, null, it, SQLiteDatabase.CONFLICT_REPLACE) }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
+        }
+    }
+
+    private fun bind(statement: SQLiteStatement, index: Int, value: Any?) {
+        when (value) {
+            null -> statement.bindNull(index)
+            is String -> statement.bindString(index, value)
+            is Long -> statement.bindLong(index, value)
+            is Int -> statement.bindLong(index, value.toLong())
+            is Short -> statement.bindLong(index, value.toLong())
+            is Byte -> statement.bindLong(index, value.toLong())
+            is Boolean -> statement.bindLong(index, if (value) 1L else 0L)
+            is Float -> statement.bindDouble(index, value.toDouble())
+            is Double -> statement.bindDouble(index, value)
+            is ByteArray -> statement.bindBlob(index, value)
+            else -> statement.bindString(index, value.toString())
         }
     }
 
@@ -67,6 +96,30 @@ class MusicCache(private val helper: SQLiteOpenHelper) {
 
         fun inMemory(context: Context): MusicCache = MusicCache(InMemoryDbHelper(context))
     }
+}
+
+class Row internal constructor(private val cursor: Cursor) {
+
+    private val indices = HashMap<String, Int>(16)
+
+    fun text(column: String): String = cursor.getString(index(column))
+
+    fun number(column: String): Long = cursor.getLong(index(column))
+
+    fun numberOrNull(column: String): Long? = index(column).let {
+        if (cursor.isNull(it)) null else cursor.getLong(it)
+    }
+
+    fun int(column: String): Int = cursor.getInt(index(column))
+
+    fun intAt(ordinal: Int): Int = cursor.getInt(ordinal)
+
+    fun intOrNull(column: String): Int? = index(column).let {
+        if (cursor.isNull(it)) null else cursor.getInt(it)
+    }
+
+    private fun index(column: String): Int =
+        indices.getOrPut(column) { cursor.getColumnIndexOrThrow(column) }
 }
 
 private class InMemoryDbHelper(context: Context) : SQLiteOpenHelper(

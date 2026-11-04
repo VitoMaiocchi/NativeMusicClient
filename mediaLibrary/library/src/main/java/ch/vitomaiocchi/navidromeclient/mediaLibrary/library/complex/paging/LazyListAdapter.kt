@@ -38,7 +38,7 @@ private suspend fun <T : Any, R : Any> PagedMemory<T>.lazyListOf(map: (T) -> R):
             override fun observe(): Flow<R?> = flow {
                 emit(cached)
                 if (cached == null) {
-                    cached = runCatching { read(index, 1) }.getOrNull()?.firstOrNull()?.let(map)
+                    cached = runCatching { itemAt(index) }.getOrNull()?.let(map)
                     emit(cached)
                 }
             }.distinctUntilChanged()

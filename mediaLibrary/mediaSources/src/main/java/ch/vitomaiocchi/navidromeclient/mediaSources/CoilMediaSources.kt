@@ -52,6 +52,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -84,6 +86,7 @@ private const val KEY_GLOBAL_MAX = "global_max_mb"
 private const val TAG = "MediaSources"
 private const val BYTES_PER_MB = 1024L * 1024
 private const val PERMANENT_COVER_PIXELS = 1024
+private const val WEBP_QUALITY = 90
 private const val NETWORK_CHECK_MS = 2_000L
 private const val REFRESH_WAIT_MS = 1_500L
 private const val CONNECT_TIMEOUT_MS = 15_000
@@ -91,6 +94,7 @@ private const val READ_TIMEOUT_MS = 30_000
 private const val COPY_BUFFER = 64 * 1024
 private const val COVER_MEMORY_BYTES = 32 * 1024 * 1024
 private const val COVER_FETCH_BATCH = 4
+private const val ENTRY_PARALLELISM = 8
 private const val CACHE_REPORT_EVERY = 10
 
 internal typealias CoverLoader = suspend (url: String, size: Int) -> Bitmap?
@@ -195,14 +199,12 @@ class CoilMediaSources internal constructor(
         emit(if (bitmap == null) CoverArt.Missing else CoverArt.Ready(bitmap))
     }.flowOn(Dispatchers.IO)
 
-    override fun audioSource(track: Track): AudioSource {
-        val file = audioFile(track.id)
-        return if (file.isFile && file.length() > 0) {
-            AudioSource.File(file.absolutePath)
+    override fun audioSource(track: Track): AudioSource =
+        if (isAvailableOffline(track)) {
+            AudioSource.File(audioFile(track.id).absolutePath)
         } else {
             AudioSource.Network(streamUrl(track.id))
         }
-    }
 
     override fun setOfflineCacheSize(sizes: List<Pair<AbstractList<*>, Int>>, globalMax: Int) {
         config = sizes.toList()
@@ -253,6 +255,14 @@ class CoilMediaSources internal constructor(
     }
 
     private suspend fun reconcile(current: Long) {
+        try {
+            reconcileConfigured(current)
+        } finally {
+            _downloading.value = IDLE
+        }
+    }
+
+    private suspend fun reconcileConfigured(current: Long) {
         val sizes = config
         val maxMb = globalMaxMb
         _downloading.value = IDLE
@@ -284,6 +294,11 @@ class CoilMediaSources internal constructor(
                 incomplete = true
                 ResolvedList(list, emptyList())
             }
+            if (online && limit > 0 && listPlan.items.isEmpty() &&
+                (previous[encodeList(list)] ?: 0) > 0
+            ) {
+                incomplete = true
+            }
             resolved += listPlan
         }
         if (current != generation) return
@@ -306,9 +321,7 @@ class CoilMediaSources internal constructor(
 
         if (online && !incomplete) pruneAudio(seen)
         val maxBytes = maxMb.coerceAtLeast(0).toLong() * BYTES_PER_MB
-        trimToBudget(queue, maxBytes)
-
-        var used = audioBytes(queue)
+        var used = trimToBudget(queue, maxBytes)
         val missing = queue.filterNot(::isAvailableOffline)
         val total = missing.size
         var completed = 0
@@ -357,7 +370,6 @@ class CoilMediaSources internal constructor(
         }
 
         trimToBudget(queue, maxBytes)
-        _downloading.value = IDLE
         publishOffline()
         publishCacheReport(resolved)
         ensureCovers(resolved, online && !incomplete)
@@ -373,18 +385,19 @@ class CoilMediaSources internal constructor(
         counts: MutableMap<String, Int>,
     ): ResolvedList {
         if (limit <= 0) return ResolvedList(list, emptyList())
+        val expected = previous[encodeList(list)] ?: limit
         val items = when (list) {
-            is TrackList -> entries(mediaLibrary, list, limit, online, expectedSize = limit)
+            is TrackList -> entries(mediaLibrary, list, limit, online, expectedSize = expected)
                 .map { track -> PlannedItem(track.coverArt, emptyList(), listOf(track)) }
 
-            is AlbumList -> entries(mediaLibrary, list, limit, online, expectedSize = limit).map { album ->
+            is AlbumList -> entries(mediaLibrary, list, limit, online, expectedSize = expected).map { album ->
                 val tracks = resolveTracks(
                     mediaLibrary, TrackList.Album(album.id), online, previous, counts,
                 )
                 PlannedItem(album.coverArt, emptyList(), tracks)
             }
 
-            is ArtistList -> entries(mediaLibrary, list, limit, online, expectedSize = limit).map { artist ->
+            is ArtistList -> entries(mediaLibrary, list, limit, online, expectedSize = expected).map { artist ->
                 val albums = resolveEntries(
                     mediaLibrary, AlbumList.Artist(artist.id), online, previous, counts,
                 )
@@ -394,7 +407,7 @@ class CoilMediaSources internal constructor(
                 PlannedItem(artist.coverArt, albums.map { it.coverArt }, tracks)
             }
 
-            PlaylistList -> entries(mediaLibrary, PlaylistList, limit, online, expectedSize = limit).map { playlist ->
+            PlaylistList -> entries(mediaLibrary, PlaylistList, limit, online, expectedSize = expected).map { playlist ->
                 val tracks = resolveEntries(
                     mediaLibrary,
                     TrackList.Playlist(playlist.id),
@@ -406,6 +419,7 @@ class CoilMediaSources internal constructor(
                 PlannedItem(playlist.coverArt, emptyList(), tracks)
             }
         }
+        counts[encodeList(list)] = items.size
         return ResolvedList(list, items)
     }
 
@@ -448,10 +462,20 @@ class CoilMediaSources internal constructor(
         }
         val count = minOf(rows.size, limit.coerceAtLeast(0))
         val out = ArrayList<T>(count)
-        for (index in 0 until count) {
+        var start = 0
+        while (start < count) {
             currentCoroutineContext().ensureActive()
-            val row = runCatching { rows[index].observe().last() }.getOrNull() ?: continue
-            out += row
+            val end = minOf(start + ENTRY_PARALLELISM, count)
+            val resolved = coroutineScope {
+                (start until end).map { index ->
+                    async {
+                        runCatching { rows[index].peek() }.getOrNull()
+                            ?: runCatching { rows[index].observe().last() }.getOrNull()
+                    }
+                }.awaitAll()
+            }
+            resolved.forEach { if (it != null) out += it }
+            start = end
         }
         return out
     }
@@ -520,6 +544,7 @@ class CoilMediaSources internal constructor(
     private fun clearCaches() {
         deleteChildren(audioDir)
         deleteChildren(coverDir)
+        coverBitmaps.evictAll()
         offlineAudio = emptySet()
         _coverIds.value = emptySet()
         _cacheSize.value = emptyList()
@@ -543,7 +568,7 @@ class CoilMediaSources internal constructor(
         coverDir.listFiles()?.forEach { file -> if (file.name !in keep) file.delete() }
     }
 
-    private fun trimToBudget(queue: List<Track>, maxBytes: Long) {
+    private fun trimToBudget(queue: List<Track>, maxBytes: Long): Long {
         var used = 0L
         var removed = false
         for (track in queue) {
@@ -557,11 +582,7 @@ class CoilMediaSources internal constructor(
             }
         }
         if (removed) refreshOfflineAudio()
-    }
-
-    private fun audioBytes(queue: List<Track>): Long = queue.sumOf { track ->
-        val file = audioFile(track.id)
-        if (file.isFile) file.length() else 0L
+        return used
     }
 
     private fun audioFile(trackId: String): File = File(audioDir, audioFileName(trackId))
@@ -614,7 +635,7 @@ class CoilMediaSources internal constructor(
             val temp = File(coverDir, target.name + ".part")
             try {
                 FileOutputStream(temp).use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, WEBP_QUALITY, out)
                 }
                 if (target.exists()) target.delete()
                 temp.renameTo(target)

@@ -85,11 +85,13 @@ class MediaRepositoryImpl(
 
     override fun <T : MediaItem> refresh(list: AbstractList<T>) {
         cache.scope.launch {
-            when (list) {
-                is TrackList -> complex.refreshTracks(list)
-                is AlbumList -> complex.refreshAlbums(list)
-                is ArtistList -> complex.refreshArtists(list)
-                PlaylistList -> complex.refreshPlaylists()
+            runCatching {
+                when (list) {
+                    is TrackList -> complex.refreshTracks(list)
+                    is AlbumList -> complex.refreshAlbums(list)
+                    is ArtistList -> complex.refreshArtists(list)
+                    PlaylistList -> complex.refreshPlaylists()
+                }
             }
         }
     }
