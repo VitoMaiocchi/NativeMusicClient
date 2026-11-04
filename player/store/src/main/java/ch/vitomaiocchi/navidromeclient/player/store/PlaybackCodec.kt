@@ -23,13 +23,15 @@ internal object PlaybackCodec {
 
     private const val VERSION = "P1"
 
-    fun encode(playback: StoredPlayback): String = listOf(
-        VERSION,
-        "Q|${Base64.getUrlEncoder().encodeToString(playback.queue.toByteArray(StandardCharsets.UTF_8))}",
-        listLine(playback.trackList),
-        "T|${playback.position.inWholeMilliseconds}",
-        "W|${if (playback.playWhenReady) "1" else "0"}",
-    ).joinToString("\n")
+    fun encode(playback: StoredPlayback): String = buildList {
+        add(VERSION)
+        add("Q")
+        playback.queue.split('\n').forEach(::add)
+        add("Q.")
+        add(listLine(playback.trackList))
+        add("T|${playback.position.inWholeMilliseconds}")
+        add("W|${if (playback.playWhenReady) "1" else "0"}")
+    }.joinToString("\n")
 
     fun decode(text: String): StoredPlayback? {
         val lines = text.split('\n')
@@ -40,11 +42,26 @@ internal object PlaybackCodec {
         var positionMs = 0L
         var playWhenReady = false
 
+        val body = ArrayList<String>()
+        var open = false
         for (line in lines.drop(1)) {
+            if (open) {
+                if (line == "Q.") {
+                    queue = body.joinToString("\n")
+                    body.clear()
+                    open = false
+                } else {
+                    body += line
+                }
+                continue
+            }
+            if (line == "Q") {
+                open = true
+                continue
+            }
             val parts = line.split('|')
             try {
                 when (parts[0]) {
-                    "Q" -> queue = decodeText(parts[1])
                     "L" -> trackList = decodeList(parts) ?: return null
                     "T" -> positionMs = parts[1].toLong()
                     "W" -> playWhenReady = parts[1] == "1"
@@ -53,6 +70,7 @@ internal object PlaybackCodec {
                 return null
             }
         }
+        if (open) queue = body.joinToString("\n")
 
         val stored = queue ?: return null
         if (positionMs < 0) return null

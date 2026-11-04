@@ -30,6 +30,9 @@ internal class QueueCore {
 
     private val entryCache = ConcurrentHashMap<RowKey, Entry<Track>>()
     private var nextOrigin = 1L
+    private var revision = 0L
+    private var snapshotRevision = Long.MIN_VALUE
+    private var snapshotCache: Queue? = null
 
     val current: Track? get() = currentTrack
 
@@ -39,15 +42,18 @@ internal class QueueCore {
 
     fun setTrackList(list: TrackList) {
         trackList = list
+        revision++
     }
 
     fun trackList(): TrackList = trackList
 
     fun setCurrent(track: Track) {
+        revision++
         currentTrack = track
     }
 
     fun start(list: LazyList<Track>, index: Int): Entry<Track>? {
+        revision++
         if (list.size <= 0) return null
         val from = index.coerceIn(0, list.size - 1)
         val kept = leadingSegments(activeSize)
@@ -67,6 +73,7 @@ internal class QueueCore {
     }
 
     fun stage(list: LazyList<Track>, index: Int): Entry<Track>? {
+        revision++
         if (list.size <= 0) return null
         val from = index.coerceIn(0, list.size - 1)
         val kept = leadingSegments(activeSize)
@@ -86,11 +93,13 @@ internal class QueueCore {
     }
 
     fun add(track: Track) {
+        revision++
         insertItemAt(activeSize, ResolvedSegment(nextOrigin++, track))
         activeSize++
     }
 
     fun advance(): Entry<Track>? {
+        revision++
         if (segments.isEmpty()) return null
         currentTrack?.let(::remember)
         val entry = entryAt(0)
@@ -101,6 +110,7 @@ internal class QueueCore {
     }
 
     fun playHead(): Entry<Track>? {
+        revision++
         if (currentTrack != null || segments.isEmpty()) return null
         val entry = entryAt(0)
         removeFirst()
@@ -132,6 +142,7 @@ internal class QueueCore {
     )
 
     fun restore(stored: StoredQueue, source: LazyList<Track>?): Boolean {
+        revision++
         val restored = mutableListOf<QueueSegment>()
         for (segment in stored.segments) {
             when (segment) {
@@ -158,6 +169,7 @@ internal class QueueCore {
     }
 
     fun back(): Back {
+        revision++
         val cur = currentTrack ?: return Back.None
         if (history.isEmpty()) return Back.Restart
         val previous = history.removeLast()
@@ -168,6 +180,7 @@ internal class QueueCore {
     }
 
     fun move(from: Int, to: Int) {
+        revision++
         val size = totalSize()
         if (from !in 0 until size || to !in 0 until size) return
 
@@ -186,6 +199,7 @@ internal class QueueCore {
     }
 
     fun remove(index: Int) {
+        revision++
         if (index !in 0 until totalSize()) return
         splitAt(index)
         splitAt(index + 1)
@@ -195,6 +209,7 @@ internal class QueueCore {
     }
 
     fun clear() {
+        revision++
         segments.clear()
         activeSize = 0
         currentTrack = null
@@ -204,15 +219,20 @@ internal class QueueCore {
     }
 
     fun snapshot(): Queue {
+        val current = revision
+        snapshotCache?.let { if (snapshotRevision == current) return it }
         val snapshotSegments = segments.toList()
         val total = snapshotSegments.sumOf { it.size }
         val active = activeSize.coerceIn(0, total)
-        return Queue(
+        val queue = Queue(
             trackList = trackList,
             current = currentTrack,
             activeQueue = QueueLazyList(snapshotSegments, 0, active, entryCache),
             passiveQueue = QueueLazyList(snapshotSegments, active, total - active, entryCache),
         )
+        snapshotCache = queue
+        snapshotRevision = current
+        return queue
     }
 
     private fun totalSize(): Int = segments.sumOf { it.size }

@@ -25,6 +25,7 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTra
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache.MemoryCache
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache.SimpleMemory
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.toApi
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.firstOrNull
@@ -39,9 +40,11 @@ internal class Simple(
     private val isOffline: (LibTrack) -> Boolean = { false },
 ) {
 
+    private val kindCache = ConcurrentHashMap<String, ItemKind>()
+
     @Suppress("UNCHECKED_CAST")
     fun <T : MediaItem> item(id: String): Flow<T?> = flow {
-        val row: Flow<MediaItem?> = when (knownKind(id) ?: wireKind(id)) {
+        val row: Flow<MediaItem?> = when (kindCache[id] ?: (knownKind(id) ?: wireKind(id))) {
             ItemKind.Track -> track(id)
             ItemKind.Album -> album(id)
             ItemKind.Artist -> artist(id)
@@ -51,19 +54,25 @@ internal class Simple(
         emitAll(row.map { it as T? })
     }
 
+    private fun remember(id: String, kind: ItemKind): ItemKind {
+        if (kindCache.size >= KIND_CACHE_LIMIT) kindCache.clear()
+        kindCache[id] = kind
+        return kind
+    }
+
     private suspend fun knownKind(id: String): ItemKind? = when {
-        local.track(id) != null -> ItemKind.Track
-        local.album(id) != null -> ItemKind.Album
-        local.artist(id) != null -> ItemKind.Artist
-        local.playlist(id) != null -> ItemKind.Playlist
+        local.track(id) != null -> remember(id, ItemKind.Track)
+        local.album(id) != null -> remember(id, ItemKind.Album)
+        local.artist(id) != null -> remember(id, ItemKind.Artist)
+        local.playlist(id) != null -> remember(id, ItemKind.Playlist)
         else -> null
     }
 
     private suspend fun wireKind(id: String): ItemKind? = when {
-        trackMemory(id).wire()?.isNotEmpty() == true -> ItemKind.Track
-        albumMemory(id).wire()?.isNotEmpty() == true -> ItemKind.Album
-        artistMemory(id).wire()?.isNotEmpty() == true -> ItemKind.Artist
-        playlistMemory(id).wire()?.isNotEmpty() == true -> ItemKind.Playlist
+        trackMemory(id).wire()?.isNotEmpty() == true -> remember(id, ItemKind.Track)
+        albumMemory(id).wire()?.isNotEmpty() == true -> remember(id, ItemKind.Album)
+        artistMemory(id).wire()?.isNotEmpty() == true -> remember(id, ItemKind.Artist)
+        playlistMemory(id).wire()?.isNotEmpty() == true -> remember(id, ItemKind.Playlist)
         else -> null
     }
 
@@ -127,3 +136,5 @@ internal class Simple(
 }
 
 private enum class ItemKind { Track, Album, Artist, Playlist }
+
+private const val KIND_CACHE_LIMIT = 1_024

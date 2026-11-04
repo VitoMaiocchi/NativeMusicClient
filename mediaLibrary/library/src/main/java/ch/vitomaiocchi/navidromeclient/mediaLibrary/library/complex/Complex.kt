@@ -78,8 +78,21 @@ internal class Complex(
         artistsMemory(artistList).refresh()
     }
 
+    private var playlistRows: List<LibPlaylist>? = null
+    private var playlistList: LazyList<ApiPlaylist>? = null
+
     fun playlists(): Flow<LazyList<ApiPlaylist>> =
-        playlistsMemory().flow().map { rows -> EagerLazyList(rows.map { it.toApi() }) }
+        playlistsMemory().flow().map { rows ->
+            val cached = synchronized(this) {
+                val held = playlistList
+                if (held != null && playlistRows == rows) return@synchronized held
+                val fresh = EagerLazyList(rows.map { it.toApi() })
+                playlistRows = rows
+                playlistList = fresh
+                fresh
+            }
+            cached
+        }
 
     suspend fun refreshPlaylists() {
         playlistsMemory().refresh()

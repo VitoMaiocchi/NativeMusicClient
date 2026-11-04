@@ -26,20 +26,26 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.LocalLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.MediaSources
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.actions.Actions
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache.MemoryCache
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.Complex
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.simple.Simple
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.ConnectivityMonitor
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.toApi
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.flow.lastOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
@@ -53,10 +59,15 @@ class MediaRepositoryImpl(
 ) : MediaLibrary {
 
     private val cache = MemoryCache()
+    private val offlineFlags = OfflineFlags()
     private val complex = Complex(remote, local, cache) { track -> sources.isAvailableOffline(track.toApi()) }
     private val simple = Simple(remote, local, cache) { track -> sources.isAvailableOffline(track.toApi()) }
     private val actions = Actions(remote, local)
     private val monitor = ConnectivityMonitor(remote, changes = networkChanges)
+
+    private val coverLock = Any()
+    private val coverReady = LinkedHashMap<String, CoverArt>()
+    private val coverInFlight = HashMap<String, Deferred<CoverArt?>>()
 
     private val sharedOffline: StateFlow<Boolean> = monitor.offline
         .stateIn(cache.scope, SharingStarted.WhileSubscribed(OFFLINE_KEEP_ALIVE_MS), false)
@@ -94,7 +105,37 @@ class MediaRepositoryImpl(
         }
     }
 
-    override fun coverArt(item: MediaItem, size: Int): Flow<CoverArt> = sources.coverArt(item, size)
+    override fun coverArt(item: MediaItem, size: Int): Flow<CoverArt> = flow {
+        if (item.coverArt.isBlank()) {
+            emitAll(sources.coverArt(item, size))
+            return@flow
+        }
+        val key = "${item.coverArt}|$size"
+        val ready = synchronized(coverLock) { coverReady[key] }
+        if (ready != null) {
+            emit(ready)
+            return@flow
+        }
+        emit(CoverArt.Loading)
+        val art = coverJob(key) { sources.coverArt(item, size).lastOrNull() ?: CoverArt.Missing }
+        if (art is CoverArt.Ready) {
+            synchronized(coverLock) {
+                if (coverReady.size >= COVER_CACHE_LIMIT) coverReady.clear()
+                coverReady[key] = art
+            }
+        }
+        emit(art)
+    }
+
+    private suspend fun coverJob(key: String, resolve: suspend () -> CoverArt): CoverArt {
+        val job = synchronized(coverLock) {
+            coverInFlight[key] ?: cache.scope.async { runCatching { resolve() }.getOrNull() }
+                .also { coverInFlight[key] = it }
+        }
+        val art = job.await() ?: CoverArt.Missing
+        synchronized(coverLock) { coverInFlight.remove(key, job) }
+        return art
+    }
 
     override fun audioSource(track: Track): AudioSource = sources.audioSource(track)
 
@@ -141,35 +182,62 @@ class MediaRepositoryImpl(
         }
     }
 
-    private fun <T : MediaItem> LazyList<T>.withCurrentOfflineList(): LazyList<T> = object : LazyList<T> {
-        override val size: Int get() = this@withCurrentOfflineList.size
+    private val offlineLock = Any()
+    private val offlineWrapped = java.util.IdentityHashMap<LazyList<*>, LazyList<*>>()
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : MediaItem> LazyList<T>.withCurrentOfflineList(): LazyList<T> =
+        synchronized(offlineLock) {
+            offlineWrapped[this] ?: OfflineLazyList(this).also {
+                if (offlineWrapped.size >= OFFLINE_LIST_CACHE) offlineWrapped.clear()
+                offlineWrapped[this] = it
+            }
+        } as LazyList<T>
+
+    private inner class OfflineLazyList<T : MediaItem>(
+        private val delegate: LazyList<T>,
+    ) : LazyList<T> {
+
+        private val entries = ConcurrentHashMap<Int, Entry<T>>()
+
+        override val size: Int get() = delegate.size
 
         override fun get(index: Int): Entry<T> {
-            val entry = this@withCurrentOfflineList[index]
-            return object : Entry<T> {
-                override fun peek(): T? = entry.peek()?.withCurrentOfflineFlag()
-
-                override fun observe(): Flow<T?> = channelFlow {
-                    val latest = MutableStateFlow<ItemValue<T?>?>(entry.peek()?.let(::ItemValue))
-                    val updates = launch(start = CoroutineStart.UNDISPATCHED) {
-                        offlineUpdates.collect {
-                            latest.value?.let { send(it.value?.withCurrentOfflineFlag()) }
-                        }
-                    }
-                    try {
-                        entry.observe().collect {
-                            latest.value = ItemValue(it)
-                            send(it?.withCurrentOfflineFlag())
-                        }
-                    } finally {
-                        updates.cancel()
-                    }
-                }
-            }
+            require(index in 0 until delegate.size) { "index $index out of bounds (size ${delegate.size})" }
+            entries[index]?.let { return it }
+            return OfflineEntry(delegate[index]).also { entries[index] = it }
         }
 
-        override fun slice(from: Int, count: Int): LazyList<T> =
-            this@withCurrentOfflineList.slice(from, count).withCurrentOfflineList()
+        override fun slice(from: Int, count: Int): LazyList<T> {
+            val start = from.coerceIn(0, size)
+            val length = count.coerceAtLeast(0).coerceAtMost(size - start)
+            if (start == 0 && length == size) return this
+            return OfflineLazyList(delegate.slice(start, length))
+        }
+    }
+
+    private inner class OfflineEntry<T : MediaItem>(
+        private val delegate: Entry<T>,
+    ) : Entry<T> {
+
+        override fun peek(): T? = delegate.peek()?.withKnownOfflineFlag()
+
+        override fun observe(): Flow<T?> = channelFlow {
+            val latest = MutableStateFlow<ItemValue<T?>?>(delegate.peek()?.let(::ItemValue))
+            val updates = launch(start = CoroutineStart.UNDISPATCHED) {
+                offlineUpdates.collect {
+                    latest.value?.let { send(it.value?.withCurrentOfflineFlag()) }
+                }
+            }
+            try {
+                delegate.observe().collect {
+                    latest.value = ItemValue(it)
+                    send(it?.withCurrentOfflineFlag())
+                }
+            } finally {
+                updates.cancel()
+            }
+        }
     }
 
     private class ItemValue<T>(val value: T)
@@ -178,10 +246,33 @@ class MediaRepositoryImpl(
     private fun <T : MediaItem> T.withCurrentOfflineFlag(): T {
         if (this !is Track) return this
         val available = sources.isAvailableOffline(this)
+        offlineFlags.record(id, available)
         return if (offline == available) this else copy(offline = available) as T
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : MediaItem> T.withKnownOfflineFlag(): T {
+        if (this !is Track) return this
+        val available = offlineFlags.known(id) ?: return this
+        return if (offline == available) this else copy(offline = available) as T
+    }
+
+    private class OfflineFlags {
+
+        private val known = ConcurrentHashMap<String, Boolean>()
+
+        fun known(id: String): Boolean? = known[id]
+
+        fun record(id: String, available: Boolean) {
+            if (known.size >= OFFLINE_FLAG_CACHE) known.clear()
+            known[id] = available
+        }
     }
 
     private companion object {
         const val OFFLINE_KEEP_ALIVE_MS = 5_000L
+        const val COVER_CACHE_LIMIT = 256
+        const val OFFLINE_LIST_CACHE = 16
+        const val OFFLINE_FLAG_CACHE = 1024
     }
 }

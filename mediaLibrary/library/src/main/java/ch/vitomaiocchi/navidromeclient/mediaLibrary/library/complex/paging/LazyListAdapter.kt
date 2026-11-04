@@ -15,32 +15,41 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache.PagedMemory
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.lazy.LambdaLazyList
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 
 internal fun <T : Any, R : Any> PagedMemory<T>.asLazyList(map: (T) -> R): Flow<LazyList<R>> = flow {
-    val seen = version.value
-    emit(lazyListOf(map))
+    var seen = version.value
+    emit(build(map))
     version.collect { current ->
-        if (current != seen) emit(lazyListOf(map))
+        if (current == seen) return@collect
+        seen = current
+        emit(build(map))
     }
 }
 
-private suspend fun <T : Any, R : Any> PagedMemory<T>.lazyListOf(map: (T) -> R): LazyList<R> =
-    LambdaLazyList(total()) { index ->
-        object : Entry<R> {
-            @Volatile
-            private var cached: R? = null
+private suspend fun <T : Any, R : Any> PagedMemory<T>.build(map: (T) -> R): LazyList<R> =
+    LambdaLazyList(total()) { index -> PagedEntry(index, map, this) }
 
-            override fun peek(): R? = cached
+private class PagedEntry<T : Any, R : Any>(
+    private val index: Int,
+    private val map: (T) -> R,
+    private val memory: PagedMemory<T>,
+) : Entry<R> {
 
-            override fun observe(): Flow<R?> = flow {
-                emit(cached)
-                if (cached == null) {
-                    cached = runCatching { read(index, 1) }.getOrNull()?.firstOrNull()?.let(map)
-                    emit(cached)
-                }
-            }.distinctUntilChanged()
+    @Volatile
+    private var value: R? = null
+
+    override fun peek(): R? = value
+
+    override fun observe(): Flow<R?> = flow {
+        emit(value)
+        if (value == null) {
+            value = runCatching { memory.read(index, 1).firstOrNull()?.let(map) }.getOrNull()
+            emit(value)
         }
-    }
+    }.distinctUntilChanged().flowOn(Dispatchers.IO)
+}
