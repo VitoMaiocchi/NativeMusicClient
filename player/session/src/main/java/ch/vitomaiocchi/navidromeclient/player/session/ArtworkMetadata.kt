@@ -35,16 +35,26 @@ internal class ArtworkMetadata(
             size > CACHE_SIZE
     }
 
+    private val plain = object : LinkedHashMap<String, MediaMetadata>(PLAIN_CACHE_SIZE, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MediaMetadata>) =
+            size > PLAIN_CACHE_SIZE
+    }
+
     private val loading = HashSet<String>()
+
+    private val lock = Any()
 
     var onLoaded: ((String) -> Unit)? = null
 
     fun metadataFor(track: Track, loadArtwork: Boolean = false): MediaMetadata {
-        cache[track.id]?.let { return it }
-        if (loadArtwork && track.coverArt.isNotBlank() && loading.add(track.id)) {
-            scope.launch { load(track) }
+        val cached: MediaMetadata
+        val request: Boolean
+        synchronized(lock) {
+            cached = cache[track.id] ?: plain.getOrPut(track.id) { base(track) }
+            request = loadArtwork && track.coverArt.isNotBlank() && loading.add(track.id)
         }
-        return base(track)
+        if (request) scope.launch { load(track) }
+        return cached
     }
 
     private suspend fun load(track: Track) {
@@ -54,12 +64,14 @@ internal class ArtworkMetadata(
             throw e
         } catch (e: Exception) {
             null
-        } finally {
-            loading.remove(track.id)
         }
-        cache[track.id] = base(track).buildUpon().apply {
+        val metadata = base(track).buildUpon().apply {
             if (bytes != null) setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
         }.build()
+        synchronized(lock) {
+            loading.remove(track.id)
+            cache[track.id] = metadata
+        }
         onLoaded?.invoke(track.id)
     }
 
@@ -79,7 +91,7 @@ internal class ArtworkMetadata(
 
     private suspend fun compress(bitmap: Bitmap): ByteArray? = runCatching {
         withContext(Dispatchers.Default) {
-            ByteArrayOutputStream().use { output ->
+            ByteArrayOutputStream(ARTWORK_BUFFER).use { output ->
                 if (!bitmap.compress(Bitmap.CompressFormat.JPEG, ARTWORK_QUALITY, output)) return@withContext null
                 output.toByteArray()
             }
@@ -98,10 +110,14 @@ internal class ArtworkMetadata(
     private companion object {
         const val CACHE_SIZE = 24
 
+        const val PLAIN_CACHE_SIZE = 256
+
         const val ARTWORK_TIMEOUT_MS = 3_000L
 
         const val ARTWORK_SIZE = 512
 
         const val ARTWORK_QUALITY = 90
+
+        const val ARTWORK_BUFFER = 64 * 1024
     }
 }

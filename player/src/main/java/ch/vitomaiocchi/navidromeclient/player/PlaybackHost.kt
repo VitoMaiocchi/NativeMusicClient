@@ -46,7 +46,7 @@ object PlaybackHost {
         val replaced = synchronized(lock) {
             val sameApplication = this.context === application
             val previous = player
-            val stale = previous != null && (!sameApplication || this.library !== library)
+            val stale = previous != null && (!sameApplication || this.library !== library || this.scope !== scope)
             val previousSession = session.takeIf { stale }
             if (stale) {
                 player = null

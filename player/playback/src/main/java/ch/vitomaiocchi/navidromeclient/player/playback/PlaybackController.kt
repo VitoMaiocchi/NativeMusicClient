@@ -18,7 +18,6 @@ import ch.vitomaiocchi.navidromeclient.player.interfaces.AudioEngine
 import ch.vitomaiocchi.navidromeclient.player.interfaces.types.AudioRequest
 import ch.vitomaiocchi.navidromeclient.player.interfaces.types.EngineEvent
 import ch.vitomaiocchi.navidromeclient.player.interfaces.PlaybackStore
-import ch.vitomaiocchi.navidromeclient.player.interfaces.types.StoredPlayback
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
@@ -37,7 +36,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,36 +64,7 @@ open class PlaybackController(
             Log.w(TAG, "player task failed", error)
         },
     )
-    private val persistScope = CoroutineScope(
-        scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]) + persistDispatcher,
-    )
-    private val saveChannel = Channel<SaveTask>(Channel.CONFLATED)
-    private val saverJob: Job = persistScope.launch {
-        var encodedRevision = -1L
-        var encodedQueue = ""
-        for (task in saveChannel) {
-            val text = if (task.revision != encodedRevision) {
-                QueueCodec.encode(task.queue).also {
-                    encodedQueue = it
-                    encodedRevision = task.revision
-                }
-            } else {
-                encodedQueue
-            }
-            try {
-                store.save(
-                    StoredPlayback(
-                        queue = text,
-                        trackList = task.trackList,
-                        position = task.position,
-                        playWhenReady = task.playWhenReady,
-                    )
-                )
-            } catch (e: Exception) {
-                Unit
-            }
-        }
-    }
+    private val persistence = PlaybackPersistence(scope, persistDispatcher, store)
     private val scrobbler = Scrobbler(library, playerScope)
     private val queueCore = QueueCore()
 
@@ -125,7 +94,7 @@ open class PlaybackController(
 
     private var generation = 0
 
-    private var advanceInFlight = false
+    private var inFlightAdvances = 0
 
     private var ticker: Job? = null
 
@@ -275,7 +244,7 @@ open class PlaybackController(
     }
 
     override fun pause() {
-        val interruptedAdvance = advanceInFlight
+        val interruptedAdvance = inFlightAdvances > 0
         generation++
         if (interruptedAdvance) {
             pendingAdvance = true
@@ -370,7 +339,7 @@ open class PlaybackController(
     fun release() {
         generation++
         persist()
-        saveChannel.close()
+        persistence.close()
         playWhenReady = false
         playerJob.cancel()
         ticker?.cancel()
@@ -388,7 +357,7 @@ open class PlaybackController(
             return
         }
         val gen = ++generation
-        advanceInFlight = true
+        inFlightAdvances++
         playerScope.launch {
             try {
                 val pending = queueCore.peekNext()
@@ -429,7 +398,7 @@ open class PlaybackController(
                 publish()
                 beginTrack(track, 0)
             } finally {
-                advanceInFlight = false
+                inFlightAdvances--
             }
         }
     }
@@ -728,7 +697,6 @@ open class PlaybackController(
                 playWhenReady = false
                 heldForOffline = false
                 pendingPlay = false
-                engine.pause()
                 _state.value = PlayerState.PAUSED
                 persist()
             }
@@ -857,14 +825,12 @@ open class PlaybackController(
 
     private fun persist() {
         lastPersistedAt = System.currentTimeMillis()
-        saveChannel.trySend(
-            SaveTask(
-                revision = queueRevision,
-                queue = exportedQueue(),
-                trackList = queueCore.trackList(),
-                position = _position.value,
-                playWhenReady = playWhenReady,
-            )
+        persistence.submit(
+            revision = queueRevision,
+            queue = exportedQueue(),
+            trackList = queueCore.trackList(),
+            position = _position.value,
+            playWhenReady = playWhenReady,
         )
     }
 
@@ -881,14 +847,6 @@ open class PlaybackController(
         val now = System.currentTimeMillis()
         if (now - lastPersistedAt >= POSITION_PERSIST_INTERVAL_MS) persist()
     }
-
-    private data class SaveTask(
-        val revision: Long,
-        val queue: StoredQueue,
-        val trackList: TrackList,
-        val position: Duration,
-        val playWhenReady: Boolean,
-    )
 
     private companion object {
         const val TAG = "PlaybackController"

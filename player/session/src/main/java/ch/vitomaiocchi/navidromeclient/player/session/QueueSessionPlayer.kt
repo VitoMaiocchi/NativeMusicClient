@@ -57,20 +57,33 @@ internal class QueueSessionPlayer(
         duration: Duration,
         queue: Queue,
     ) {
+        val nextDurationMs = duration.inWholeMilliseconds.coerceAtLeast(0)
+        if (this.playbackState == playbackState &&
+            this.current?.id == current?.id &&
+            this.durationMs == nextDurationMs &&
+            this.queue === queue
+        ) {
+            return
+        }
         this.playbackState = playbackState
         this.current = current
-        this.durationMs = duration.inWholeMilliseconds.coerceAtLeast(0)
+        this.durationMs = nextDurationMs
         this.queue = queue
         state = buildState()
         invalidateState()
     }
 
     fun updatePosition(position: Duration) {
-        val next = position.inWholeMilliseconds.coerceAtLeast(0)
+        val next = clampPosition(position.inWholeMilliseconds)
         if (next == positionMs) return
         positionMs = next
         state = buildState()
         invalidateState()
+    }
+
+    private fun clampPosition(value: Long): Long {
+        val lower = value.coerceAtLeast(0)
+        return if (durationMs > 0) lower.coerceAtMost(durationMs) else lower
     }
 
     fun refreshTimeline() {
@@ -138,9 +151,13 @@ internal class QueueSessionPlayer(
             .setPlayWhenReady(playing, Media3Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setIsLoading(media3State == Media3Player.STATE_BUFFERING)
             .setCurrentMediaItemIndex(if (playlist.isEmpty()) C.INDEX_UNSET else currentIndex())
-            .setContentPositionMs(SimpleBasePlayer.PositionSupplier.getConstant(positionMs))
+            .setContentPositionMs(SimpleBasePlayer.PositionSupplier.getConstant(clampPosition(positionMs)))
 
-        if (current != null) builder.setContentBufferedPositionMs(SimpleBasePlayer.PositionSupplier.getConstant(positionMs))
+        if (current != null) {
+            builder.setContentBufferedPositionMs(
+                SimpleBasePlayer.PositionSupplier.getConstant(clampPosition(positionMs)),
+            )
+        }
         return builder.build()
     }
 

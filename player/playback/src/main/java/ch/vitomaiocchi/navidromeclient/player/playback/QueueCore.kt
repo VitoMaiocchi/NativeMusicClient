@@ -30,6 +30,9 @@ internal class QueueCore {
 
     private val entryCache = ConcurrentHashMap<RowKey, Entry<Track>>()
     private var nextOrigin = 1L
+    private var structure = 0
+    private var prefixStructure = -1
+    private var prefix = IntArray(0)
     private var revision = 0L
     private var snapshotRevision = Long.MIN_VALUE
     private var snapshotCache: Queue? = null
@@ -64,6 +67,7 @@ internal class QueueCore {
         val tailSize = list.size - tailStart
         if (tailSize > 0) segments.add(RunSegment(nextOrigin++, list, tailStart, tailSize))
         activeSize = kept.sumOf { it.size }
+        changed()
         coalesce()
 
         entryCache.clear()
@@ -84,6 +88,7 @@ internal class QueueCore {
         val tailSize = list.size - tailStart
         if (tailSize > 0) segments.add(RunSegment(nextOrigin++, list, tailStart, tailSize))
         activeSize = kept.sumOf { it.size }
+        changed()
         coalesce()
 
         entryCache.clear()
@@ -159,6 +164,7 @@ internal class QueueCore {
 
         segments.clear()
         segments.addAll(restored)
+        changed()
         coalesce()
         activeSize = stored.activeSize.coerceIn(0, totalSize())
         currentTrack = stored.current
@@ -210,6 +216,7 @@ internal class QueueCore {
 
     fun clear() {
         revision++
+        changed()
         segments.clear()
         activeSize = 0
         currentTrack = null
@@ -235,7 +242,42 @@ internal class QueueCore {
         return queue
     }
 
-    private fun totalSize(): Int = segments.sumOf { it.size }
+    private fun totalSize(): Int {
+        val starts = starts()
+        return starts[starts.size - 1]
+    }
+
+    private fun changed() {
+        structure++
+    }
+
+    private fun starts(): IntArray {
+        if (prefixStructure == structure) return prefix
+        val out = IntArray(segments.size + 1)
+        var total = 0
+        for (index in segments.indices) {
+            out[index] = total
+            total += segments[index].size
+        }
+        out[segments.size] = total
+        prefix = out
+        prefixStructure = structure
+        return out
+    }
+
+    private fun segmentIndex(index: Int): Int {
+        val starts = starts()
+        if (index < 0 || index >= starts[starts.size - 1]) {
+            throw IndexOutOfBoundsException("index $index is outside the queue")
+        }
+        var low = 0
+        var high = segments.size - 1
+        while (low < high) {
+            val mid = (low + high + 1) ushr 1
+            if (starts[mid] <= index) low = mid else high = mid - 1
+        }
+        return low
+    }
 
     private fun remember(track: Track) {
         history.addLast(track)
@@ -244,7 +286,9 @@ internal class QueueCore {
 
     private fun entryAt(index: Int): Entry<Track> {
         if (entryCache.size >= ENTRY_CACHE_LIMIT) entryCache.clear()
-        val (_, segment, offset) = locate(segments, index)
+        val position = segmentIndex(index)
+        val segment = segments[position]
+        val offset = index - starts()[position]
         val key = segment.keyAt(offset)
         return entryCache.computeIfAbsent(key) { segment.entry(offset) }
     }
@@ -252,36 +296,48 @@ internal class QueueCore {
     private fun removeFirst() {
         val first = segments.firstOrNull() ?: return
         if (first.size == 1) segments.removeAt(0) else segments[0] = first.sub(1, first.size - 1)
+        changed()
     }
 
     private fun insertItemAt(index: Int, segment: QueueSegment) {
         if (index >= totalSize()) {
             segments.add(segment)
+            changed()
             return
         }
         require(index >= 0) { "negative queue index $index" }
-        val (segmentIndex, existing, offset) = locate(segments, index)
+        val position = segmentIndex(index)
+        val existing = segments[position]
+        val offset = index - starts()[position]
         if (offset == 0) {
-            segments.add(segmentIndex, segment)
-            return
+            segments.add(position, segment)
+        } else {
+            segments[position] = existing.sub(0, offset)
+            segments.add(position + 1, segment)
+            segments.add(position + 2, existing.sub(offset, existing.size - offset))
         }
-        segments[segmentIndex] = existing.sub(0, offset)
-        segments.add(segmentIndex + 1, segment)
-        segments.add(segmentIndex + 2, existing.sub(offset, existing.size - offset))
+        changed()
     }
 
     private fun splitAt(index: Int) {
         if (index <= 0 || index >= totalSize()) return
-        val (segmentIndex, segment, offset) = locate(segments, index)
+        val position = segmentIndex(index)
+        val segment = segments[position]
+        val offset = index - starts()[position]
         if (offset == 0) return
-        segments[segmentIndex] = segment.sub(0, offset)
-        segments.add(segmentIndex + 1, segment.sub(offset, segment.size - offset))
+        segments[position] = segment.sub(0, offset)
+        segments.add(position + 1, segment.sub(offset, segment.size - offset))
+        changed()
     }
 
     private fun removeItemAt(index: Int): QueueSegment {
-        val (segmentIndex, segment, offset) = locate(segments, index)
-        require(offset == 0 && segment.size == 1) { "item at $index is not a whole segment" }
-        segments.removeAt(segmentIndex)
+        val position = segmentIndex(index)
+        val segment = segments[position]
+        require(index - starts()[position] == 0 && segment.size == 1) {
+            "item at $index is not a whole segment"
+        }
+        segments.removeAt(position)
+        changed()
         return segment
     }
 
@@ -306,6 +362,7 @@ internal class QueueCore {
             if (a != null && b != null && a.origin == b.origin && a.start + a.size == b.start) {
                 segments[i] = RunSegment(a.origin, a.source, a.start, a.size + b.size)
                 segments.removeAt(i + 1)
+                changed()
             } else {
                 i++
             }
@@ -396,15 +453,6 @@ private class QueueLazyList(
         if (start == 0 && length == size) return this
         return QueueLazyList(segments, this.from + start, length, cache)
     }
-}
-
-private fun locate(segments: List<QueueSegment>, index: Int): Triple<Int, QueueSegment, Int> {
-    var remaining = index
-    segments.forEachIndexed { i, segment ->
-        if (remaining < segment.size) return Triple(i, segment, remaining)
-        remaining -= segment.size
-    }
-    throw IndexOutOfBoundsException("index $index is outside the queue")
 }
 
 internal sealed interface Back {

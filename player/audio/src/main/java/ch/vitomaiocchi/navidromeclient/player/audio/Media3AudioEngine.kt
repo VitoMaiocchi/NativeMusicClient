@@ -22,6 +22,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -124,6 +125,7 @@ class Media3AudioEngine(context: Context) : AudioEngine {
 
     override fun load(request: AudioRequest) {
         interrupted = false
+        player.pause()
         val item = MediaItem.Builder()
             .setMediaId(request.mediaId)
             .setCustomCacheKey(request.mediaId)
@@ -139,7 +141,7 @@ class Media3AudioEngine(context: Context) : AudioEngine {
             )
             .build()
         player.setMediaSource(
-            mediaSourceFactory(request.headers, useCache = !request.local).createMediaSource(item)
+            mediaSourceFactory(request.headers, cached = !request.local).createMediaSource(item)
         )
         player.prepare()
     }
@@ -151,15 +153,16 @@ class Media3AudioEngine(context: Context) : AudioEngine {
             Uri.parse(request.uri)
         }
 
-    private fun mediaSourceFactory(headers: Map<String, String>, useCache: Boolean): MediaSource.Factory {
-        val key = SourceKey(headers, useCache)
+    private fun mediaSourceFactory(headers: Map<String, String>, cached: Boolean): MediaSource.Factory {
+        val cache = if (cached) StreamingCache.get(appContext) else null
+        val key = SourceKey(headers, cache != null)
         synchronized(factories) {
             factories[key]?.let { return it }
-            return buildSourceFactory(headers, useCache).also { factories[key] = it }
+            return buildSourceFactory(headers, cache).also { factories[key] = it }
         }
     }
 
-    private fun buildSourceFactory(headers: Map<String, String>, useCache: Boolean): MediaSource.Factory {
+    private fun buildSourceFactory(headers: Map<String, String>, cache: Cache?): MediaSource.Factory {
         val upstream = DefaultDataSource.Factory(
             appContext,
             DefaultHttpDataSource.Factory()
@@ -169,7 +172,6 @@ class Media3AudioEngine(context: Context) : AudioEngine {
                 .setAllowCrossProtocolRedirects(true)
                 .setDefaultRequestProperties(headers),
         )
-        val cache = if (useCache) StreamingCache.get(appContext) else null
         val dataSource = if (cache != null) {
             CacheDataSource.Factory()
                 .setCache(cache)
@@ -198,7 +200,7 @@ class Media3AudioEngine(context: Context) : AudioEngine {
         player.release()
     }
 
-    private data class SourceKey(val headers: Map<String, String>, val useCache: Boolean)
+    private data class SourceKey(val headers: Map<String, String>, val cached: Boolean)
 
     private companion object {
         const val FACTORY_CACHE_SIZE = 4

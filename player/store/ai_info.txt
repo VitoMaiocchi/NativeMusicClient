@@ -6,4 +6,6 @@ ENTRY POINTS:
 DEPENDS ON: :interfaces, :player:interfaces
 NOTES:
 - Only persists; the queue string is opaque and owned by :player:playback.
+- The snapshot lives in one preferences file and the moving position in a second, tiny one, so a
+  position tick never rewrites the queue; the snapshot is also skipped while it is unchanged.
 - A missing, corrupt or outdated payload loads as null.

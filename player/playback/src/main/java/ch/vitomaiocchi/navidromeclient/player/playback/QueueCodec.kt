@@ -33,18 +33,33 @@ internal object QueueCodec {
 
     private const val VERSION = "Q1"
 
-    fun encode(queue: StoredQueue): String = buildList {
-        add(VERSION)
-        queue.segments.forEach { segment ->
+    fun encode(queue: StoredQueue): String {
+        val text = StringBuilder(BUILDER_PER_ROW * (queue.segments.size + queue.history.size + 2))
+        text.append(VERSION)
+        for (segment in queue.segments) {
+            text.append('\n')
             when (segment) {
-                is StoredSegment.Run -> add("S|R|${segment.start}|${segment.size}")
-                is StoredSegment.Item -> add("S|T|${fields(segment.track)}")
+                is StoredSegment.Run -> text.append("S|R|")
+                    .append(segment.start)
+                    .append('|')
+                    .append(segment.size)
+
+                is StoredSegment.Item -> {
+                    text.append("S|T|")
+                    appendFields(text, segment.track)
+                }
             }
         }
-        add("A|${queue.activeSize}")
-        add("C|${queue.current?.let(::fields) ?: "-"}")
-        queue.history.forEach { add("H|${fields(it)}") }
-    }.joinToString("\n")
+        text.append("\nA|").append(queue.activeSize)
+        text.append("\nC|")
+        val current = queue.current
+        if (current == null) text.append('-') else appendFields(text, current)
+        for (track in queue.history) {
+            text.append("\nH|")
+            appendFields(text, track)
+        }
+        return text.toString()
+    }
 
     fun decode(text: String): StoredQueue? {
         if (text.length > MAX_TEXT_LENGTH) return null
@@ -56,39 +71,54 @@ internal object QueueCodec {
         val segments = mutableListOf<StoredSegment>()
         val history = mutableListOf<Track>()
 
-        for (line in lines.drop(1)) {
-            val parts = line.split('|')
+        for (index in 1 until lines.size) {
+            val parts = lines[index].split('|')
             try {
                 when (parts[0]) {
-                    "S" -> segments += when (parts[1]) {
-                        "R" -> StoredSegment.Run(parts[2].toInt(), parts[3].toInt())
-                        "T" -> StoredSegment.Item(track(parts.drop(2)))
-                        else -> return null
+                    "S" -> {
+                        if (segments.size >= MAX_SEGMENTS) return null
+                        segments += when (parts[1]) {
+                            "R" -> StoredSegment.Run(parts[2].toInt(), parts[3].toInt())
+                            "T" -> StoredSegment.Item(track(parts.subList(2, parts.size)))
+                            else -> return null
+                        }
                     }
+
                     "A" -> activeSize = parts[1].toInt()
-                    "C" -> current = if (parts[1] == "-") null else track(parts.drop(1))
-                    "H" -> history += track(parts.drop(1))
+                    "C" -> current = if (parts[1] == "-") null else track(parts.subList(1, parts.size))
+                    "H" -> {
+                        if (history.size >= MAX_HISTORY) return null
+                        history += track(parts.subList(1, parts.size))
+                    }
                 }
             } catch (e: RuntimeException) {
                 return null
             }
         }
 
-        if (segments.size > MAX_SEGMENTS || history.size > MAX_HISTORY || activeSize < 0) return null
+        if (activeSize < 0) return null
         return StoredQueue(segments, activeSize, current, history)
     }
 
-    private fun fields(track: Track): String = listOf(
-        text(track.id),
-        text(track.coverArt),
-        text(track.title),
-        text(track.artist),
-        text(track.artistId),
-        text(track.albumId),
-        track.userRating.toString(),
-        track.duration.inWholeMilliseconds.toString(),
-        if (track.offline) "1" else "0",
-    ).joinToString("|")
+    private fun appendFields(text: StringBuilder, track: Track) {
+        appendText(text, track.id)
+        text.append('|')
+        appendText(text, track.coverArt)
+        text.append('|')
+        appendText(text, track.title)
+        text.append('|')
+        appendText(text, track.artist)
+        text.append('|')
+        appendText(text, track.artistId)
+        text.append('|')
+        appendText(text, track.albumId)
+        text.append('|')
+        text.append(track.userRating)
+        text.append('|')
+        text.append(track.duration.inWholeMilliseconds)
+        text.append('|')
+        text.append(if (track.offline) '1' else '0')
+    }
 
     private fun track(parts: List<String>): Track = Track(
         id = unText(parts[0]),
@@ -102,15 +132,22 @@ internal object QueueCodec {
         offline = parts[8] == "1",
     )
 
-    private fun text(value: String): String =
-        Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(StandardCharsets.UTF_8))
+    private val encoder: Base64.Encoder = Base64.getUrlEncoder().withoutPadding()
+
+    private val decoder: Base64.Decoder = Base64.getUrlDecoder()
+
+    private fun appendText(text: StringBuilder, value: String) {
+        text.append(encoder.encodeToString(value.toByteArray(StandardCharsets.UTF_8)))
+    }
 
     private fun unText(value: String): String =
-        String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8)
+        String(decoder.decode(value), StandardCharsets.UTF_8)
 
     private const val MAX_TEXT_LENGTH = 4 * 1024 * 1024
 
     private const val MAX_SEGMENTS = 10_000
 
     private const val MAX_HISTORY = 1_000
+
+    private const val BUILDER_PER_ROW = 96
 }
