@@ -38,6 +38,7 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.subsonic.toArtist
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.subsonic.toPlaylist
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.subsonic.toTrack
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
@@ -52,7 +53,7 @@ class RemoteMediaLibrary(
     private val http = OkHttpClient()
     private val subsonic = Subsonic(baseUrl, username, password, salt, http = http)
     private val navidrome = Navidrome(baseUrl, username, password, http)
-    private val starredSnapshot = RefreshingValue<SubsonicStarredDto>(STARRED_SNAPSHOT_TTL_MS)
+    private val starredSnapshot = RefreshingValue<StarredSnapshot>(STARRED_SNAPSHOT_TTL_MS)
 
     override suspend fun tracksPage(
         sortType: SortType,
@@ -62,14 +63,15 @@ class RemoteMediaLibrary(
         size: Int,
     ): Page<LibTrack> {
         if (sortType == SortType.STARRED_DATE) {
-            val starred = starredSnapshot.get(refresh = offset == 0) { subsonic.getStarred2() }
-                .songs.map { it.toTrack() }
+            val starred = starredSnapshot.get(refresh = offset == 0) { StarredSnapshot(subsonic.getStarred2()) }
+                .tracks(sortOrder)
             return starredPage(
                 starred, sortOrder, query,
                 { track, needle -> track.title.contains(needle, true) || track.artist.contains(needle, true) },
                 LibTrack::starredAt,
                 LibTrack::id,
                 offset, size,
+                preSorted = true,
             )
         }
         val page = navidrome.getSongs(songQuery(sortType, sortOrder, query, offset, size))
@@ -84,14 +86,15 @@ class RemoteMediaLibrary(
         size: Int,
     ): Page<LibAlbum> {
         if (sortType == SortType.STARRED_DATE) {
-            val starred = starredSnapshot.get(refresh = offset == 0) { subsonic.getStarred2() }
-                .albums.map { it.toAlbum() }
+            val starred = starredSnapshot.get(refresh = offset == 0) { StarredSnapshot(subsonic.getStarred2()) }
+                .albums(sortOrder)
             return starredPage(
                 starred, sortOrder, query,
                 { album, needle -> album.name.contains(needle, true) || album.artist.contains(needle, true) },
                 LibAlbum::starredAt,
                 LibAlbum::id,
                 offset, size,
+                preSorted = true,
             )
         }
         val page = navidrome.getAlbums(
@@ -109,14 +112,15 @@ class RemoteMediaLibrary(
         size: Int,
     ): Page<LibArtist> {
         if (sortType == SortType.STARRED_DATE) {
-            val starred = starredSnapshot.get(refresh = offset == 0) { subsonic.getStarred2() }
-                .artists.map { it.toArtist() }
+            val starred = starredSnapshot.get(refresh = offset == 0) { StarredSnapshot(subsonic.getStarred2()) }
+                .artists(sortOrder)
             return starredPage(
                 starred, sortOrder, query,
                 { artist, needle -> artist.name.contains(needle, true) },
                 LibArtist::starredAt,
                 LibArtist::id,
                 offset, size,
+                preSorted = true,
             )
         }
         val page = navidrome.getArtists(
@@ -191,6 +195,25 @@ internal class RefreshingValue<T : Any>(private val ttlMillis: Long) {
 
 private const val STARRED_SNAPSHOT_TTL_MS = 5 * 60 * 1000L
 
+private class StarredSnapshot(dto: SubsonicStarredDto) {
+    private val allTracks = dto.songs.map { it.toTrack() }
+    private val allAlbums = dto.albums.map { it.toAlbum() }
+    private val allArtists = dto.artists.map { it.toArtist() }
+
+    private val orderedTracks = ConcurrentHashMap<SortOrder, List<LibTrack>>()
+    private val orderedAlbums = ConcurrentHashMap<SortOrder, List<LibAlbum>>()
+    private val orderedArtists = ConcurrentHashMap<SortOrder, List<LibArtist>>()
+
+    fun tracks(order: SortOrder): List<LibTrack> =
+        orderedTracks.getOrPut(order) { allTracks.starredOrder(order, LibTrack::starredAt, LibTrack::id) }
+
+    fun albums(order: SortOrder): List<LibAlbum> =
+        orderedAlbums.getOrPut(order) { allAlbums.starredOrder(order, LibAlbum::starredAt, LibAlbum::id) }
+
+    fun artists(order: SortOrder): List<LibArtist> =
+        orderedArtists.getOrPut(order) { allArtists.starredOrder(order, LibArtist::starredAt, LibArtist::id) }
+}
+
 private fun songQuery(sortType: SortType, sortOrder: SortOrder, query: String, offset: Int, size: Int): RestQuery =
     RestQuery.page(offset, size, sortType.toSongSort(), sortOrder.toNavidromeOrder())
         .filter("title" to query.ifBlank { null })
@@ -204,17 +227,25 @@ internal fun <T> starredPage(
     id: (T) -> String,
     offset: Int,
     size: Int,
+    preSorted: Boolean = false,
 ): Page<T> {
     val needle = query.trim()
     val matching = if (needle.isEmpty()) all else all.filter { matches(it, needle) }
-    val byStarred = if (order == SortOrder.ASCENDING) {
+    val ordered = if (preSorted) matching else matching.starredOrder(order, starredAt, id)
+    return Page(ordered.drop(offset).take(size), ordered.size)
+}
+
+private fun <T> List<T>.starredOrder(
+    order: SortOrder,
+    starredAt: (T) -> Long?,
+    id: (T) -> String,
+): List<T> = sortedWith(
+    if (order == SortOrder.ASCENDING) {
         compareBy<T>({ starredAt(it) ?: 0L }, { id(it) })
     } else {
         compareByDescending<T> { starredAt(it) ?: 0L }.thenBy { id(it) }
-    }
-    val ordered = matching.sortedWith(byStarred)
-    return Page(ordered.drop(offset).take(size), ordered.size)
-}
+    },
+)
 
 private fun SortType.toSongSort(): SongSort = when (this) {
     SortType.RECENTLY_ADDED -> SongSort.RECENTLY_ADDED

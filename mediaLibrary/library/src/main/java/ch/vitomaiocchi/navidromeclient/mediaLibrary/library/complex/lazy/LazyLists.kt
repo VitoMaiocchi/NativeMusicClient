@@ -14,11 +14,12 @@ package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.lazy
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import kotlinx.coroutines.flow.Flow
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.flowOf
 
 internal class EagerLazyList<T>(private val items: List<T>) : LazyList<T> {
 
-    private val entries = HashMap<Int, Entry<T>>()
+    private val entries = ConcurrentHashMap<Int, Entry<T>>()
 
     override val size: Int get() = items.size
 
@@ -46,7 +47,7 @@ internal class LambdaLazyList<T>(
     private val entryAt: (Int) -> Entry<T>,
 ) : LazyList<T> {
 
-    private val entries = HashMap<Int, Entry<T>>()
+    private val entries = ConcurrentHashMap<Int, Entry<T>>()
 
     override fun get(index: Int): Entry<T> {
         require(index in 0 until size) { "index $index out of bounds (size $size)" }

@@ -48,7 +48,7 @@ private class PagedEntry<T : Any, R : Any>(
     override fun observe(): Flow<R?> = flow {
         emit(value)
         if (value == null) {
-            value = runCatching { memory.read(index, 1).firstOrNull()?.let(map) }.getOrNull()
+            value = runCatching { memory.itemAt(index)?.let(map) }.getOrNull()
             emit(value)
         }
     }.distinctUntilChanged().flowOn(Dispatchers.IO)

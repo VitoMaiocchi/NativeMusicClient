@@ -13,7 +13,6 @@ package ch.vitomaiocchi.navidromeclient.mediaLibrary.database
 
 import android.content.ContentValues
 import android.content.Context
-import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.ArtistList
@@ -168,29 +167,26 @@ class SqliteLocalLibrary(private val cache: MusicCache) : LocalLibrary {
     override suspend fun updatePlaylistContent(playlist: LibPlaylist, tracks: List<LibTrack>) = io {
         cache.transaction { db ->
             db.insertWithOnConflict("playlists", null, playlist.toValues(), SQLiteDatabase.CONFLICT_REPLACE)
-            tracks.forEach {
-                db.insertWithOnConflict("tracks", null, it.toValues(), SQLiteDatabase.CONFLICT_REPLACE)
-            }
+            cache.replaceAll(db, "tracks", tracks.map { it.toValues() })
             db.delete("playlist_tracks", "playlistId = ?", arrayOf(playlist.id))
-            tracks.forEachIndexed { position, track ->
-                db.insertWithOnConflict(
-                    "playlist_tracks",
-                    null,
+            cache.replaceAll(
+                db,
+                "playlist_tracks",
+                tracks.mapIndexed { position, track ->
                     ContentValues().apply {
                         put("playlistId", playlist.id)
                         put("position", position)
                         put("trackId", track.id)
-                    },
-                    SQLiteDatabase.CONFLICT_REPLACE,
-                )
-            }
+                    }
+                },
+            )
         }
     }
 
     private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
     private fun count(sql: String, args: Array<String>? = null): Int =
-        cache.queryFirst(sql, args) { it.getInt(0) } ?: 0
+        cache.queryFirst(sql, args) { it.intAt(0) } ?: 0
 
     companion object {
         fun create(context: Context): SqliteLocalLibrary = SqliteLocalLibrary(MusicCache.open(context))
@@ -223,19 +219,8 @@ private fun filterArgs(query: String, count: Int): Array<String> {
     return if (needle.isEmpty()) emptyArray() else Array(count) { "%${likeEscape(needle)}%" }
 }
 
-private fun Cursor.text(column: String): String = getString(getColumnIndexOrThrow(column))
 
-private fun Cursor.number(column: String): Long = getLong(getColumnIndexOrThrow(column))
-
-private fun Cursor.numberOrNull(column: String): Long? =
-    getColumnIndexOrThrow(column).let { if (isNull(it)) null else getLong(it) }
-
-private fun Cursor.intOrNull(column: String): Int? =
-    getColumnIndexOrThrow(column).let { if (isNull(it)) null else getInt(it) }
-
-private fun Cursor.int(column: String): Int = getInt(getColumnIndexOrThrow(column))
-
-private fun track(cursor: Cursor): LibTrack = LibTrack(
+private fun track(cursor: Row): LibTrack = LibTrack(
     id = cursor.text("id"),
     title = cursor.text("title"),
     artist = cursor.text("artist"),
@@ -254,7 +239,7 @@ private fun track(cursor: Cursor): LibTrack = LibTrack(
     size = cursor.numberOrNull("size"),
 )
 
-private fun album(cursor: Cursor): LibAlbum = LibAlbum(
+private fun album(cursor: Row): LibAlbum = LibAlbum(
     id = cursor.text("id"),
     name = cursor.text("name"),
     artist = cursor.text("artist"),
@@ -269,7 +254,7 @@ private fun album(cursor: Cursor): LibAlbum = LibAlbum(
     year = cursor.intOrNull("year"),
 )
 
-private fun artist(cursor: Cursor): LibArtist = LibArtist(
+private fun artist(cursor: Row): LibArtist = LibArtist(
     id = cursor.text("id"),
     name = cursor.text("name"),
     coverArt = cursor.text("coverArt"),
@@ -281,7 +266,7 @@ private fun artist(cursor: Cursor): LibArtist = LibArtist(
     albumCount = cursor.int("albumCount"),
 )
 
-private fun playlist(cursor: Cursor): LibPlaylist = LibPlaylist(
+private fun playlist(cursor: Row): LibPlaylist = LibPlaylist(
     id = cursor.text("id"),
     name = cursor.text("name"),
     coverArt = cursor.text("coverArt"),

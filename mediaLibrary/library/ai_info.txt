@@ -10,6 +10,10 @@ NOTES:
 - Reads are cache-first and revalidated against the wire.
 - setRating and setStarred route on the declared item type (Track, Album, Artist); playlists are not rateable and are ignored instead of sending an id of the wrong kind.
 - PagedMemory clamps offset + size in Long arithmetic, so a huge requested size cannot wrap negative.
+- PagedMemory and SimpleMemory stamp every fill with an epoch: a refresh that moves the head bumps it, so an overtaken local or remote fill cannot write stale rows back.
+- PagedMemory.refresh serializes on its own mutex, so two subscriptions cannot interleave two head reads; a moved refresh also drops stale pages, resolved marks and in-flight jobs.
+- PagedMemory.itemAt answers single-row reads from a remote page when it is already cached and only falls back to a blocking page read otherwise.
+- ConnectivityMonitor conflates network signals and pings once per change or interval; the network callback only emits when NET_CAPABILITY_VALIDATED changes.
 - Internal rows are Lib* types; util/Mappings.kt converts them to the public API types.
 BLOCKED ON TYPE I (not urgent):
 - Stale rows: after a full remote read, ids missing from that read are never deleted locally because LocalLibrary only upserts. The regression test is pending the delete/replace-set seam described in ../database/ai_info.txt.

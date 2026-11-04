@@ -13,17 +13,21 @@ package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache
 
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.awaitUntil
 import java.io.IOException
+import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SimpleMemoryTest {
@@ -159,6 +163,35 @@ class SimpleMemoryTest {
 
         delay(50)
         assertEquals(listOf("b"), memory.flow().first())
+    }
+
+    @Test
+    fun `a fill overtaken by a refresh cannot overwrite the newer rows`() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val stores = Collections.synchronizedList(mutableListOf<List<String>>())
+        var remoteRows = listOf("old")
+        val memory = SimpleMemory(
+            scope,
+            local = { emptyList() },
+            remote = {
+                val rows = remoteRows
+                if (rows == listOf("old")) gate.await()
+                rows
+            },
+        ) { stores += it }
+
+        val filling = launch { memory.flow().first() }
+        delay(100)
+        remoteRows = listOf("new")
+        memory.refresh()
+        gate.complete(Unit)
+        filling.join()
+
+        assertEquals(listOf("new"), memory.flow().first())
+        assertTrue(
+            "the overtaken fill must not write its rows through",
+            stores.none { it == listOf("old") },
+        )
     }
 
     @Test

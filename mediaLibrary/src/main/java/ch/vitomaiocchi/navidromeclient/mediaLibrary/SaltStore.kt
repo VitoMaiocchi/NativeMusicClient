@@ -14,6 +14,7 @@ internal class SaltStore(context: Context) {
     private val prefs =
         context.applicationContext.getSharedPreferences("media_library", Context.MODE_PRIVATE)
 
+    @Synchronized
     fun get(): String {
         prefs.getString(KEY, null)?.let { return it }
         val bytes = ByteArray(16).also { SecureRandom().nextBytes(it) }

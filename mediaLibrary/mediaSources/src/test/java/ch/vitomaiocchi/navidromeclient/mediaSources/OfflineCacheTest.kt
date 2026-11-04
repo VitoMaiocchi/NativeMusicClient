@@ -474,6 +474,41 @@ class OfflineCacheTest {
     }
 
     @Test
+    fun `a list that briefly reads empty does not delete its audio`() = runBlocking {
+        val list = TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "")
+        val one = track("t1")
+        val two = track("t2")
+        val library = FakeLibrary(tracks = mapOf("library" to listOf(one, two)))
+        val source = source(library, FakeFetcher(mapOf("t1" to 10_000L, "t2" to 10_000L)))
+
+        source.setOfflineCacheSize(listOf(list to 2), globalMax = 10)
+        awaitCache(source) { it.singleOrNull()?.second == 2 }
+
+        library.tracks = emptyMap()
+        source.setOfflineCacheSize(listOf(list to 2), globalMax = 10)
+        awaitCache(source) { it.singleOrNull()?.second == 0 }
+
+        assertEquals(2, audioDir.listFiles()?.count { it.name.endsWith(".audio") })
+        assertTrue(source.isAvailableOffline(one))
+        assertTrue(source.isAvailableOffline(two))
+    }
+
+    @Test
+    fun `a list limited to zero frees its audio`() = runBlocking {
+        val list = TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "")
+        val one = track("t1")
+        val source = source(FakeLibrary(tracks = mapOf("library" to listOf(one))), FakeFetcher(mapOf("t1" to 10_000L)))
+
+        source.setOfflineCacheSize(listOf(list to 1), globalMax = 10)
+        awaitCache(source) { it.singleOrNull()?.second == 1 }
+        assertTrue(source.isAvailableOffline(one))
+
+        source.setOfflineCacheSize(listOf(list to 0), globalMax = 10)
+        awaitTrue { !source.isAvailableOffline(one) }
+        assertTrue(audioDir.listFiles().isNullOrEmpty())
+    }
+
+    @Test
     fun `a display-sized cover never becomes the permanent cover`() = runBlocking {
         val list = TrackList.Library(SortType.RECENTLY_ADDED, SortOrder.DESCENDING, "")
         val one = track("t1", coverArt = "track-cover")

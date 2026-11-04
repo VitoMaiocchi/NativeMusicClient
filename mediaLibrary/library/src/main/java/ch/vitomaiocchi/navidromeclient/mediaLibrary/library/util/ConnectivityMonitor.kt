@@ -20,6 +20,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.channels.produce
@@ -38,7 +39,7 @@ internal class ConnectivityMonitor(
     @OptIn(ExperimentalCoroutinesApi::class)
     val offline: Flow<Boolean> = channelFlow {
         val signals: ReceiveChannel<Unit>? = changes?.let { source ->
-            this.produce { source.collect { send(Unit) } }
+            this.produce(capacity = Channel.CONFLATED) { source.collect { send(Unit) } }
         }
         while (true) {
             send(!reachable())
@@ -64,16 +65,23 @@ internal class ConnectivityMonitor(
 fun networkChanges(context: Context): Flow<Unit> = callbackFlow {
     val manager = context.getSystemService(ConnectivityManager::class.java)
     val callback = object : ConnectivityManager.NetworkCallback() {
+        private var validated: Boolean? = null
+
         override fun onAvailable(network: Network) {
             trySend(Unit)
         }
 
         override fun onLost(network: Network) {
+            validated = null
             trySend(Unit)
         }
 
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-            trySend(Unit)
+            val current = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            if (current != validated) {
+                validated = current
+                trySend(Unit)
+            }
         }
     }
     val registered = try {

@@ -8,9 +8,11 @@ DEPENDS ON: :interfaces, :mediaLibrary:interfaces
 NOTES:
 - There are no list-order tables; every list is derived with ORDER BY over the row tables.
 - STARRED_DATE lists describe the starred set: both the page query and the size count add "starredAt IS NOT NULL", ANDed with any text filter.
+- Row wraps a cursor and memoizes column-name to index lookups, so a mapper does not resolve the same column for every row.
+- replaceAll compiles one INSERT OR REPLACE statement per call and binds each row into it; a transaction-aware overload reuses an already open transaction, and updatePlaylistContent writes tracks and playlist_tracks inside one transaction.
 - The file-backed cache runs with write-ahead logging so page reads are not blocked by reconcile writes.
 - The cache is disposable; a schema change drops it and repopulates from the server.
 BLOCKED ON TYPE I (not urgent):
 - LocalLibrary is upsert-only. Rows deleted or renamed on the server stay in SQLite forever and keep showing up offline. Needs a seam such as deleteTracks(ids) or replaceList(list, rows) on LocalLibrary so the library can drop ids missing from the newest full read.
 - MusicCache.replaceAll(table, rows) returns early on an empty list, so "the server says this list is empty" can never clear the table. Whether an empty replace may issue the delete is the same Type I decision.
-- Local track search matches title and artist only. Remote search goes through the Navidrome FTS filter, which also matches album fields. Parity means storing the album name on the track row (SCHEMA_VERSION bump) and widening the clause.
+- Local track search matches title and artist. The Navidrome REST song query filters on title only, while starred lists filter title and artist in memory, so the two paths disagree on artist-only matches. Parity needs either a server-side OR filter or a single searchable text column (SCHEMA_VERSION bump).
