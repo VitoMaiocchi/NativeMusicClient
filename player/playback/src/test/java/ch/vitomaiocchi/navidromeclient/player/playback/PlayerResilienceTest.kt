@@ -20,8 +20,10 @@ import ch.vitomaiocchi.navidromeclient.player.interfaces.PlaybackStore
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -42,14 +44,19 @@ class PlayerResilienceTest {
         library: FakeLibrary,
         engine: FakeAudioEngine,
         maxLoadRetries: Int = 3,
-    ) = PlaybackController(
-        library,
-        engine,
-        PlaybackStore.None,
-        backgroundScope,
-        maxLoadRetries = maxLoadRetries,
-        retryDelay = { 1.seconds },
-    )
+    ): PlaybackController {
+        val player = PlaybackController(
+            library,
+            engine,
+            PlaybackStore.None,
+            backgroundScope,
+            maxLoadRetries = maxLoadRetries,
+            retryDelay = { 1.seconds },
+            resolveDispatcher = StandardTestDispatcher(testScheduler),
+        )
+        backgroundScope.launch { player.position.collect { } }
+        return player
+    }
 
     @Test
     fun `a dropped stream is reloaded and resumes where it stopped`() = runTest {

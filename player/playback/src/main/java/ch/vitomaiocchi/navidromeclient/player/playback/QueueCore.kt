@@ -22,7 +22,8 @@ import kotlinx.coroutines.flow.flowOf
 
 internal class QueueCore {
 
-    private val segments = mutableListOf<QueueSegment>()
+    private var segments: MutableList<QueueSegment> = ArrayList()
+    private var sharedSegments: List<QueueSegment>? = null
     private var activeSize = 0
     private var currentTrack: Track? = null
     private val history = ArrayDeque<Track>()
@@ -33,11 +34,13 @@ internal class QueueCore {
     private var structure = 0
     private var prefixStructure = -1
     private var prefix = IntArray(0)
-    private var revision = 0L
+    private var version = 0L
     private var snapshotRevision = Long.MIN_VALUE
     private var snapshotCache: Queue? = null
 
     val current: Track? get() = currentTrack
+
+    val revision: Long get() = version
 
     val hasCurrent: Boolean get() = currentTrack != null
 
@@ -45,18 +48,19 @@ internal class QueueCore {
 
     fun setTrackList(list: TrackList) {
         trackList = list
-        revision++
+        version++
     }
 
     fun trackList(): TrackList = trackList
 
     fun setCurrent(track: Track) {
-        revision++
+        version++
         currentTrack = track
     }
 
     fun start(list: LazyList<Track>, index: Int): Entry<Track>? {
-        revision++
+        unshare()
+        version++
         if (list.size <= 0) return null
         val from = index.coerceIn(0, list.size - 1)
         val kept = leadingSegments(activeSize)
@@ -77,7 +81,8 @@ internal class QueueCore {
     }
 
     fun stage(list: LazyList<Track>, index: Int): Entry<Track>? {
-        revision++
+        unshare()
+        version++
         if (list.size <= 0) return null
         val from = index.coerceIn(0, list.size - 1)
         val kept = leadingSegments(activeSize)
@@ -98,13 +103,13 @@ internal class QueueCore {
     }
 
     fun add(track: Track) {
-        revision++
+        version++
         insertItemAt(activeSize, ResolvedSegment(nextOrigin++, track))
         activeSize++
     }
 
     fun advance(): Entry<Track>? {
-        revision++
+        version++
         if (segments.isEmpty()) return null
         currentTrack?.let(::remember)
         val entry = entryAt(0)
@@ -115,7 +120,7 @@ internal class QueueCore {
     }
 
     fun playHead(): Entry<Track>? {
-        revision++
+        version++
         if (currentTrack != null || segments.isEmpty()) return null
         val entry = entryAt(0)
         removeFirst()
@@ -147,7 +152,8 @@ internal class QueueCore {
     )
 
     fun restore(stored: StoredQueue, source: LazyList<Track>?): Boolean {
-        revision++
+        unshare()
+        version++
         val restored = mutableListOf<QueueSegment>()
         for (segment in stored.segments) {
             when (segment) {
@@ -175,7 +181,7 @@ internal class QueueCore {
     }
 
     fun back(): Back {
-        revision++
+        version++
         val cur = currentTrack ?: return Back.None
         if (history.isEmpty()) return Back.Restart
         val previous = history.removeLast()
@@ -186,7 +192,7 @@ internal class QueueCore {
     }
 
     fun move(from: Int, to: Int) {
-        revision++
+        version++
         val size = totalSize()
         if (from !in 0 until size || to !in 0 until size) return
 
@@ -205,7 +211,7 @@ internal class QueueCore {
     }
 
     fun remove(index: Int) {
-        revision++
+        version++
         if (index !in 0 until totalSize()) return
         splitAt(index)
         splitAt(index + 1)
@@ -215,7 +221,8 @@ internal class QueueCore {
     }
 
     fun clear() {
-        revision++
+        unshare()
+        version++
         changed()
         segments.clear()
         activeSize = 0
@@ -226,9 +233,10 @@ internal class QueueCore {
     }
 
     fun snapshot(): Queue {
-        val current = revision
+        val current = version
         snapshotCache?.let { if (snapshotRevision == current) return it }
-        val snapshotSegments = segments.toList()
+        val snapshotSegments = segments
+        sharedSegments = snapshotSegments
         val total = snapshotSegments.sumOf { it.size }
         val active = activeSize.coerceIn(0, total)
         val queue = Queue(
@@ -249,6 +257,14 @@ internal class QueueCore {
 
     private fun changed() {
         structure++
+    }
+
+    private fun unshare() {
+        if (sharedSegments === segments) {
+            segments = ArrayList(segments)
+            sharedSegments = null
+            prefixStructure = -1
+        }
     }
 
     private fun starts(): IntArray {
@@ -294,12 +310,14 @@ internal class QueueCore {
     }
 
     private fun removeFirst() {
+        unshare()
         val first = segments.firstOrNull() ?: return
         if (first.size == 1) segments.removeAt(0) else segments[0] = first.sub(1, first.size - 1)
         changed()
     }
 
     private fun insertItemAt(index: Int, segment: QueueSegment) {
+        unshare()
         if (index >= totalSize()) {
             segments.add(segment)
             changed()
@@ -320,6 +338,7 @@ internal class QueueCore {
     }
 
     private fun splitAt(index: Int) {
+        unshare()
         if (index <= 0 || index >= totalSize()) return
         val position = segmentIndex(index)
         val segment = segments[position]
@@ -331,6 +350,7 @@ internal class QueueCore {
     }
 
     private fun removeItemAt(index: Int): QueueSegment {
+        unshare()
         val position = segmentIndex(index)
         val segment = segments[position]
         require(index - starts()[position] == 0 && segment.size == 1) {
@@ -355,6 +375,7 @@ internal class QueueCore {
     }
 
     private fun coalesce() {
+        unshare()
         var i = 0
         while (i < segments.size - 1) {
             val a = segments[i] as? RunSegment

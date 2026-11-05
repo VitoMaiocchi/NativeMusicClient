@@ -19,8 +19,10 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.player.interfaces.PlaybackStore
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -35,8 +37,17 @@ class OfflinePlaybackTest {
 
     private val list = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING, "")
 
-    private fun TestScope.controller(library: FakeLibrary, engine: FakeAudioEngine) =
-        PlaybackController(library, engine, PlaybackStore.None, backgroundScope)
+    private fun TestScope.controller(library: FakeLibrary, engine: FakeAudioEngine): PlaybackController {
+        val player = PlaybackController(
+            library,
+            engine,
+            PlaybackStore.None,
+            backgroundScope,
+            resolveDispatcher = StandardTestDispatcher(testScheduler),
+        )
+        backgroundScope.launch { player.position.collect { } }
+        return player
+    }
 
     private fun tracks(n: Int) = (1..n).map { testTrack(it) }
 

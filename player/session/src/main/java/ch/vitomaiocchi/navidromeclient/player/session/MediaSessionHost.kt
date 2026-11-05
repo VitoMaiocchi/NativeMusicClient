@@ -66,7 +66,7 @@ class MediaSessionHost(
                     player.duration,
                     player.queue,
                     ::Snapshot,
-                ).collect { snapshot ->
+                ).distinctUntilChanged().collect { snapshot ->
                     sessionPlayer.update(
                         snapshot.state,
                         snapshot.current,
@@ -87,7 +87,7 @@ class MediaSessionHost(
                     .collect { sessionPlayer.updatePosition(it.seconds) }
             }
         }
-        PlayerSessionService.start(appContext)
+        scope.launch(Dispatchers.Default) { PlayerSessionService.start(appContext) }
     }
 
     override fun release() {

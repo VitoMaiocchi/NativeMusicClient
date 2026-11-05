@@ -130,16 +130,51 @@ internal class FakeEntry(val track: Track, private val onFetch: () -> Unit) : En
 
 internal class InMemoryPlayerStore : PlaybackStore {
 
-    var saved: StoredPlayback? = null
+    var initial: StoredPlayback? = null
+
+    private var queue: String? = null
+
+    private var trackList: TrackList? = null
+
+    private var position: Duration? = null
+
+    private var playWhenReady: Boolean? = null
 
     var saveCount = 0
         private set
 
+    var queueSaveCount = 0
+        private set
+
+    var stateSaveCount = 0
+        private set
+
+    val saved: StoredPlayback?
+        get() {
+            val base = initial
+            if (base == null && queue == null && position == null) return null
+            return StoredPlayback(
+                queue = queue ?: base?.queue ?: "",
+                trackList = trackList ?: base?.trackList ?: TrackList.Empty,
+                position = position ?: base?.position ?: Duration.ZERO,
+                playWhenReady = playWhenReady ?: base?.playWhenReady ?: false,
+            )
+        }
+
     override fun load(): StoredPlayback? = saved
 
-    override fun save(playback: StoredPlayback) {
-        saved = playback
+    override fun saveQueue(queue: String, trackList: TrackList) {
+        this.queue = queue
+        this.trackList = trackList
         saveCount++
+        queueSaveCount++
+    }
+
+    override fun saveState(position: Duration, playWhenReady: Boolean) {
+        this.position = position
+        this.playWhenReady = playWhenReady
+        saveCount++
+        stateSaveCount++
     }
 }
 

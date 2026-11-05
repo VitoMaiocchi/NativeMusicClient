@@ -13,14 +13,12 @@ package ch.vitomaiocchi.navidromeclient.player.session
 
 import android.os.Looper
 import androidx.media3.common.C
-import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player as Media3Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
 import com.google.common.collect.ImmutableList
@@ -48,6 +46,10 @@ internal class QueueSessionPlayer(
     private var playlist: ImmutableList<MediaItemData> = ImmutableList.of()
 
     private val transport = SessionTransport(playback)
+
+    private val window = QueueWindow(metadataFor)
+
+    private var currentIndexInPlaylist: Int = C.INDEX_UNSET
 
     private var state: State = buildState()
 
@@ -115,7 +117,7 @@ internal class QueueSessionPlayer(
         return Futures.immediateVoidFuture()
     }
 
-    private fun currentIndex(): Int = if (current == null) C.INDEX_UNSET else 0
+    private fun currentIndex(): Int = currentIndexInPlaylist
 
     private fun buildState(rebuildPlaylist: Boolean = false): State {
         val queue = queue ?: return State.Builder()
@@ -162,59 +164,12 @@ internal class QueueSessionPlayer(
     }
 
     private fun buildPlaylist(queue: Queue): ImmutableList<MediaItemData> {
-        val builder = ImmutableList.builder<MediaItemData>()
-        var index = 0
-        current?.let { builder.add(mediaItemData(it, index++, durationMs, loadArtwork = true)) }
-        index = append(builder, queue.activeQueue, index)
-        append(builder, queue.passiveQueue, index)
-        return builder.build()
-    }
-
-    private fun append(
-        builder: ImmutableList.Builder<MediaItemData>,
-        entries: LazyList<Track>,
-        start: Int,
-    ): Int {
-        var index = start
-        val limit = minOf(entries.size, TIMELINE_WINDOW)
-        for (i in 0 until limit) {
-            val track = entries[i].peek()
-            if (track == null) {
-                builder.add(
-                    MediaItemData.Builder("pending-$index")
-                        .setMediaItem(MediaItem.Builder().setMediaId("pending-$index").build())
-                        .setIsPlaceholder(true)
-                        .setDurationUs(C.TIME_UNSET)
-                        .build()
-                )
-            } else {
-                builder.add(mediaItemData(track, index, 0))
-            }
-            index++
-        }
-        return index
-    }
-
-    private fun mediaItemData(
-        track: Track,
-        index: Int,
-        knownDurationMs: Long,
-        loadArtwork: Boolean = false,
-    ): MediaItemData {
-        val metadata = metadataFor(track, loadArtwork)
-        val duration = (knownDurationMs.takeIf { it > 0 } ?: track.duration.inWholeMilliseconds)
-            .let { if (it > 0) it * 1_000 else C.TIME_UNSET }
-        return MediaItemData.Builder("${track.id}#$index")
-            .setMediaItem(MediaItem.Builder().setMediaId(track.id).setMediaMetadata(metadata).build())
-            .setMediaMetadata(metadata)
-            .setDurationUs(duration)
-            .setIsSeekable(duration != C.TIME_UNSET)
-            .build()
+        val playlist = window.build(queue, current, durationMs)
+        currentIndexInPlaylist = if (playlist.isEmpty()) C.INDEX_UNSET else 0
+        return playlist
     }
 
     private companion object {
-        const val TIMELINE_WINDOW = 128
-
         val COMMANDS: Media3Player.Commands = Media3Player.Commands.Builder()
             .addAll(
                 Media3Player.COMMAND_PLAY_PAUSE,

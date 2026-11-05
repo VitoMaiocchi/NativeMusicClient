@@ -22,7 +22,9 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -39,8 +41,17 @@ class PlaybackControllerTest {
 
     private val list = TrackList.Library(SortType.MOST_PLAYED, SortOrder.DESCENDING, "")
 
-    private fun TestScope.controller(library: FakeLibrary, engine: FakeAudioEngine) =
-        PlaybackController(library, engine, PlaybackStore.None, backgroundScope)
+    private fun TestScope.controller(library: FakeLibrary, engine: FakeAudioEngine): PlaybackController {
+        val player = PlaybackController(
+            library,
+            engine,
+            PlaybackStore.None,
+            backgroundScope,
+            resolveDispatcher = StandardTestDispatcher(testScheduler),
+        )
+        backgroundScope.launch { player.position.collect { } }
+        return player
+    }
 
     private fun tracks(n: Int) = (1..n).map { testTrack(it) }
 

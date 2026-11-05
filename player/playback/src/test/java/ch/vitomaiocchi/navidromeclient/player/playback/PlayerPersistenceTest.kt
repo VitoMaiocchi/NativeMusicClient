@@ -22,6 +22,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -49,6 +50,7 @@ class PlayerPersistenceTest {
         maxLoadRetries = 0,
         retryDelay = { Duration.ZERO },
         persistDispatcher = StandardTestDispatcher(testScheduler),
+        resolveDispatcher = StandardTestDispatcher(testScheduler),
     )
 
     private fun tracks(n: Int) = (1..n).map { testTrack(it) }
@@ -121,7 +123,7 @@ class PlayerPersistenceTest {
         val tracks = tracks(8)
         val library = FakeLibrary(emptyList())
         val store = InMemoryPlayerStore()
-        store.saved = StoredPlayback(
+        store.initial = StoredPlayback(
             queue = QueueCodec.encode(
                 StoredQueue(
                     segments = listOf(StoredSegment.Run(2, 3)),
@@ -162,6 +164,32 @@ class PlayerPersistenceTest {
         assertEquals(30.seconds, store.saved?.position)
         assertTrue(store.saveCount - savesAfterPlay < 3)
     }
+    @Test
+    fun `position ticks at most four times a second and never rewrites the queue`() = runTest {
+        val library = FakeLibrary(tracks(10))
+        val store = InMemoryPlayerStore()
+        val engine = FakeAudioEngine { testScheduler.currentTime }
+        val player = controller(library, engine, store)
+        player.play(list, 0)
+        runCurrent()
+
+        val positions = mutableListOf<Duration>()
+        backgroundScope.launch { player.position.collect { positions += it } }
+        runCurrent()
+        advanceTimeBy(1.seconds)
+        runCurrent()
+        positions.clear()
+        val queueSaves = store.queueSaveCount
+        val stateSaves = store.stateSaveCount
+
+        advanceTimeBy(60.seconds)
+        runCurrent()
+
+        assertTrue(positions.size <= 4 * 60)
+        assertEquals(queueSaves, store.queueSaveCount)
+        assertTrue(store.stateSaveCount - stateSaves in 11..14)
+    }
+
     @Test
     fun `the position and queue are stored when the player is released`() = runTest {
         val library = FakeLibrary(tracks(10))

@@ -52,28 +52,48 @@ class SharedPreferencesPlaybackStore(context: Context) : PlaybackStore {
         } catch (e: Exception) {
             NO_POSITION
         }
-        if (position == NO_POSITION) return stored
-        return stored.copy(position = position.coerceAtLeast(0).milliseconds)
+        val playWhenReady = try {
+            positions.getBoolean(READY_KEY, stored.playWhenReady)
+        } catch (e: Exception) {
+            stored.playWhenReady
+        }
+        synchronized(lock) {
+            lastQueue = stored.queue
+            lastTrackList = stored.trackList
+            lastPosition = position.takeIf { it != NO_POSITION } ?: lastPosition
+            lastPlayWhenReady = playWhenReady
+        }
+        val restoredPosition = if (position == NO_POSITION) stored.position else position.coerceAtLeast(0).milliseconds
+        return stored.copy(position = restoredPosition, playWhenReady = playWhenReady)
     }
 
-    override fun save(playback: StoredPlayback) {
-        val position = playback.position.inWholeMilliseconds.coerceAtLeast(0)
+    override fun saveQueue(queue: String, trackList: TrackList) {
         try {
             synchronized(lock) {
-                if (playback.queue != lastQueue ||
-                    playback.trackList != lastTrackList ||
-                    playback.playWhenReady != lastPlayWhenReady
-                ) {
-                    val snapshot = PlaybackCodec.encode(playback.copy(position = Duration.ZERO))
-                    lastQueue = playback.queue
-                    lastTrackList = playback.trackList
-                    lastPlayWhenReady = playback.playWhenReady
-                    preferences.edit().putString(KEY, snapshot).apply()
-                }
-                if (position != lastPosition) {
-                    lastPosition = position
-                    positions.edit().putLong(POSITION_KEY, position).apply()
-                }
+                if (queue == lastQueue && trackList == lastTrackList) return
+                val snapshot = PlaybackCodec.encode(
+                    StoredPlayback(queue, trackList, Duration.ZERO, false),
+                )
+                lastQueue = queue
+                lastTrackList = trackList
+                preferences.edit().putString(KEY, snapshot).apply()
+            }
+        } catch (e: Exception) {
+            Unit
+        }
+    }
+
+    override fun saveState(position: Duration, playWhenReady: Boolean) {
+        val millis = position.inWholeMilliseconds.coerceAtLeast(0)
+        try {
+            synchronized(lock) {
+                if (millis == lastPosition && playWhenReady == lastPlayWhenReady) return
+                lastPosition = millis
+                lastPlayWhenReady = playWhenReady
+                positions.edit()
+                    .putLong(POSITION_KEY, millis)
+                    .putBoolean(READY_KEY, playWhenReady)
+                    .apply()
             }
         } catch (e: Exception) {
             Unit
@@ -88,6 +108,8 @@ class SharedPreferencesPlaybackStore(context: Context) : PlaybackStore {
         const val POSITION_PREFERENCES = "player_position"
 
         const val POSITION_KEY = "position"
+
+        const val READY_KEY = "playWhenReady"
 
         const val NO_POSITION = Long.MIN_VALUE
     }
