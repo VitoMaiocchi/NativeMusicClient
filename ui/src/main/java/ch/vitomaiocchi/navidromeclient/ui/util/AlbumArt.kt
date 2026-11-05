@@ -20,11 +20,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -38,7 +38,6 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
@@ -46,10 +45,8 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
-import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.paletteOf
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 
 private const val PlaylistCoverPixels = 1024
@@ -57,6 +54,21 @@ private const val PaletteSample = 48
 private const val AccentCacheEntries = 256
 private const val CoverFadeMillis = 120
 private const val CoverBlurSigma = 15f
+
+internal const val RowStartDelayMillis = 100L
+
+private const val RowStartDelayNanos = RowStartDelayMillis * 1_000_000L
+
+internal suspend fun awaitRowStart() {
+    val deadline = withFrameNanos { it } + RowStartDelayNanos
+    while (withFrameNanos { it } < deadline) Unit
+}
+
+internal enum class CoverSize(val pixels: Int) {
+    Thumb(128),
+    Card(300),
+    Full(600),
+}
 
 @Composable
 internal fun AlbumArt(
@@ -67,10 +79,11 @@ internal fun AlbumArt(
     contentDescription: String? = null,
     blurredBackdrop: Boolean = false,
     side: Dp? = null,
+    size: CoverSize = CoverSize.Thumb,
 ) {
     val artModifier = modifier.clip(RoundedCornerShape(corner))
     if (side != null) {
-        Box(artModifier) { SizedArt(item, library, side, contentDescription, blurredBackdrop) }
+        Box(artModifier) { SizedArt(item, library, size, contentDescription, blurredBackdrop) }
         return
     }
     BoxWithConstraints(artModifier) {
@@ -78,7 +91,7 @@ internal fun AlbumArt(
         if (measured <= 0.dp || measured == Dp.Infinity) {
             PlaceholderArt(Modifier.fillMaxSize())
         } else {
-            SizedArt(item, library, measured, contentDescription, blurredBackdrop)
+            SizedArt(item, library, size, contentDescription, blurredBackdrop)
         }
     }
 }
@@ -87,7 +100,7 @@ internal fun AlbumArt(
 private fun SizedArt(
     item: MediaItem?,
     library: MediaLibrary,
-    side: Dp,
+    size: CoverSize,
     contentDescription: String?,
     blurredBackdrop: Boolean,
 ) {
@@ -96,31 +109,22 @@ private fun SizedArt(
         return
     }
 
-    val small = side <= AppSizes.trackAlbumArt
-    val lowArt = if (small || blurredBackdrop) {
-        rememberCoverArt(library, item, AppSizes.trackAlbumArt)
-            .collectAsState(CoverArt.Loading).value
-    } else {
-        CoverArt.Loading
-    }
-    val highArt = if (small) {
-        CoverArt.Loading
-    } else {
-        rememberCoverArt(library, item, side).collectAsState(CoverArt.Loading).value
+    val highBitmap = (rememberCoverState(library, item, size) as? CoverArt.Ready)?.bitmap
+
+    if (size == CoverSize.Thumb || !blurredBackdrop) {
+        Box(Modifier.fillMaxSize()) {
+            PlaceholderArt(Modifier.fillMaxSize())
+            CoverImage(highBitmap, contentDescription, blurred = false)
+        }
+        return
     }
 
-    val lowBitmap = (lowArt as? CoverArt.Ready)?.bitmap
-    val highBitmap = (highArt as? CoverArt.Ready)?.bitmap
-
+    val lowBitmap = (rememberCoverState(library, item, CoverSize.Thumb) as? CoverArt.Ready)?.bitmap
     Box(Modifier.fillMaxSize()) {
         PlaceholderArt(Modifier.fillMaxSize())
-        if (small || !blurredBackdrop) {
-            CoverImage(highBitmap ?: lowBitmap, contentDescription, blurred = false)
-        } else {
-            CoverImage(lowBitmap, null, blurred = true)
-            Crossfade(highBitmap, animationSpec = tween(CoverFadeMillis), label = "cover") { bitmap ->
-                if (bitmap != null) CoverImage(bitmap, contentDescription, blurred = false) else Unit
-            }
+        CoverImage(lowBitmap, null, blurred = true)
+        Crossfade(highBitmap, animationSpec = tween(CoverFadeMillis), label = "cover") { bitmap ->
+            if (bitmap != null) CoverImage(bitmap, contentDescription, blurred = false) else Unit
         }
     }
 }
@@ -153,7 +157,7 @@ internal fun AlbumArtBlurred(
     fade: Boolean = false,
 ) {
     val art = if (item != null && item.coverArt.isNotBlank()) {
-        rememberCoverArt(library, item, AppSizes.trackAlbumArt).collectAsState(CoverArt.Loading).value
+        rememberCoverState(library, item, CoverSize.Thumb)
     } else {
         CoverArt.Missing
     }
@@ -175,7 +179,7 @@ internal fun rememberAccentColor(item: MediaItem?, library: MediaLibrary): Color
     var swatch by remember(key) { mutableStateOf(accentCache.get(key)) }
     if (item == null || item.coverArt.isBlank() || swatch != null) return swatch
 
-    val art = rememberCoverArt(library, item, AppSizes.trackAlbumArt).collectAsState(CoverArt.Loading).value
+    val art = rememberCoverState(library, item, CoverSize.Thumb)
     val bitmap = (art as? CoverArt.Ready)?.bitmap
     LaunchedEffect(key, bitmap) {
         if (bitmap == null) return@LaunchedEffect
@@ -210,9 +214,13 @@ internal fun coverPixels(item: MediaItem, sizePx: Int): Int =
     if (item is Playlist) PlaylistCoverPixels else sizePx
 
 @Composable
-private fun rememberCoverArt(library: MediaLibrary, item: MediaItem, size: Dp): Flow<CoverArt> {
-    val pixels = with(LocalDensity.current) { coverPixels(item, size.roundToPx()) }
-    return remember(library, item, pixels) { library.coverArt(item, pixels) }
+private fun rememberCoverState(library: MediaLibrary, item: MediaItem, size: CoverSize): CoverArt {
+    var cover by remember(library, item.coverArt, size) { mutableStateOf<CoverArt>(CoverArt.Loading) }
+    LaunchedEffect(library, item.coverArt, size) {
+        awaitRowStart()
+        library.coverArt(item, coverPixels(item, size.pixels)).collect { cover = it }
+    }
+    return cover
 }
 
 private fun Modifier.fadeToTransparent(): Modifier =

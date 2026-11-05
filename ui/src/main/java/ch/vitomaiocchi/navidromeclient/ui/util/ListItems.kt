@@ -259,6 +259,7 @@ internal fun AlbumListItem(
                 Modifier.fillMaxWidth().aspectRatio(1f),
                 corner = AppSizes.albumArtCorner,
                 contentDescription = album?.name,
+                size = CoverSize.Card,
             )
             Spacer(Modifier.height(8.dp))
             if (album == null) {
@@ -279,6 +280,7 @@ internal fun AlbumListItem(
             modifier.clickable(enabled = click != null) { click?.invoke() },
             corner = AppSizes.albumArtCorner,
             contentDescription = album?.name,
+            size = CoverSize.Card,
         )
     }
 }

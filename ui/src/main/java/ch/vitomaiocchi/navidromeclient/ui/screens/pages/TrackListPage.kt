@@ -11,11 +11,12 @@ package ch.vitomaiocchi.navidromeclient.ui.screens.pages
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
@@ -57,7 +58,7 @@ internal fun TrackListPage(
     ) {
         rows(items.size) { i ->
             TrackRow(
-                item = items[i],
+                tracks = items,
                 position = i,
                 trackList = trackList,
                 library = library,
@@ -70,7 +71,7 @@ internal fun TrackListPage(
 
 @Composable
 private fun TrackRow(
-    item: Entry<Track>,
+    tracks: LazyList<Track>,
     position: Int,
     trackList: TrackList,
     library: MediaLibrary,
@@ -78,7 +79,7 @@ private fun TrackRow(
     nav: AppNavigationViewModel,
 ) {
     TrackListItem(
-        track = rememberEntryValue(item),
+        track = rememberEntryValue(remember(tracks, position) { tracks[position] }),
         library = library,
         onClick = {
             player.play(trackList, position)

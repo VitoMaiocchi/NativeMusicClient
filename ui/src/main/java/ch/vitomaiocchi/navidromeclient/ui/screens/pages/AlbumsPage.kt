@@ -22,6 +22,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.util.AlbumListItem
+import ch.vitomaiocchi.navidromeclient.ui.util.GridRowContentType
 import ch.vitomaiocchi.navidromeclient.ui.util.LoadingPage
 import ch.vitomaiocchi.navidromeclient.ui.util.PageTemplate
 import ch.vitomaiocchi.navidromeclient.ui.util.SortSelector
@@ -53,9 +54,9 @@ internal fun AlbumsPage(page: AppPage.Albums, nav: AppNavigationViewModel, libra
         onSearchQueryChange = { page.query = it },
         subheader = { SortSelector(sortType, onSelect = { page.sortType = it }) },
     ) {
-        items(albums.size) { i ->
+        items(albums.size, contentType = { GridRowContentType }) { i ->
             AlbumListItem(
-                album = rememberEntryValue(albums[i]),
+                album = rememberEntryValue(remember(albums, i) { albums[i] }),
                 library = library,
                 showTitle = false,
                 modifier = Modifier.aspectRatio(1f).padding(4.dp),

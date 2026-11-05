@@ -232,6 +232,7 @@ private fun PageHeader(
                     corner = AppSizes.fullArtCorner,
                     contentDescription = title,
                     blurredBackdrop = true,
+                    size = CoverSize.Full,
                 )
                 HeaderTitle(
                     title = title,
@@ -402,11 +403,19 @@ private fun TitleBar(
     }
 }
 
+internal const val GridRowContentType = "grid-row"
+
+private const val GridSingleContentType = "grid-single"
+
 private fun LazyGridScope.row(content: @Composable () -> Unit) =
-    item(span = { GridItemSpan(maxLineSpan) }) { content() }
+    item(span = { GridItemSpan(maxLineSpan) }, contentType = GridSingleContentType) { content() }
 
 internal fun LazyGridScope.rows(count: Int, content: @Composable (Int) -> Unit) =
-    items(count, span = { GridItemSpan(maxLineSpan) }) { content(it) }
+    items(
+        count,
+        span = { GridItemSpan(maxLineSpan) },
+        contentType = { GridRowContentType },
+    ) { content(it) }
 
 internal const val SortSelectorTag = "sort-selector"
 
@@ -541,6 +550,7 @@ internal fun <T> rememberEntryValue(entry: Entry<T>): T? {
             resolved.value = known
             return@LaunchedEffect
         }
+        awaitRowStart()
         entry.observe().collect { fetched -> if (fetched != null) resolved.value = fetched }
     }
     return resolved.value
