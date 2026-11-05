@@ -11,11 +11,13 @@ Plays the audio source supplied by the MediaLibrary through one platform MediaPl
 
 package ch.vitomaiocchi.navidromeclient.dummyBackend
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.net.Uri
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 
-internal class DummyAudioPlayer {
+internal class DummyAudioPlayer(private val context: Context? = null) {
 
     private var player: MediaPlayer? = null
     private var prepared = false
@@ -88,10 +90,11 @@ internal class DummyAudioPlayer {
                         mediaPlayer.release()
                         return null
                     }
-                    if (source.headers.isEmpty()) {
+                    val appContext = context
+                    if (source.headers.isEmpty() || appContext == null) {
                         mediaPlayer.setDataSource(source.url)
                     } else {
-                        mediaPlayer.setDataSource(source.url, source.headers)
+                        mediaPlayer.setDataSource(appContext, Uri.parse(source.url), source.headers)
                     }
                 }
 

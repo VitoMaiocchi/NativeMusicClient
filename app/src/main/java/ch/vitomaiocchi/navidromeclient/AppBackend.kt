@@ -29,7 +29,7 @@ class AppBackend(
 
     val mediaLibrary: MediaLibrary = fakeLibrary ?: MediaRepository(context, credentials)
 
-    private val fakePlayer: DummyPlayer? = if (dummyPlayer) DummyPlayer(mediaLibrary) else null
+    private val fakePlayer: DummyPlayer? = if (dummyPlayer) DummyPlayer(mediaLibrary, context = context) else null
 
     init {
         if (fakePlayer == null) PlaybackHost.install(context, mediaLibrary, scope)

@@ -11,6 +11,7 @@ Player implementation that keeps the queue in memory, resolves tracks through wh
 
 package ch.vitomaiocchi.navidromeclient.dummyBackend
 
+import android.content.Context
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
@@ -41,9 +42,10 @@ import kotlin.time.Duration.Companion.milliseconds
 internal class DummyPlayer(
     private val library: MediaLibrary,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    context: Context? = null,
 ) : Player {
 
-    private val audio = DummyAudioPlayer()
+    private val audio = DummyAudioPlayer(context)
     private val lock = Mutex()
 
     private var trackList: TrackList = TrackList.Empty
