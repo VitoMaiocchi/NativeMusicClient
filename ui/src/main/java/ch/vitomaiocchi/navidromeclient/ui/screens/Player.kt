@@ -74,6 +74,7 @@ import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.util.AlbumArt
 import ch.vitomaiocchi.navidromeclient.ui.util.AlbumArtBlurred
+import ch.vitomaiocchi.navidromeclient.ui.util.CoverSize
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberAccentColor
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -280,6 +281,7 @@ private fun ExpandedPlayer(
                     corner = AppSizes.fullArtCorner,
                     contentDescription = track?.title,
                     blurredBackdrop = true,
+                    size = CoverSize.Full,
                 )
             }
             Text(

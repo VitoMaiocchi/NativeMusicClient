@@ -47,12 +47,13 @@ import androidx.compose.ui.unit.sp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.util.QueueItem
-import java.util.IdentityHashMap
+import ch.vitomaiocchi.navidromeclient.ui.util.awaitRowStart
 import kotlinx.coroutines.flow.firstOrNull
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
@@ -141,7 +142,7 @@ private fun LazyListScope.Section(
 ) {
     items(rows, key = { it.key }) { row ->
         ReorderableItem(reorderState, key = row.key) { isDragging ->
-            LaunchedEffect(isDragging) { if (isDragging) row.entry?.let(queueRows::beginDrag) }
+            LaunchedEffect(isDragging) { if (isDragging) queueRows.beginDrag(row) }
             QueueRowTile(
                 row = row,
                 rows = queueRows,
@@ -167,15 +168,16 @@ private fun QueueRowTile(
         return
     }
 
-    val entry = row.entry ?: return
-    val resolvedTrack = remember { mutableStateOf(entry.peek()) }
+    val entry = remember(row.list, row.index) { row.list?.get(row.index) } ?: return
+    val resolvedTrack = remember(entry) { mutableStateOf(entry.peek()) }
     LaunchedEffect(entry) {
         val known = entry.peek()
         if (known != null) {
             resolvedTrack.value = known
             return@LaunchedEffect
         }
-        rows.resolve(entry)?.let { resolvedTrack.value = it }
+        awaitRowStart()
+        rows.resolve(row)?.let { resolvedTrack.value = it }
     }
 
     QueueItem(
@@ -218,12 +220,17 @@ private fun ReorderableCollectionItemScope.DragHandle() {
     }
 }
 
+internal enum class QueueSection { Current, Active, Passive }
+
 internal data class QueueRow(
     val key: String,
-    val entry: Entry<Track>?,
+    val section: QueueSection,
+    val index: Int,
+    val list: LazyList<Track>?,
     val track: Track?,
-    val current: Boolean,
-)
+) {
+    val current: Boolean get() = section == QueueSection.Current
+}
 
 internal data class QueueMove(val from: Int, val to: Int)
 
@@ -231,10 +238,7 @@ internal class QueueRows {
 
     private val drawn = mutableStateListOf<QueueRow>()
 
-    private val keys = IdentityHashMap<Entry<Track>, String>()
-    private var nextKey = 0
-
-    private var dragged: Entry<Track>? by mutableStateOf(null)
+    private var dragged: String? by mutableStateOf(null)
 
     private var dragPinned by mutableStateOf(false)
 
@@ -257,6 +261,9 @@ internal class QueueRows {
     private val activeRowsState = derivedStateOf { split(active = true) }
     private val autoplayRowsState = derivedStateOf { split(active = false) }
 
+    fun entry(row: QueueRow): Entry<Track>? =
+        if (row.current) null else row.list?.get(row.index)
+
     fun sync(queue: Queue?) {
         if (queue == null) {
             drawn.clear()
@@ -264,38 +271,31 @@ internal class QueueRows {
             return
         }
 
-        val seen = identitySet<Entry<Track>>()
-        val incoming = ArrayList<QueueRow>()
-        var queuedRows = 0
+        val incoming = ArrayList<QueueRow>(1 + queue.activeQueue.size + queue.passiveQueue.size)
 
-        queue.current?.let { incoming += QueueRow(CurrentRowKey, null, it, true) }
+        queue.current?.let { incoming += QueueRow(CurrentRowKey, QueueSection.Current, 0, null, it) }
 
         val active = queue.activeQueue
         for (i in 0 until active.size) {
-            val entry = active[i]
-            if (!seen.add(entry)) continue
-            incoming += QueueRow(keys.getOrPut(entry) { "q${nextKey++}" }, entry, null, false)
-            queuedRows++
+            incoming += QueueRow("a$i", QueueSection.Active, i, active, null)
         }
         val passive = queue.passiveQueue
         for (i in 0 until passive.size) {
-            val entry = passive[i]
-            if (!seen.add(entry)) continue
-            incoming += QueueRow(keys.getOrPut(entry) { "q${nextKey++}" }, entry, null, false)
+            incoming += QueueRow("p$i", QueueSection.Passive, i, passive, null)
         }
 
         if (drawn.size != incoming.size || incoming.indices.any { drawn[it] != incoming[it] }) {
             drawn.clear()
             drawn.addAll(incoming)
         }
-        activeSize = queuedRows
+        activeSize = active.size
     }
 
-    fun beginDrag(entry: Entry<Track>) {
-        if (dragged === entry) return
-        val index = drawn.indexOfFirst { it.entry === entry }
-        if (index < 0 || drawn[index].current) return
-        dragged = entry
+    fun beginDrag(row: QueueRow) {
+        if (row.current || dragged == row.key) return
+        val index = drawn.indexOfFirst { it.key == row.key }
+        if (index < 0) return
+        dragged = row.key
         dragPinned = queueIndexOf(index) < activeSize
     }
 
@@ -314,19 +314,21 @@ internal class QueueRows {
         val toQueue = queueIndexOf(to)
         val pinned = pinned(fromQueue, toQueue, activeSize)
         activeSize = pinned
-        if (moved.entry === dragged) dragPinned = pinned > toQueue
+        if (moved.key == dragged) dragPinned = pinned > toQueue
         return if (fromQueue == toQueue) null else QueueMove(fromQueue, toQueue)
     }
 
-    suspend fun resolve(entry: Entry<Track>): Track? =
-        entry.peek() ?: entry.observe().firstOrNull { it != null }
+    suspend fun resolve(row: QueueRow): Track? {
+        val entry = entry(row) ?: return null
+        return entry.peek() ?: entry.observe().firstOrNull { it != null }
+    }
 
     private fun split(active: Boolean): List<QueueRow> {
         val out = ArrayList<QueueRow>()
         var queued = 0
         for (row in drawn) {
             if (row.current) continue
-            val isActive = if (row.entry === dragged) dragPinned else queued < activeSize
+            val isActive = if (row.key == dragged) dragPinned else queued < activeSize
             if (isActive == active) out += row
             if (isActive) queued++
         }
@@ -346,5 +348,3 @@ private fun pinned(from: Int, to: Int, activeSize: Int): Int = when {
     else -> activeSize
 }
 
-private fun <T> identitySet(): MutableSet<T> =
-    java.util.Collections.newSetFromMap(IdentityHashMap())

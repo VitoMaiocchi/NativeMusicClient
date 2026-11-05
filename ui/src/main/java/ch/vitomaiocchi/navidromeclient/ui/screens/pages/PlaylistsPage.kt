@@ -11,6 +11,7 @@ package ch.vitomaiocchi.navidromeclient.ui.screens.pages
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlaylistList
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
@@ -32,7 +33,7 @@ internal fun PlaylistsPage(nav: AppNavigationViewModel, library: MediaLibrary) {
 
     PageTemplate("Playlists", nav, library) {
         rows(playlists.size) { i ->
-            val playlist = rememberEntryValue(playlists[i])
+            val playlist = rememberEntryValue(remember(playlists, i) { playlists[i] })
             PlaylistListItem(playlist, library) { nav.pushPage(AppPage.Playlist(it.id)) }
         }
     }

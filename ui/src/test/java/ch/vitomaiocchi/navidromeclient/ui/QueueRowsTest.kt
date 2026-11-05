@@ -56,10 +56,10 @@ class QueueRowsTest {
     private fun queued() = queue(current, queued, autoplay)
 
     private fun ids(rows: QueueRows): List<String> =
-        rows.rows.map { it.track?.id ?: (it.entry as FakeEntry).track.id }
+        ids(rows, rows.rows)
 
-    private fun ids(rows: List<QueueRow>): List<String> =
-        rows.map { it.track?.id ?: (it.entry as FakeEntry).track.id }
+    private fun ids(all: QueueRows, rows: List<QueueRow>): List<String> =
+        rows.map { it.track?.id ?: (all.entry(it) as FakeEntry).track.id }
 
     @Test
     fun `rows run from the current track through autoplay`() = runBlocking {
@@ -68,9 +68,9 @@ class QueueRowsTest {
 
         assertEquals(listOf("t1", "t2", "t3", "t4", "t5"), ids(rows))
         assertEquals(0, rows.currentIndex)
-        assertEquals(listOf("t2", "t3"), ids(rows.activeRows))
-        assertEquals(listOf("t4", "t5"), ids(rows.autoplayRows))
-        assertEquals(listOf("t1"), ids(rows.playingRows))
+        assertEquals(listOf("t2", "t3"), ids(rows, rows.activeRows))
+        assertEquals(listOf("t4", "t5"), ids(rows, rows.autoplayRows))
+        assertEquals(listOf("t1"), ids(rows, rows.playingRows))
         assertEquals(2, rows.activeSize)
         assertTrue(rows.rows.first().current)
     }
@@ -85,35 +85,35 @@ class QueueRowsTest {
         assertEquals(QueueMove(0, 3), move)
         assertEquals(listOf("t1", "t3", "t4", "t5", "t2"), ids(rows))
         assertEquals(1, rows.activeSize)
-        assertEquals(listOf("t3"), ids(rows.activeRows))
-        assertEquals(listOf("t4", "t5", "t2"), ids(rows.autoplayRows))
+        assertEquals(listOf("t3"), ids(rows, rows.activeRows))
+        assertEquals(listOf("t4", "t5", "t2"), ids(rows, rows.autoplayRows))
     }
 
     @Test
     fun `a row carried across the split is drawn on the far side the moment it gets there`() = runBlocking {
         val rows = QueueRows()
         rows.sync(queued())
-        rows.beginDrag(rows.rows[1].entry!!)
+        rows.beginDrag(rows.rows[1])
 
         assertEquals(QueueMove(0, 2), rows.move(rows.rows[1].key, rows.rows[3].key))
         assertEquals(1, rows.activeSize)
-        assertEquals(listOf("t3"), ids(rows.activeRows))
-        assertEquals(listOf("t4", "t2", "t5"), ids(rows.autoplayRows))
+        assertEquals(listOf("t3"), ids(rows, rows.activeRows))
+        assertEquals(listOf("t4", "t2", "t5"), ids(rows, rows.autoplayRows))
 
         rows.dropped()
-        assertEquals(listOf("t3"), ids(rows.activeRows))
-        assertEquals(listOf("t4", "t2", "t5"), ids(rows.autoplayRows))
+        assertEquals(listOf("t3"), ids(rows, rows.activeRows))
+        assertEquals(listOf("t4", "t2", "t5"), ids(rows, rows.autoplayRows))
     }
 
     @Test
     fun `the playing row is still drawn while a row is carried over it`() = runBlocking {
         val rows = QueueRows()
         rows.sync(queued())
-        rows.beginDrag(rows.rows[4].entry!!)
+        rows.beginDrag(rows.rows[4])
 
         assertEquals(QueueMove(3, 0), rows.move(rows.rows[4].key, rows.rows[0].key))
 
-        assertEquals(listOf("t1"), ids(rows.playingRows))
+        assertEquals(listOf("t1"), ids(rows, rows.playingRows))
         assertTrue(rows.rows.any { it.current })
     }
 
@@ -154,7 +154,7 @@ class QueueRowsTest {
         assertEquals(listOf("t5", "t1", "t2", "t3", "t4"), ids(rows))
         assertEquals(1, rows.currentIndex)
         assertEquals(3, rows.activeSize)
-        assertEquals(listOf("t5", "t2", "t3"), ids(rows.activeRows))
+        assertEquals(listOf("t5", "t2", "t3"), ids(rows, rows.activeRows))
     }
 
     @Test
@@ -214,8 +214,8 @@ class QueueRowsTest {
         val rows = QueueRows()
         rows.sync(queued())
 
-        rows.resolve(rows.rows[1].entry!!)
-        rows.resolve(rows.rows[2].entry!!)
+        rows.resolve(rows.rows[1])
+        rows.resolve(rows.rows[2])
 
         assertEquals(0, current.fetches)
         assertEquals(1, queued[0].fetches)
@@ -227,10 +227,10 @@ class QueueRowsTest {
     fun `a row is read once however often it is resolved`() = runBlocking {
         val rows = QueueRows()
         rows.sync(queued())
-        val entry = rows.rows[1].entry!!
+        val row = rows.rows[1]
 
-        assertSame(queued[0].track, rows.resolve(entry))
-        assertSame(queued[0].track, rows.resolve(entry))
+        assertSame(queued[0].track, rows.resolve(row))
+        assertSame(queued[0].track, rows.resolve(row))
 
         assertEquals(1, queued[0].fetches)
     }

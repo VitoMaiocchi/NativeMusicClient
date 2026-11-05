@@ -11,6 +11,7 @@ package ch.vitomaiocchi.navidromeclient.ui.screens.pages
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
@@ -18,6 +19,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.util.AlbumListItem
+import ch.vitomaiocchi.navidromeclient.ui.util.GridRowContentType
 import ch.vitomaiocchi.navidromeclient.ui.util.LoadingPage
 import ch.vitomaiocchi.navidromeclient.ui.util.PageTemplate
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberEntryValue
@@ -52,9 +54,9 @@ internal fun ArtistPage(artistId: String, nav: AppNavigationViewModel, library: 
         rowSpacing = ArtistRowSpacing,
         columnSpacing = ArtistColumnSpacing,
     ) {
-        items(albums.size) { i ->
+        items(albums.size, contentType = { GridRowContentType }) { i ->
             AlbumListItem(
-                album = rememberEntryValue(albums[i]),
+                album = rememberEntryValue(remember(albums, i) { albums[i] }),
                 library = library,
                 showTitle = true,
                 onClick = { nav.pushPage(AppPage.Album(it.id)) },

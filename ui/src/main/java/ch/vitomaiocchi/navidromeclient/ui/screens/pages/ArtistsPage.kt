@@ -49,7 +49,7 @@ internal fun ArtistsPage(page: AppPage.Artists, nav: AppNavigationViewModel, lib
     ) {
         rows(artists.size) { i ->
             ArtistListItem(
-                artist = rememberEntryValue(artists[i]),
+                artist = rememberEntryValue(remember(artists, i) { artists[i] }),
                 library = library,
                 onClick = { nav.pushPage(AppPage.Artist(it.id)) },
             )
