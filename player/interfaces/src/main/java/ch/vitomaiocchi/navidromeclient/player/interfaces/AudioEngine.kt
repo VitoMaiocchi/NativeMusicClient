@@ -14,14 +14,20 @@ import kotlinx.coroutines.flow.Flow
  * Plays exactly one item at a time. It owns no queue and no policy: callers decide
  * which item to [load], and the engine reports what happened through [events].
  *
- * All members must be called on the application main thread.
+ * All members must be called on the application main thread, and all of them must
+ * return quickly: no disk, no network, no waiting. Callers resolve everything the
+ * request needs before calling [load].
  */
 interface AudioEngine {
 
     /** Hot stream of engine events. Collecting never replays old events. */
     val events: Flow<EngineEvent>
 
-    /** Current playback position in milliseconds, clamped to zero. */
+    /**
+     * Current playback position in milliseconds, clamped to zero. Cheap to read, but
+     * callers must poll it at most every 250-500 ms, only while playing and only
+     * while someone observes it. Never per frame.
+     */
     val positionMs: Long
 
     /** Duration of the loaded item in milliseconds, or zero while unknown. */
