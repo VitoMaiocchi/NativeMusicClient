@@ -55,8 +55,7 @@ dependencies {
     api(project(":interfaces"))
     implementation(project(":mediaLibrary:interfaces"))
 
-    implementation(libs.coil)
-    implementation(libs.coil.network.okhttp)
+    implementation(libs.okhttp)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
