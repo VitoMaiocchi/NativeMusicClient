@@ -29,22 +29,19 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.RemoteLibrary
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.actions.Actions
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache.MemoryCache
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.Complex
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.lazy.EntryCache
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cover.CoverPipeline
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.simple.Simple
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.ConnectivityMonitor
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.toApi
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.lastOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -65,9 +62,10 @@ class MediaRepositoryImpl(
     private val actions = Actions(remote, local)
     private val monitor = ConnectivityMonitor(remote, changes = networkChanges)
 
-    private val coverLock = Any()
-    private val coverReady = LinkedHashMap<String, CoverArt>()
-    private val coverInFlight = HashMap<String, Deferred<CoverArt?>>()
+    private val covers = CoverPipeline(
+        maxConcurrent = COVER_CONCURRENCY,
+        cacheBytes = COVER_CACHE_BYTES,
+    ) { item, size -> sources.coverArt(item, size).lastOrNull() ?: CoverArt.Missing }
 
     private val sharedOffline: StateFlow<Boolean> = monitor.offline
         .stateIn(cache.scope, SharingStarted.WhileSubscribed(OFFLINE_KEEP_ALIVE_MS), false)
@@ -107,37 +105,9 @@ class MediaRepositoryImpl(
         }
     }
 
-    override fun coverArt(item: MediaItem, size: Int): Flow<CoverArt> = flow {
-        if (item.coverArt.isBlank()) {
-            emitAll(sources.coverArt(item, size))
-            return@flow
-        }
-        val key = "${item.coverArt}|$size"
-        val ready = synchronized(coverLock) { coverReady[key] }
-        if (ready != null) {
-            emit(ready)
-            return@flow
-        }
-        emit(CoverArt.Loading)
-        val art = coverJob(key) { sources.coverArt(item, size).lastOrNull() ?: CoverArt.Missing }
-        if (art is CoverArt.Ready) {
-            synchronized(coverLock) {
-                if (coverReady.size >= COVER_CACHE_LIMIT) coverReady.clear()
-                coverReady[key] = art
-            }
-        }
-        emit(art)
-    }
-
-    private suspend fun coverJob(key: String, resolve: suspend () -> CoverArt): CoverArt {
-        val job = synchronized(coverLock) {
-            coverInFlight[key] ?: cache.scope.async { runCatching { resolve() }.getOrNull() }
-                .also { coverInFlight[key] = it }
-        }
-        val art = job.await() ?: CoverArt.Missing
-        synchronized(coverLock) { coverInFlight.remove(key, job) }
-        return art
-    }
+    override fun coverArt(item: MediaItem, size: Int): Flow<CoverArt> =
+        if (item.coverArt.isBlank()) sources.coverArt(item, size)
+        else covers.stream(item, size)
 
     override fun audioSource(track: Track): AudioSource = sources.audioSource(track)
 
@@ -200,14 +170,13 @@ class MediaRepositoryImpl(
         private val delegate: LazyList<T>,
     ) : LazyList<T> {
 
-        private val entries = ConcurrentHashMap<Int, Entry<T>>()
+        private val entries = EntryCache<Entry<T>>()
 
         override val size: Int get() = delegate.size
 
         override fun get(index: Int): Entry<T> {
             require(index in 0 until delegate.size) { "index $index out of bounds (size ${delegate.size})" }
-            entries[index]?.let { return it }
-            return OfflineEntry(delegate[index]).also { entries[index] = it }
+            return entries.get(index) { OfflineEntry(delegate[index]) }
         }
 
         override fun slice(from: Int, count: Int): LazyList<T> {
@@ -225,17 +194,14 @@ class MediaRepositoryImpl(
         override fun peek(): T? = delegate.peek()?.withKnownOfflineFlag()
 
         override fun observe(): Flow<T?> = channelFlow {
-            val latest = MutableStateFlow<ItemValue<T?>?>(delegate.peek()?.let(::ItemValue))
             val updates = launch(start = CoroutineStart.UNDISPATCHED) {
                 offlineUpdates.collect {
-                    latest.value?.let { send(it.value?.withCurrentOfflineFlag()) }
+                    val known = delegate.peek() ?: return@collect
+                    send(known.withCurrentOfflineFlag())
                 }
             }
             try {
-                delegate.observe().collect {
-                    latest.value = ItemValue(it)
-                    send(it?.withCurrentOfflineFlag())
-                }
+                delegate.observe().collect { send(it?.withCurrentOfflineFlag()) }
             } finally {
                 updates.cancel()
             }
@@ -273,7 +239,8 @@ class MediaRepositoryImpl(
 
     private companion object {
         const val OFFLINE_KEEP_ALIVE_MS = 5_000L
-        const val COVER_CACHE_LIMIT = 256
+        const val COVER_CONCURRENCY = 4
+        const val COVER_CACHE_BYTES = 32 * 1024 * 1024
         const val OFFLINE_LIST_CACHE = 16
         const val OFFLINE_FLAG_CACHE = 1024
     }

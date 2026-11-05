@@ -188,7 +188,7 @@ class MediaRepositoryFlowTest {
 
         assertEquals(CoverArt.Missing, repository.coverArt(track, 64).last())
         assertEquals(AudioSource.Network("stream://track-1"), repository.audioSource(track))
-        assertEquals(listOf("art-track-1:64"), sources.covers)
+        assertEquals(listOf("art-track-1:128"), sources.covers)
         assertEquals(listOf("track-1"), sources.audios)
     }
 

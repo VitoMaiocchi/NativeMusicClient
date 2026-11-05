@@ -31,21 +31,15 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.MediaSources
-import coil3.ImageLoader
-import coil3.disk.DiskCache
-import coil3.disk.directory
-import coil3.request.ErrorResult
-import coil3.request.ImageRequest
-import coil3.request.SuccessResult
-import coil3.request.allowHardware
-import coil3.toBitmap
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.HexFormat
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -58,6 +52,7 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,6 +67,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
 
 const val DEFAULT_DISK_CACHE_BYTES: Long = 1024L * 1024 * 1024
 
@@ -168,7 +169,7 @@ class CoilMediaSources internal constructor(
         context = context.applicationContext,
         coverArtUrl = coverArtUrl,
         streamUrl = streamUrl,
-        loader = coilCoverLoader(context.applicationContext, diskCacheBytes),
+        loader = okHttpCoverLoader(context.applicationContext, diskCacheBytes),
         library = library,
     )
 
@@ -192,7 +193,12 @@ class CoilMediaSources internal constructor(
             emit(CoverArt.Ready(permanent))
             return@flow
         }
-        val bitmap = loader(coverArtUrl(coverArt, pixels), pixels)
+        val bitmap = try {
+            loader(coverArtUrl(coverArt, pixels), pixels)
+        } catch (e: CancellationException) {
+            Log.d(TAG, "cover cancelled: $coverArt @$pixels")
+            throw e
+        }
         if (bitmap != null && coverArt in _coverIds.value && bitmap.width >= PERMANENT_COVER_PIXELS) {
             savePermanentCover(coverArt, bitmap)
         }
@@ -645,20 +651,6 @@ class CoilMediaSources internal constructor(
             }
         }
 
-    private fun decodeCover(file: File, targetPixels: Int): Bitmap? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, bounds)
-        val width = bounds.outWidth
-        if (width <= 0) return null
-        var sample = 1
-        while (width / (sample * 2) >= targetPixels) sample *= 2
-        val options = BitmapFactory.Options().apply {
-            inSampleSize = sample
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-        }
-        return BitmapFactory.decodeFile(file.absolutePath, options)
-    }
-
     private fun encodeConfig(): String = config.joinToString("\n") { (list, limit) ->
         "${encodeList(list)}|$limit"
     }
@@ -784,30 +776,100 @@ private class HttpAudioFetcher : AudioFetcher {
         }
 }
 
-private fun coilCoverLoader(context: Context, diskCacheBytes: Long): CoverLoader {
-    val loader = ImageLoader.Builder(context)
-        .diskCache {
-            DiskCache.Builder()
-                .directory(context.filesDir.resolve(CACHE_DIRECTORY))
-                .maxSizeBytes(diskCacheBytes)
-                .build()
-        }
+private fun okHttpCoverLoader(context: Context, diskCacheBytes: Long): CoverLoader {
+    val client = OkHttpClient.Builder()
+        .connectTimeout(CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+        .readTimeout(READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
         .build()
+    val cache = CoverByteCache(File(context.filesDir, CACHE_DIRECTORY), diskCacheBytes)
     return { url, size ->
-        val request = ImageRequest.Builder(context)
-            .data(url)
-            .size(size, size)
-            .allowHardware(false)
-            .build()
-        val result = loader.execute(request)
-        if (result is SuccessResult) {
-            runCatching { result.image.toBitmap() }
-                .onFailure { Log.w(TAG, "cover (${size}px) unreadable: ${it.javaClass.simpleName}") }
-                .getOrNull()
-        } else {
-            val cause = (result as? ErrorResult)?.throwable
-            Log.w(TAG, "cover (${size}px) failed: ${cause?.javaClass?.simpleName ?: "unknown"}")
+        val pixels = size.coerceAtLeast(1)
+        val cached = cache.read(url)
+        val file = cached ?: run {
+            val target = cache.file(url)
+            if (!downloadCover(client, url, target)) {
+                null
+            } else {
+                cache.trim(target)
+                target
+            }
+        }
+        if (file == null) {
+            Log.w(TAG, "cover ($pixels px) failed: no bytes")
             null
+        } else {
+            val decoded = runCatching { decodeCover(file, pixels) }.getOrNull()
+            if (decoded == null) {
+                if (cached == null) file.delete()
+                Log.w(TAG, "cover ($pixels px) unreadable")
+            }
+            decoded
+        }
+    }
+}
+
+private fun decodeCover(file: File, targetPixels: Int): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, bounds)
+    val longest = maxOf(bounds.outWidth, bounds.outHeight)
+    if (longest <= 0) return null
+    var sample = 1
+    while (longest / (sample * 2) >= targetPixels) sample *= 2
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sample
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    return BitmapFactory.decodeFile(file.absolutePath, options)
+}
+
+private suspend fun downloadCover(client: OkHttpClient, url: String, target: File): Boolean {
+    val call = client.newCall(Request.Builder().url(url).build())
+    return suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation {
+            Log.d(TAG, "cover cancelled: $url")
+            call.cancel()
+        }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (continuation.isActive) continuation.resume(false)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val written = response.use { body ->
+                    if (!body.isSuccessful) return@use false
+                    runCatching {
+                        target.parentFile?.mkdirs()
+                        val part = File(target.path + ".part")
+                        body.body.byteStream().use { input ->
+                            part.outputStream().buffered().use { output -> input.copyTo(output) }
+                        }
+                        part.renameTo(target)
+                    }.getOrDefault(false)
+                }
+                if (continuation.isActive) continuation.resume(written)
+            }
+        })
+    }
+}
+
+private fun cacheKey(value: String): String =
+    HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.toByteArray()))
+
+private class CoverByteCache(private val dir: File, private val maxBytes: Long) {
+
+    fun file(url: String): File = File(dir, cacheKey(url) + ".bytes")
+
+    fun read(url: String): File? = file(url).takeIf { it.isFile && it.length() > 0 }
+
+    fun trim(current: File) {
+        val files = dir.listFiles()?.filter { it.name.endsWith(".bytes") } ?: return
+        var total = files.sumOf { it.length() }
+        if (total <= maxBytes) return
+        files.sortedBy { it.lastModified() }.forEach { file ->
+            if (total <= maxBytes) return
+            if (file == current) return@forEach
+            total -= file.length()
+            file.delete()
         }
     }
 }

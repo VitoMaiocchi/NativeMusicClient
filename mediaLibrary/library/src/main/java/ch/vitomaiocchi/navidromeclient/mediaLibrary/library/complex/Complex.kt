@@ -27,17 +27,16 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibPla
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces.types.base.LibTrack
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache.MemoryCache
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache.PagedMemory
-import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.lazy.EagerLazyList
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.lazy.MappedLazyList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.lazy.emptyLazyList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.paging.asLazyList
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.complex.tracklist.TrackListLoader
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.RemotePage
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.toApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.launch
 
 internal class Complex(
     private val remote: RemoteLibrary,
@@ -50,8 +49,7 @@ internal class Complex(
 
     fun tracks(trackList: TrackList): Flow<LazyList<ApiTrack>> {
         val memory = loader.memory(trackList) ?: return flowOf(emptyLazyList())
-        return memory.asLazyList { track -> track.toApi(isOffline(track)) }
-            .onStart { cache.scope.launch { runCatching { memory.refresh() } } }
+        return memory.asLazyList({ track -> track.toApi(isOffline(track)) }) { memory.refresh() }
     }
 
     suspend fun refreshTracks(trackList: TrackList) {
@@ -60,8 +58,7 @@ internal class Complex(
 
     fun albums(albumList: AlbumList): Flow<LazyList<ApiAlbum>> {
         val memory = albumsMemory(albumList)
-        return memory.asLazyList { album -> album.toApi() }
-            .onStart { cache.scope.launch { runCatching { memory.refresh() } } }
+        return memory.asLazyList({ album -> album.toApi() }) { memory.refresh() }
     }
 
     suspend fun refreshAlbums(albumList: AlbumList) {
@@ -70,8 +67,7 @@ internal class Complex(
 
     fun artists(artistList: ArtistList): Flow<LazyList<ApiArtist>> {
         val memory = artistsMemory(artistList)
-        return memory.asLazyList { artist -> artist.toApi() }
-            .onStart { cache.scope.launch { runCatching { memory.refresh() } } }
+        return memory.asLazyList({ artist -> artist.toApi() }) { memory.refresh() }
     }
 
     suspend fun refreshArtists(artistList: ArtistList) {
@@ -81,18 +77,18 @@ internal class Complex(
     private var playlistRows: List<LibPlaylist>? = null
     private var playlistList: LazyList<ApiPlaylist>? = null
 
-    fun playlists(): Flow<LazyList<ApiPlaylist>> =
-        playlistsMemory().flow().map { rows ->
-            val cached = synchronized(this) {
-                val held = playlistList
-                if (held != null && playlistRows == rows) return@synchronized held
-                val fresh = EagerLazyList(rows.map { it.toApi() })
-                playlistRows = rows
-                playlistList = fresh
-                fresh
-            }
-            cached
+    fun playlists(): Flow<LazyList<ApiPlaylist>> = playlistsMemory().flow()
+        .map { rows -> playlistSnapshot(rows) }
+        .distinctUntilChanged()
+
+    private fun playlistSnapshot(rows: List<LibPlaylist>): LazyList<ApiPlaylist> = synchronized(this) {
+        val held = playlistList
+        if (held != null && playlistRows == rows) held
+        else MappedLazyList(rows) { it.toApi() }.also {
+            playlistRows = rows
+            playlistList = it
         }
+    }
 
     suspend fun refreshPlaylists() {
         playlistsMemory().refresh()
