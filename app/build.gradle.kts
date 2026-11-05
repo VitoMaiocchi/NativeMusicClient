@@ -43,8 +43,10 @@ android {
             "\"${credentials.getProperty("SUBSONIC_USER", "")}\"")
         buildConfigField("String", "SUBSONIC_PASSWORD",
             "\"${credentials.getProperty("SUBSONIC_PASSWORD", "")}\"")
-        buildConfigField("boolean", "DUMMY_BACKEND",
-            credentials.getProperty("DUMMY_BACKEND", "false").trim().toBoolean().toString())
+        buildConfigField("boolean", "DUMMY_LIBRARY",
+            credentials.getProperty("DUMMY_LIBRARY", "false").trim().toBoolean().toString())
+        buildConfigField("boolean", "DUMMY_PLAYER",
+            credentials.getProperty("DUMMY_PLAYER", "false").trim().toBoolean().toString())
     }
 
     buildTypes {

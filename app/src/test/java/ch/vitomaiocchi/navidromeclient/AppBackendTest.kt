@@ -32,7 +32,8 @@ class AppBackendTest {
         context = context,
         scope = scope,
         credentials = BackendCredentials(url, user, "secret"),
-        dummy = false,
+        dummyLibrary = false,
+        dummyPlayer = false,
     )
 
     @Test

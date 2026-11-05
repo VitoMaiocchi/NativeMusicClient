@@ -22,6 +22,15 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.ArtistList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlaylistList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
+import java.io.DataOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,9 +40,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
-import kotlin.time.Duration
 
-internal class DummyMediaLibrary : MediaLibrary {
+internal class DummyMediaLibrary(private val cacheDir: File? = null) : MediaLibrary {
 
     internal val catalog = DummyCatalog()
 
@@ -81,7 +89,10 @@ internal class DummyMediaLibrary : MediaLibrary {
         }.flowOn(Dispatchers.Default)
     }
 
-    override fun audioSource(track: Track): AudioSource = AudioSource.Failed
+    override fun audioSource(track: Track): AudioSource =
+        tonePath?.let { AudioSource.File(it) } ?: AudioSource.Failed
+
+    private val tonePath: String? by lazy { cacheDir?.let(::writeTone) }
 
     override fun setOfflineCacheSize(sizes: List<Pair<AbstractList<*>, Int>>, globalMax: Int) {
         cacheConfig.value = sizes
@@ -92,7 +103,61 @@ internal class DummyMediaLibrary : MediaLibrary {
 
     override fun currentlyDownloading(): Flow<Triple<Track?, Int, Int>> = flowOf(Triple(null, 0, 0))
 
+    private fun writeTone(dir: File): String {
+        dir.mkdirs()
+        val file = File(dir, "dummy-tone.wav")
+        if (file.length() > 0) return file.absolutePath
+        val rate = 22050
+        val samples = rate * ToneSeconds
+        val data = ByteBuffer.allocate(samples * 2).order(ByteOrder.LITTLE_ENDIAN)
+        var phase = 0.0
+        val step = rate / 4
+        for (i in 0 until samples) {
+            val position = i % step
+            val envelope = if (position < step / 4) {
+                position.toDouble() / (step / 4)
+            } else {
+                1.0 - (position - step / 4).toDouble() / (step * 3 / 4)
+            }
+            val note = Notes[(i / step) % Notes.size]
+            phase += 2.0 * PI * 220.0 * 2.0.pow(note / 12.0) / rate
+            if (phase > 2.0 * PI) phase -= 2.0 * PI
+            val value = (sin(phase) * 0.18 + sin(phase * 2.0) * 0.06) * envelope * Short.MAX_VALUE
+            data.putShort(value.toInt().toShort())
+        }
+        val pcm = data.array()
+        DataOutputStream(FileOutputStream(file).buffered()).use { out ->
+            out.writeBytes("RIFF")
+            out.writeIntLe(36 + pcm.size)
+            out.writeBytes("WAVE")
+            out.writeBytes("fmt ")
+            out.writeIntLe(16)
+            out.writeShortLe(1)
+            out.writeShortLe(1)
+            out.writeIntLe(rate)
+            out.writeIntLe(rate * 2)
+            out.writeShortLe(2)
+            out.writeShortLe(16)
+            out.writeBytes("data")
+            out.writeIntLe(pcm.size)
+            out.write(pcm)
+        }
+        return file.absolutePath
+    }
+
+    private fun DataOutputStream.writeIntLe(value: Int) {
+        write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(value).array())
+    }
+
+    private fun DataOutputStream.writeShortLe(value: Int) {
+        write(ByteBuffer.allocate(2).order(ByteOrder.LITTLE_ENDIAN).putShort(value.toShort()).array())
+    }
+
     private companion object {
         const val PrewarmCovers = 24
+
+        const val ToneSeconds = 20
+
+        val Notes = intArrayOf(0, 3, 5, 7, 10, 12, 10, 7)
     }
 }

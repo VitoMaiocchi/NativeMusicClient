@@ -9,7 +9,8 @@ must be written in a way where it is understandable without comments.
 package ch.vitomaiocchi.navidromeclient
 
 import android.content.Context
-import ch.vitomaiocchi.navidromeclient.dummyBackend.DummyBackend
+import ch.vitomaiocchi.navidromeclient.dummyBackend.DummyMediaLibrary
+import ch.vitomaiocchi.navidromeclient.dummyBackend.DummyPlayer
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.BackendCredentials
@@ -21,18 +22,21 @@ class AppBackend(
     context: Context,
     scope: CoroutineScope,
     credentials: BackendCredentials = buildCredentials(),
-    dummy: Boolean = BuildConfig.DUMMY_BACKEND,
+    dummyLibrary: Boolean = BuildConfig.DUMMY_LIBRARY,
+    dummyPlayer: Boolean = BuildConfig.DUMMY_PLAYER,
 ) {
-    private val dummyBackend: DummyBackend? = if (dummy) DummyBackend() else null
+    private val fakeLibrary: DummyMediaLibrary? = if (dummyLibrary) DummyMediaLibrary(context.cacheDir) else null
 
-    val mediaLibrary: MediaLibrary = dummyBackend?.mediaLibrary ?: MediaRepository(context, credentials)
+    val mediaLibrary: MediaLibrary = fakeLibrary ?: MediaRepository(context, credentials)
+
+    private val fakePlayer: DummyPlayer? = if (dummyPlayer) DummyPlayer(mediaLibrary) else null
 
     init {
-        if (dummyBackend == null) PlaybackHost.install(context, mediaLibrary, scope)
+        if (fakePlayer == null) PlaybackHost.install(context, mediaLibrary, scope)
     }
 
     val player: Player
-        get() = dummyBackend?.player ?: PlaybackHost.playerOrCreate()
+        get() = fakePlayer ?: PlaybackHost.playerOrCreate()
             ?: error("the player was requested before AppBackend installed the host")
 }
 

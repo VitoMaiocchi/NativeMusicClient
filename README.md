@@ -12,16 +12,18 @@ SUBSONIC_USER=username
 SUBSONIC_PASSWORD=password
 ```
 
-To run the app against a fast, fully local fake backend instead of a real
-server, add:
+The library and the player can each be replaced by a fast local fake:
 
 ```
-DUMMY_BACKEND=true
+DUMMY_LIBRARY=true
+DUMMY_PLAYER=true
 ```
 
-The dummy backend serves 400 fake albums, 4000 fake tracks with unique
-generated covers, and plays a synthesized tone, so UI problems can be
-told apart from backend problems.
+`DUMMY_LIBRARY` serves 400 fake albums and 4000 fake tracks with unique
+generated covers. `DUMMY_PLAYER` keeps the queue in memory and synthesizes
+audio instead of decoding it. Either flag can be enabled on its own, which
+makes it easy to tell whether a problem comes from the UI, the library or
+the player.
 
 ## Architecture
 

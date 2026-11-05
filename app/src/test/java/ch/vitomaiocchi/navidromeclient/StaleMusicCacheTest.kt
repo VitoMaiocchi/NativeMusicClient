@@ -44,7 +44,8 @@ class StaleMusicCacheTest {
             context = context,
             scope = CoroutineScope(SupervisorJob()),
             credentials = BackendCredentials("https://nd.example", "listener", "secret"),
-            dummy = false,
+            dummyLibrary = false,
+            dummyPlayer = false,
         )
 
         runBlocking { withTimeout(10_000) { backend.mediaLibrary.getList(PlaylistList).first() } }

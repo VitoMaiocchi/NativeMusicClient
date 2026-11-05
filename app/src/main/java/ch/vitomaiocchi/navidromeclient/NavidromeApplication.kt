@@ -23,6 +23,6 @@ class NavidromeApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         backend
-        if (!BuildConfig.DUMMY_BACKEND) PlayerSessionService.start(this)
+        if (!BuildConfig.DUMMY_PLAYER) PlayerSessionService.start(this)
     }
 }

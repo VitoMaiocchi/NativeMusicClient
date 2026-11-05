@@ -6,18 +6,19 @@ Any AI/agent may delete or edit this file at will.
 This file may not contain any comments except this one.
 
 What this file does:
-Player implementation over the dummy catalog. Owns the queue in memory and ticks the position.
+Player implementation that keeps the queue in memory, resolves tracks through whatever MediaLibrary is installed, and synthesizes audio.
 */
 
 package ch.vitomaiocchi.navidromeclient.dummyBackend
 
+import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,21 +26,28 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
-internal class DummyPlayer(private val catalog: DummyCatalog) : Player {
+internal class DummyPlayer(
+    private val library: MediaLibrary,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+) : Player {
 
     private val audio = DummyAudioPlayer()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val lock = Mutex()
 
-    private val queued = ArrayList<Track>()
-    private var activeSize = 0
-    private val history = ArrayDeque<Track>()
     private var trackList: TrackList = TrackList.Empty
+    private var source: LazyList<Track>? = null
+    private var sourceIndex = 0
+    private val active = ArrayList<Track>()
+    private val history = ArrayDeque<Track>()
 
     private val _state = MutableStateFlow(PlayerState.STOPPED)
     private val _current = MutableStateFlow<Track?>(null)
@@ -70,18 +78,33 @@ internal class DummyPlayer(private val catalog: DummyCatalog) : Player {
     }
 
     override fun play(trackList: TrackList, index: Int) {
-        val tracks = catalog.tracksOf(trackList)
-        if (tracks.isEmpty()) return
-        val start = index.coerceIn(0, tracks.size - 1)
-        val from = tracks[start]
+        if (trackList == TrackList.Empty) return
         scope.launch {
+            val list = runCatching { library.getList(trackList).first() }.getOrNull() ?: return@launch
+            if (list.size == 0) return@launch
+            val start = index.coerceIn(0, list.size - 1)
+            val track = valueOf(list[start]) ?: return@launch
             lock.withLock {
                 this@DummyPlayer.trackList = trackList
-                queued.clear()
-                queued.addAll(tracks.subList(start + 1, tracks.size))
-                activeSize = 0
+                active.clear()
                 history.clear()
-                startTrack(from)
+                source = list
+                sourceIndex = start + 1
+                _current.value = track
+                _position.value = Duration.ZERO
+                _duration.value = track.duration
+                _state.value = PlayerState.PLAYING
+                audio.start(track.id.hashCode())
+                publishQueue()
+            }
+        }
+    }
+
+    override fun pause() {
+        scope.launch {
+            lock.withLock {
+                _state.value = PlayerState.PAUSED
+                audio.stop()
             }
         }
     }
@@ -96,15 +119,6 @@ internal class DummyPlayer(private val catalog: DummyCatalog) : Player {
                     _state.value = PlayerState.PLAYING
                     audio.start(current.id.hashCode())
                 }
-            }
-        }
-    }
-
-    override fun pause() {
-        scope.launch {
-            lock.withLock {
-                _state.value = PlayerState.PAUSED
-                audio.stop()
             }
         }
     }
@@ -124,7 +138,7 @@ internal class DummyPlayer(private val catalog: DummyCatalog) : Player {
             lock.withLock {
                 val resume = _state.value == PlayerState.PLAYING
                 val previous = history.removeLastOrNull() ?: return@withLock
-                _current.value?.let { queued.add(0, it) }
+                _current.value?.let { active.add(0, it) }
                 startTrack(previous, resume)
             }
         }
@@ -138,8 +152,7 @@ internal class DummyPlayer(private val catalog: DummyCatalog) : Player {
     override fun queueAdd(track: Track) {
         scope.launch {
             lock.withLock {
-                queued.add(activeSize, track)
-                activeSize++
+                active.add(track)
                 publishQueue()
             }
         }
@@ -149,33 +162,46 @@ internal class DummyPlayer(private val catalog: DummyCatalog) : Player {
         if (from == to) return
         scope.launch {
             lock.withLock {
-                if (from !in queued.indices) return@withLock
+                val queued = materializeLocked()
+                if (from !in queued.indices) {
+                    adoptLocked(queued, active.size)
+                    return@withLock
+                }
                 val item = queued.removeAt(from)
                 val target = to.coerceIn(0, queued.size)
                 queued.add(target, item)
-                activeSize = when {
-                    from < activeSize && target >= activeSize -> activeSize - 1
-                    from >= activeSize && target < activeSize -> activeSize + 1
-                    else -> activeSize
+                val activeCount = active.size
+                val adjusted = when {
+                    from < activeCount && target >= activeCount -> activeCount - 1
+                    from >= activeCount && target < activeCount -> activeCount + 1
+                    else -> activeCount
                 }.coerceIn(0, queued.size)
+                adoptLocked(queued, adjusted)
                 publishQueue()
             }
         }
     }
 
     override fun queueRemove(index: Int) {
+        if (index < 0) return
         scope.launch {
             lock.withLock {
-                if (index !in queued.indices) return@withLock
-                queued.removeAt(index)
-                if (index < activeSize) activeSize--
+                if (index < active.size) {
+                    active.removeAt(index)
+                    publishQueue()
+                    return@withLock
+                }
+                val queued = materializeLocked()
+                if (index in queued.indices) queued.removeAt(index)
+                adoptLocked(queued, active.size)
                 publishQueue()
             }
         }
     }
 
-    private fun advanceLocked(resume: Boolean = true) {
-        if (queued.isEmpty()) {
+    private suspend fun advanceLocked(resume: Boolean = true) {
+        val next = takeNextLocked()
+        if (next == null) {
             audio.stop()
             _current.value = null
             _position.value = Duration.ZERO
@@ -184,8 +210,38 @@ internal class DummyPlayer(private val catalog: DummyCatalog) : Player {
             publishQueue()
             return
         }
-        if (activeSize > 0) activeSize--
-        startTrack(queued.removeAt(0), resume)
+        startTrack(next, resume)
+    }
+
+    private suspend fun takeNextLocked(): Track? {
+        if (active.isNotEmpty()) return active.removeAt(0)
+        val list = source ?: return null
+        while (sourceIndex < list.size) {
+            val entry = list[sourceIndex]
+            sourceIndex++
+            valueOf(entry)?.let { return it }
+        }
+        return null
+    }
+
+    private suspend fun valueOf(entry: Entry<Track>): Track? =
+        entry.peek() ?: withTimeoutOrNull(ResolveTimeoutMillis) { entry.observe().first { it != null } }
+
+    private suspend fun materializeLocked(): MutableList<Track> {
+        val queued = ArrayList<Track>(active)
+        val list = source
+        if (list != null) {
+            for (i in sourceIndex until list.size) valueOf(list[i])?.let { queued += it }
+        }
+        return queued
+    }
+
+    private fun adoptLocked(queued: List<Track>, activeCount: Int) {
+        val split = activeCount.coerceIn(0, queued.size)
+        active.clear()
+        active.addAll(queued.subList(0, split))
+        source = DummyLazyList(ArrayList(queued.subList(split, queued.size)))
+        sourceIndex = 0
     }
 
     private fun startTrack(track: Track, resume: Boolean = true) {
@@ -209,11 +265,13 @@ internal class DummyPlayer(private val catalog: DummyCatalog) : Player {
     private fun snapshot(): Queue = Queue(
         trackList = trackList,
         current = _current.value,
-        activeQueue = DummyLazyList(queued.take(activeSize)),
-        passiveQueue = DummyLazyList(queued.drop(activeSize)),
+        activeQueue = DummyLazyList(ArrayList(active)),
+        passiveQueue = source?.let { it.slice(sourceIndex, it.size - sourceIndex) } ?: DummyLazyList(emptyList()),
     )
 
     private companion object {
         const val TickMillis = 250L
+
+        const val ResolveTimeoutMillis = 10_000L
     }
 }
