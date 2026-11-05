@@ -6,7 +6,7 @@ Any AI/agent may delete or edit this file at will.
 This file may not contain any comments except this one.
 
 What this file does:
-Player implementation that keeps the queue in memory, resolves tracks through whatever MediaLibrary is installed, and synthesizes audio.
+Player implementation that keeps the queue in memory, resolves tracks through whatever MediaLibrary is installed, and plays their real audio source.
 */
 
 package ch.vitomaiocchi.navidromeclient.dummyBackend
@@ -14,11 +14,13 @@ package ch.vitomaiocchi.navidromeclient.dummyBackend
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,6 +33,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -84,18 +87,14 @@ internal class DummyPlayer(
             if (list.size == 0) return@launch
             val start = index.coerceIn(0, list.size - 1)
             val track = valueOf(list[start]) ?: return@launch
+            val audioSource = sourceOf(track)
             lock.withLock {
                 this@DummyPlayer.trackList = trackList
                 active.clear()
                 history.clear()
-                source = list
+                this@DummyPlayer.source = list
                 sourceIndex = start + 1
-                _current.value = track
-                _position.value = Duration.ZERO
-                _duration.value = track.duration
-                _state.value = PlayerState.PLAYING
-                audio.start(track.id.hashCode())
-                publishQueue()
+                startLocked(track, audioSource, resume = true)
             }
         }
     }
@@ -104,7 +103,7 @@ internal class DummyPlayer(
         scope.launch {
             lock.withLock {
                 _state.value = PlayerState.PAUSED
-                audio.stop()
+                audio.pause()
             }
         }
     }
@@ -117,7 +116,9 @@ internal class DummyPlayer(
                     advanceLocked(true)
                 } else {
                     _state.value = PlayerState.PLAYING
-                    audio.start(current.id.hashCode())
+                    if (!audio.resume()) {
+                        startLocked(current, sourceOf(current), resume = true, position = _position.value)
+                    }
                 }
             }
         }
@@ -146,7 +147,9 @@ internal class DummyPlayer(
 
     override fun seekTo(position: Duration) {
         val duration = _duration.value
-        _position.value = position.coerceIn(Duration.ZERO, if (duration > Duration.ZERO) duration else position)
+        val target = position.coerceIn(Duration.ZERO, if (duration > Duration.ZERO) duration else position)
+        _position.value = target
+        scope.launch { audio.seekTo(target.inWholeMilliseconds) }
     }
 
     override fun queueAdd(track: Track) {
@@ -244,19 +247,42 @@ internal class DummyPlayer(
         sourceIndex = 0
     }
 
-    private fun startTrack(track: Track, resume: Boolean = true) {
+    private suspend fun startTrack(track: Track, resume: Boolean = true, position: Duration = Duration.ZERO) {
+        startLocked(track, sourceOf(track), resume, position)
+    }
+
+    private fun startLocked(
+        track: Track,
+        audioSource: AudioSource,
+        resume: Boolean = true,
+        position: Duration = Duration.ZERO,
+    ) {
         _current.value = track
-        _position.value = Duration.ZERO
+        _position.value = position
         _duration.value = track.duration
         if (resume) {
             _state.value = PlayerState.PLAYING
-            audio.start(track.id.hashCode())
+            val expectedMs = track.duration.inWholeMilliseconds
+            if (!audio.play(audioSource, position.inWholeMilliseconds, expectedMs)) {
+                _state.value = PlayerState.PAUSED
+            }
         } else {
             _state.value = PlayerState.PAUSED
             audio.stop()
         }
         publishQueue()
     }
+
+    private suspend fun sourceOf(track: Track): AudioSource =
+        withContext(Dispatchers.IO) {
+            try {
+                library.audioSource(track)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AudioSource.Failed
+            }
+        }
 
     private fun publishQueue() {
         _queue.value = snapshot()
