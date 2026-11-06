@@ -22,9 +22,9 @@ import kotlinx.coroutines.flow.StateFlow
 interface PlayerQueue {
     val queue: StateFlow<Queue>
 
-    fun play(trackList: TrackList, index: Int)
-    fun next()
-    fun previous()
+    fun play(trackList: TrackList, index: Int, offline: Boolean = false)
+    fun next(offline: Boolean = false)
+    fun previous(offline: Boolean = false)
 
     /**
     For Move and Remove the indices work as follows:
