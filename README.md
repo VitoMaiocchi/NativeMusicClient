@@ -99,6 +99,10 @@ Note: All submodules also inherit the dependence on the top level interfaces.
 ##### Player - III
 
 Player handles playing audio, creating the android player notification and a persistent queue.
+The module itself contains all of the service logic: the audio engine on ExoPlayer with its
+streaming cache, the MediaSession, the foreground service and the player notification, the
+playback orchestration and state machine, scrobbling, and the wiring that combines the queue,
+the store and the engine into a `Player`.
 
 Dependencies: Interfaces + all Player submodules
 
@@ -109,25 +113,18 @@ Note: All submodules also inherit the dependence on the top level interfaces.
   Provides an interface between the various Player submodules.
 
   Dependencies: None
-- Playback - Type III
+- Queue - Type III
 
-  Owns the queue and all playback policy, including the state machine,
-  offline gating and restore.
-
-  Dependencies: Interfaces
-- Audio - Type III
-
-  Implements the audio engine on ExoPlayer as well as a small streaming cache.
-
-  Dependencies: Interfaces
-- Session - Type III
-
-  Provides the MediaSession, the foreground service and the player notification.
+  Owns the queue: the current track, the history and the edits. A queue is never
+  materialised as a list of tracks but kept as slices, where a slice is either a range
+  into the library or a single user queued track, so enqueuing an album costs one slice
+  instead of one entry per track. Skips unavailable tracks while offline without
+  consuming them and debounces its own persistence.
 
   Dependencies: Interfaces
 - Store - Type III
 
-  Persists the playback snapshot between app launches.
+  Persists the queue slices and the playback position between app launches.
 
   Dependencies: Interfaces
 

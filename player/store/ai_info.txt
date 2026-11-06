@@ -1,11 +1,13 @@
 MODULE: :player:store (Type III)
-PURPOSE: Persistence of the playback snapshot.
+PURPOSE: Persistence of the queue slices and the playback snapshot.
 ENTRY POINTS:
-- SharedPreferencesPlaybackStore(context): PlaybackStore
-- PlaybackCodec: versioned text format for StoredPlayback
-DEPENDS ON: :interfaces, :player:interfaces
+- SharedPreferencesPlayerStore(context): PlayerStore
+- QueueCodec: versioned text format for PersistedQueue
+DEPENDS ON: :interfaces, :player:interfaces, coroutines
 NOTES:
-- Only persists; the queue string is opaque and owned by :player:playback.
-- The snapshot lives in one preferences file and the moving position in a second, tiny one, so a
-  position tick never rewrites the queue; the snapshot is also skipped while it is unchanged.
+- Queue and playback live in two separate preferences files so a position tick never rewrites
+  the queue, and both writes are skipped while the value is unchanged.
+- The queue is stored lazily: ranges into the source track list stay "R|start|end" rows and only
+  user queued tracks and history entries carry track fields.
+- Every string field is base64url encoded, so track data can never introduce a delimiter.
 - A missing, corrupt or outdated payload loads as null.

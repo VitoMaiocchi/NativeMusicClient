@@ -10,12 +10,10 @@ package ch.vitomaiocchi.navidromeclient.player
 
 import android.content.Context
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
-import ch.vitomaiocchi.navidromeclient.player.audio.Media3AudioEngine
-import ch.vitomaiocchi.navidromeclient.player.interfaces.SessionHost
-import ch.vitomaiocchi.navidromeclient.player.playback.PlaybackController
+import ch.vitomaiocchi.navidromeclient.player.queue.QueuePlayer
 import ch.vitomaiocchi.navidromeclient.player.session.MediaSessionHost
 import ch.vitomaiocchi.navidromeclient.player.session.SessionRegistry
-import ch.vitomaiocchi.navidromeclient.player.store.SharedPreferencesPlaybackStore
+import ch.vitomaiocchi.navidromeclient.player.store.SharedPreferencesPlayerStore
 import kotlinx.coroutines.CoroutineScope
 
 object PlaybackHost {
@@ -39,7 +37,7 @@ object PlaybackHost {
     private var player: PlayerController? = null
 
     @Volatile
-    private var session: SessionHost? = null
+    private var session: MediaSessionHost? = null
 
     fun install(context: Context, library: MediaLibrary, scope: CoroutineScope) {
         val application = context.applicationContext
@@ -72,10 +70,12 @@ object PlaybackHost {
     fun current(): PlayerController? = player
 
     private fun create(context: Context, library: MediaLibrary, scope: CoroutineScope): PlayerController {
+        val store = SharedPreferencesPlayerStore(context)
         val controller = PlayerController(
+            context = context,
             library = library,
-            engine = Media3AudioEngine(context),
-            store = SharedPreferencesPlaybackStore(context),
+            queue = QueuePlayer(library, store, scope),
+            store = store,
             scope = scope,
         )
         val host = MediaSessionHost(context, scope, library)

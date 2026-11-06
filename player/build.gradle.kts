@@ -26,14 +26,23 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
     api(project(":interfaces"))
     api(project(":player:interfaces"))
-    api(project(":player:playback"))
-    api(project(":player:audio"))
-    api(project(":player:session"))
-    api(project(":player:store"))
+    implementation(project(":player:queue"))
+    implementation(project(":player:store"))
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.datasource)
+    implementation(libs.media3.database)
+    implementation(libs.media3.session)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

@@ -8,15 +8,17 @@ must be written in a way where it is understandable without comments.
 
 package ch.vitomaiocchi.navidromeclient.player
 
+import android.content.Context
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
-import ch.vitomaiocchi.navidromeclient.player.interfaces.AudioEngine
-import ch.vitomaiocchi.navidromeclient.player.interfaces.PlaybackStore
-import ch.vitomaiocchi.navidromeclient.player.playback.PlaybackController
+import ch.vitomaiocchi.navidromeclient.player.audio.Media3AudioEngine
+import ch.vitomaiocchi.navidromeclient.player.interfaces.PlayerQueue
+import ch.vitomaiocchi.navidromeclient.player.interfaces.PlayerStore
 import kotlinx.coroutines.CoroutineScope
 
 class PlayerController(
+    context: Context,
     library: MediaLibrary,
-    engine: AudioEngine,
-    store: PlaybackStore,
+    queue: PlayerQueue,
+    store: PlayerStore,
     scope: CoroutineScope,
-) : PlaybackController(library, engine, store, scope)
+) : PlaybackController(library, Media3AudioEngine(context), queue, store, scope)
