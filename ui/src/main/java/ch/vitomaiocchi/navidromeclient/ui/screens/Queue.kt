@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -53,7 +54,8 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.util.QueueItem
-import ch.vitomaiocchi.navidromeclient.ui.util.awaitRowStart
+import ch.vitomaiocchi.navidromeclient.ui.util.LocalScrollGate
+import ch.vitomaiocchi.navidromeclient.ui.util.rememberScrollGate
 import kotlinx.coroutines.flow.firstOrNull
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
@@ -90,6 +92,7 @@ internal fun QueueWidget(
     var reordering by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
+    val scrollGate = rememberScrollGate(listState)
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
         rows.move(from.key, to.key)?.let { player.queueMove(it.from, it.to) }
     }
@@ -114,21 +117,23 @@ internal fun QueueWidget(
                 style = TextStyle(color = AppColors.textSecondary),
             )
         }
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            state = listState,
-            contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()),
-        ) {
-            item(key = NowPlayingHeading) { SectionHeader("Now Playing") }
-            Section(rows.playingRows, rows, library, reorderState)
+        CompositionLocalProvider(LocalScrollGate provides scrollGate) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                state = listState,
+                contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()),
+            ) {
+                item(key = NowPlayingHeading) { SectionHeader("Now Playing") }
+                Section(rows.playingRows, rows, library, reorderState)
 
-            if (rows.activeRows.isNotEmpty()) {
-                item(key = NextUpHeading) { SectionHeader("Next Up") }
-                Section(rows.activeRows, rows, library, reorderState)
-            }
-            if (rows.autoplayRows.isNotEmpty()) {
-                item(key = AutoplayHeading) { SectionHeader("Autoplay", AppIcons.AllInclusive) }
-                Section(rows.autoplayRows, rows, library, reorderState)
+                if (rows.activeRows.isNotEmpty()) {
+                    item(key = NextUpHeading) { SectionHeader("Next Up") }
+                    Section(rows.activeRows, rows, library, reorderState)
+                }
+                if (rows.autoplayRows.isNotEmpty()) {
+                    item(key = AutoplayHeading) { SectionHeader("Autoplay", AppIcons.AllInclusive) }
+                    Section(rows.autoplayRows, rows, library, reorderState)
+                }
             }
         }
     }
@@ -170,13 +175,14 @@ private fun QueueRowTile(
 
     val entry = remember(row.list, row.index) { row.list?.get(row.index) } ?: return
     val resolvedTrack = remember(entry) { mutableStateOf(entry.peek()) }
-    LaunchedEffect(entry) {
+    val gate = LocalScrollGate.current
+    LaunchedEffect(entry, gate) {
         val known = entry.peek()
         if (known != null) {
             resolvedTrack.value = known
             return@LaunchedEffect
         }
-        awaitRowStart()
+        gate.awaitIdle()
         rows.resolve(row)?.let { resolvedTrack.value = it }
     }
 

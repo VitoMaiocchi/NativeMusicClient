@@ -24,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -54,15 +53,6 @@ private const val PaletteSample = 48
 private const val AccentCacheEntries = 256
 private const val CoverFadeMillis = 120
 private const val CoverBlurSigma = 15f
-
-internal const val RowStartDelayMillis = 100L
-
-private const val RowStartDelayNanos = RowStartDelayMillis * 1_000_000L
-
-internal suspend fun awaitRowStart() {
-    val deadline = withFrameNanos { it } + RowStartDelayNanos
-    while (withFrameNanos { it } < deadline) Unit
-}
 
 internal enum class CoverSize(val pixels: Int) {
     Thumb(128),
@@ -216,8 +206,9 @@ internal fun coverPixels(item: MediaItem, sizePx: Int): Int =
 @Composable
 private fun rememberCoverState(library: MediaLibrary, item: MediaItem, size: CoverSize): CoverArt {
     var cover by remember(library, item.coverArt, size) { mutableStateOf<CoverArt>(CoverArt.Loading) }
-    LaunchedEffect(library, item.coverArt, size) {
-        awaitRowStart()
+    val gate = LocalScrollGate.current
+    LaunchedEffect(library, item.coverArt, size, gate) {
+        gate.awaitIdle()
         library.coverArt(item, coverPixels(item, size.pixels)).collect { cover = it }
     }
     return cover

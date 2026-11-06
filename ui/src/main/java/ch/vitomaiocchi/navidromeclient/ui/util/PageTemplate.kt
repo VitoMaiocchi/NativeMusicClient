@@ -42,6 +42,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -136,34 +137,38 @@ internal fun PageTemplate(
         }
     }
 
+    val scrollGate = rememberScrollGate(gridState)
+
     Surface(Modifier.fillMaxSize(), color = AppColors.background) {
         Box {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(columns),
-                modifier = Modifier.fillMaxSize(),
-                state = gridState,
-                verticalArrangement = Arrangement.spacedBy(rowSpacing),
-                horizontalArrangement = Arrangement.spacedBy(columnSpacing),
-            ) {
-                row {
-                    PageHeader(
-                        title = title,
-                        library = library,
-                        cover = cover,
-                        topInset = topInset,
-                        offline = offline && !barTitleShowing,
-                        searchQuery = searchQuery,
-                        onSearchQueryChange = onSearchQueryChange,
-                        searching = searching && !barTitleShowing,
-                        onOpenSearch = { searching = true },
-                        onCloseSearch = closeSearch,
-                        onTitleBottom = { titleBottom = it },
-                    )
+            CompositionLocalProvider(LocalScrollGate provides scrollGate) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(columns),
+                    modifier = Modifier.fillMaxSize(),
+                    state = gridState,
+                    verticalArrangement = Arrangement.spacedBy(rowSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(columnSpacing),
+                ) {
+                    row {
+                        PageHeader(
+                            title = title,
+                            library = library,
+                            cover = cover,
+                            topInset = topInset,
+                            offline = offline && !barTitleShowing,
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = onSearchQueryChange,
+                            searching = searching && !barTitleShowing,
+                            onOpenSearch = { searching = true },
+                            onCloseSearch = closeSearch,
+                            onTitleBottom = { titleBottom = it },
+                        )
+                    }
+                    if (subheader != null) {
+                        row { subheader() }
+                    }
+                    content()
                 }
-                if (subheader != null) {
-                    row { subheader() }
-                }
-                content()
             }
             TitleBar(
                 title = title,
@@ -544,13 +549,14 @@ internal fun <T> rememberFlow(vararg keys: Any?, producer: () -> Flow<T>): Flow<
 @Composable
 internal fun <T> rememberEntryValue(entry: Entry<T>): T? {
     val resolved = remember { mutableStateOf(entry.peek()) }
-    LaunchedEffect(entry) {
+    val gate = LocalScrollGate.current
+    LaunchedEffect(entry, gate) {
         val known = entry.peek()
         if (known != null) {
             resolved.value = known
             return@LaunchedEffect
         }
-        awaitRowStart()
+        gate.awaitIdle()
         entry.observe().collect { fetched -> if (fetched != null) resolved.value = fetched }
     }
     return resolved.value
