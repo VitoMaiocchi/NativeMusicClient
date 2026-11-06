@@ -48,7 +48,7 @@ private const val SwipeSnapBackMillis = 200
 internal fun SwipeableTile(
     onSwipe: () -> Unit,
     modifier: Modifier = Modifier,
-    color: Color = AppColors.accentFallback,
+    color: Color = AppColors.swipeAction,
     content: @Composable () -> Unit,
 ) {
     val thresholdPx = with(LocalDensity.current) { SwipeThreshold.toPx() }

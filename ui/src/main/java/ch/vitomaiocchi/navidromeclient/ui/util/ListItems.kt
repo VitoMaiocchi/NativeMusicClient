@@ -153,7 +153,6 @@ internal fun TrackListItem(
         else -> SwipeableTile(
             onSwipe = { onSwipeToQueue(track) },
             modifier = rowModifier,
-            color = rememberAccentColor(track, library) ?: AppColors.accentFallback,
         ) {
             TrackListItemRow(track, library, trailing = trailing, onClick = onClick)
         }

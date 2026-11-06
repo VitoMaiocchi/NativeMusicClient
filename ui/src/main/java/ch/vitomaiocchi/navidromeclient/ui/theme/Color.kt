@@ -23,5 +23,5 @@ internal object AppColors {
     val progressIndicators = Color(0xFF9E9E9E)
     val textMuted = Color(0x8AFFFFFF)
     val textFaint = Color(0x61FFFFFF)
-    val accentFallback = Color(0xFFFF9800)
+    val swipeAction = Color(0xFFFF9800)
 }
