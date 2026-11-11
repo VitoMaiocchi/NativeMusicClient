@@ -65,37 +65,6 @@ private fun Navigation(
 }
 
 @Composable
-private fun PlayerFull(
-    nav: AppNavigationViewModel,
-    library: MediaLibrary,
-    player: Player,
-) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Color(0xFFE8F5E9)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("PlayerFull")
-    }
-}
-
-@Composable
-private fun PlayerCompact(
-    library: MediaLibrary,
-    player: Player,
-) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Color(0xFFFFF3E0)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("PlayerCompact")
-    }
-}
-
-@Composable
 internal fun HomeScreen2(
     nav: AppNavigationViewModel,
     library: MediaLibrary,
@@ -107,26 +76,25 @@ internal fun HomeScreen2(
             .clipToBounds()
             .background(Color.DarkGray)
     ) {
-        val heightPx = constraints.maxHeight.toFloat()
-        val collapsedOffset = heightPx - with(LocalDensity.current) {
+        val height = constraints.maxHeight.toFloat()
+        val collapsed = height - with(LocalDensity.current) {
             (AppSizes.miniPlayerHeight + AppSizes.navigationHeight).toPx()
         }
 
-        val anchors = remember(heightPx, collapsedOffset) {
+        val anchors = remember(height, collapsed) {
             DraggableAnchors {
-                PlayerSheet.Collapsed at collapsedOffset
+                PlayerSheet.Collapsed at collapsed
                 PlayerSheet.Expanded at 0f
-                PlayerSheet.Queue at -heightPx
+                PlayerSheet.Queue at -height
             }
         }
 
-        val state = remember {
-            AnchoredDraggableState(nav.playerState)
+        val state = remember { AnchoredDraggableState(nav.playerState) }
+        val queueConnection = remember(state) {
+            queueNestedScrollConnection(state)
         }
 
-        SideEffect {
-            state.updateAnchors(anchors)
-        }
+        SideEffect { state.updateAnchors(anchors) }
 
         LaunchedEffect(nav.playerState) {
             if (state.targetValue != nav.playerState)
@@ -138,177 +106,141 @@ internal fun HomeScreen2(
                 .collect(nav::changePlayerState)
         }
 
-        // Queue nested scrolling
-        val queueConnection = remember(state) {
-            object : NestedScrollConnection {
-                private var sheetDragged = false
+        val sheetModifier = Modifier.anchoredDraggable(
+            state, Orientation.Vertical
+        )
 
-                override fun onPreScroll(
-                    available: Offset,
-                    source: NestedScrollSource,
-                ): Offset {
-                    if (
-                        source != NestedScrollSource.UserInput ||
-                        available.y >= 0f
-                    ) return Offset.Zero
-
-                    val offset = state.offset
-                    val queue = state.anchors.positionOf(PlayerSheet.Queue)
-
-                    if (!offset.isFinite() || offset <= queue)
-                        return Offset.Zero
-
-                    val consumed = state.dispatchRawDelta(available.y)
-
-                    if (consumed != 0f)
-                        sheetDragged = true
-
-                    return Offset(0f, consumed)
-                }
-
-                override fun onPostScroll(
-                    consumed: Offset,
-                    available: Offset,
-                    source: NestedScrollSource,
-                ): Offset {
-                    if (
-                        source != NestedScrollSource.UserInput ||
-                        available.y <= 0f
-                    ) return Offset.Zero
-
-                    val offset = state.offset
-
-                    if (!offset.isFinite() || offset >= 0f)
-                        return Offset.Zero
-
-                    val consumedY = state.dispatchRawDelta(available.y)
-
-                    if (consumedY != 0f)
-                        sheetDragged = true
-
-                    return Offset(0f, consumedY)
-                }
-
-                override suspend fun onPreFling(
-                    available: Velocity,
-                ): Velocity {
-                    if (!sheetDragged)
-                        return Velocity.Zero
-
-                    return try {
-                        val expanded = state.anchors.positionOf(PlayerSheet.Expanded)
-                        val queue = state.anchors.positionOf(PlayerSheet.Queue)
-                        val midpoint = (expanded + queue) / 2f
-
-                        state.animateTo(
-                            if (
-                                available.y > 1000f ||
-                                state.offset > midpoint
-                            ) {
-                                PlayerSheet.Expanded
-                            } else {
-                                PlayerSheet.Queue
-                            }
-                        )
-
-                        Velocity(0f, available.y)
-                    } finally {
-                        sheetDragged = false
-                    }
-                }
-
-                override suspend fun onPostFling(
-                    consumed: Velocity,
-                    available: Velocity,
-                ): Velocity {
-                    sheetDragged = false
-                    return Velocity.Zero
-                }
-            }
-        }
-
-        // Permanent background
         Background(nav, library, player)
 
-        // Full player
         Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val offset = state.safeOffset(collapsedOffset, heightPx)
-
+                    val offset = state.safeOffset(collapsed, height)
                     translationY = offset.coerceAtLeast(0f)
-                    alpha = (1f - offset / collapsedOffset).coerceIn(0f, 1f)
+                    alpha = (1f - offset / collapsed).coerceIn(0f, 1f)
                 }
-                .anchoredDraggable(state, Orientation.Vertical)
+                .then(sheetModifier)
         ) {
             PlayerFull(nav, library, player)
         }
 
-        // Compact player
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(AppSizes.miniPlayerHeight)
                 .align(Alignment.TopCenter)
                 .graphicsLayer {
-                    val offset = state.safeOffset(collapsedOffset, heightPx)
-
+                    val offset = state.safeOffset(collapsed, height)
                     translationY = offset
-                    alpha = (offset / collapsedOffset).coerceIn(0f, 1f)
+                    alpha = (offset / collapsed).coerceIn(0f, 1f)
                 }
         ) {
             PlayerCompact(library, player)
         }
 
-        // Queue
         Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val offset = state.offset
-                    val sheetOffset = if (offset.isFinite()) {
-                        offset
-                    } else if (state.currentValue == PlayerSheet.Queue) {
-                        -size.height
-                    } else {
-                        0f
-                    }
-
-                    translationY = size.height + sheetOffset
+                    translationY = size.height +
+                            state.safeOffset(collapsed, height)
                 }
                 .nestedScroll(queueConnection)
         ) {
             Queue(library, player)
         }
 
-        // Navigation
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(AppSizes.navigationHeight)
                 .align(Alignment.BottomCenter)
                 .graphicsLayer {
-                    val offset = state.safeOffset(collapsedOffset, heightPx)
-                    val expanded = (1f - offset / collapsedOffset)
-                        .coerceIn(0f, 1f)
+                    val expanded = (
+                            1f - state.safeOffset(collapsed, height) / collapsed
+                            ).coerceIn(0f, 1f)
 
                     translationY = size.height *
-                            (expanded / AppSizes.navigationHideFactor).coerceIn(0f, 1f)
+                            (expanded / AppSizes.NAVIGATION_HIDE_FACTOR).coerceIn(0f, 1f)
                 }
-                .anchoredDraggable(state, Orientation.Vertical)
+                .then(sheetModifier)
         ) {
             Navigation(nav)
         }
     }
 }
+
+private fun queueNestedScrollConnection(
+    state: AnchoredDraggableState<PlayerSheet>,
+): NestedScrollConnection = object : NestedScrollConnection {
+    private var sheetDragged = false
+
+    override fun onPreScroll(
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset {
+        if (source != NestedScrollSource.UserInput || available.y >= 0f)
+            return Offset.Zero
+
+        if (state.offset <= state.anchors.positionOf(PlayerSheet.Queue))
+            return Offset.Zero
+
+        val consumed = state.dispatchRawDelta(available.y)
+        sheetDragged = sheetDragged || consumed != 0f
+        return Offset(0f, consumed)
+    }
+
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset {
+        if (source != NestedScrollSource.UserInput || available.y <= 0f)
+            return Offset.Zero
+
+        if (state.offset >= 0f)
+            return Offset.Zero
+
+        val consumedY = state.dispatchRawDelta(available.y)
+        sheetDragged = sheetDragged || consumedY != 0f
+        return Offset(0f, consumedY)
+    }
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        if (!sheetDragged) return Velocity.Zero
+
+        return try {
+            val expanded = state.anchors.positionOf(PlayerSheet.Expanded)
+            val queue = state.anchors.positionOf(PlayerSheet.Queue)
+
+            state.animateTo(
+                if (available.y > 1000f || state.offset > (expanded + queue) / 2f)
+                    PlayerSheet.Expanded
+                else
+                    PlayerSheet.Queue
+            )
+
+            Velocity(0f, available.y)
+        } finally {
+            sheetDragged = false
+        }
+    }
+
+    override suspend fun onPostFling(
+        consumed: Velocity,
+        available: Velocity,
+    ): Velocity {
+        sheetDragged = false
+        return Velocity.Zero
+    }
+}
+
 private fun AnchoredDraggableState<PlayerSheet>.safeOffset(
     collapsedOffset: Float,
     heightPx: Float,
-): Float {
-    return offset.takeIf { it.isFinite() } ?: when (currentValue) {
-        PlayerSheet.Collapsed -> collapsedOffset
-        PlayerSheet.Expanded -> 0f
-        PlayerSheet.Queue -> -heightPx
-    }
+): Float = offset.takeIf { it.isFinite() } ?: when (currentValue) {
+    PlayerSheet.Collapsed -> collapsedOffset
+    PlayerSheet.Expanded -> 0f
+    PlayerSheet.Queue -> -heightPx
 }
