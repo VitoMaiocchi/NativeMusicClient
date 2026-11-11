@@ -26,4 +26,5 @@ internal object AppSizes {
 
     val miniPlayerHeight: Dp = 60.dp
     val navigationHeight: Dp = 80.dp
+    val navigationHideFactor: Float = 0.3F
 }

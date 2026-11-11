@@ -97,14 +97,15 @@ internal fun HomeScreen2(
                 .height(navigationHeight)
                 .align(Alignment.BottomCenter)
                 .offset {
-                    val progress = (
+                    val expanded = (
                             1f - state.requireOffset() / collapsedOffset
                             ).coerceIn(0f, 1f)
 
-                    IntOffset(
-                        0,
-                        (navigationHeightPx * progress).roundToInt()
-                    )
+                    val hideProgress = (
+                            expanded / AppSizes.navigationHideFactor
+                            ).coerceIn(0f, 1f)
+
+                    IntOffset(0, (navigationHeightPx * hideProgress).roundToInt())
                 }
                 .background(Color.Blue)
                 .anchoredDraggable(state, Orientation.Vertical)
