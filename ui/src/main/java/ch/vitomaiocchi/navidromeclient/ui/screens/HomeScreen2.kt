@@ -20,9 +20,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Velocity
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
@@ -133,6 +138,95 @@ internal fun HomeScreen2(
                 .collect(nav::changePlayerState)
         }
 
+        // Queue nested scrolling
+        val queueConnection = remember(state) {
+            object : NestedScrollConnection {
+                private var sheetDragged = false
+
+                override fun onPreScroll(
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (
+                        source != NestedScrollSource.UserInput ||
+                        available.y >= 0f
+                    ) return Offset.Zero
+
+                    val offset = state.offset
+                    val queue = state.anchors.positionOf(PlayerSheet.Queue)
+
+                    if (!offset.isFinite() || offset <= queue)
+                        return Offset.Zero
+
+                    val consumed = state.dispatchRawDelta(available.y)
+
+                    if (consumed != 0f)
+                        sheetDragged = true
+
+                    return Offset(0f, consumed)
+                }
+
+                override fun onPostScroll(
+                    consumed: Offset,
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (
+                        source != NestedScrollSource.UserInput ||
+                        available.y <= 0f
+                    ) return Offset.Zero
+
+                    val offset = state.offset
+
+                    if (!offset.isFinite() || offset >= 0f)
+                        return Offset.Zero
+
+                    val consumedY = state.dispatchRawDelta(available.y)
+
+                    if (consumedY != 0f)
+                        sheetDragged = true
+
+                    return Offset(0f, consumedY)
+                }
+
+                override suspend fun onPreFling(
+                    available: Velocity,
+                ): Velocity {
+                    if (!sheetDragged)
+                        return Velocity.Zero
+
+                    return try {
+                        val expanded = state.anchors.positionOf(PlayerSheet.Expanded)
+                        val queue = state.anchors.positionOf(PlayerSheet.Queue)
+                        val midpoint = (expanded + queue) / 2f
+
+                        state.animateTo(
+                            if (
+                                available.y > 1000f ||
+                                state.offset > midpoint
+                            ) {
+                                PlayerSheet.Expanded
+                            } else {
+                                PlayerSheet.Queue
+                            }
+                        )
+
+                        Velocity(0f, available.y)
+                    } finally {
+                        sheetDragged = false
+                    }
+                }
+
+                override suspend fun onPostFling(
+                    consumed: Velocity,
+                    available: Velocity,
+                ): Velocity {
+                    sheetDragged = false
+                    return Velocity.Zero
+                }
+            }
+        }
+
         // Permanent background
         Background(nav, library, player)
 
@@ -168,7 +262,25 @@ internal fun HomeScreen2(
         }
 
         // Queue
-        Queue(state)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val offset = state.offset
+                    val sheetOffset = if (offset.isFinite()) {
+                        offset
+                    } else if (state.currentValue == PlayerSheet.Queue) {
+                        -size.height
+                    } else {
+                        0f
+                    }
+
+                    translationY = size.height + sheetOffset
+                }
+                .nestedScroll(queueConnection)
+        ) {
+            Queue(library, player)
+        }
 
         // Navigation
         Box(
@@ -190,7 +302,6 @@ internal fun HomeScreen2(
         }
     }
 }
-
 private fun AnchoredDraggableState<PlayerSheet>.safeOffset(
     collapsedOffset: Float,
     heightPx: Float,
