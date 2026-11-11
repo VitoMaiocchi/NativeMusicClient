@@ -12,6 +12,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -19,9 +23,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
@@ -36,52 +46,89 @@ internal fun HomeScreen2(
     library: MediaLibrary,
     player: Player,
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
         val density = LocalDensity.current
-        val navigationHeight = AppSizes.navigationHeight
-        val navigationHeightPx = with(density) { navigationHeight.toPx() }
-        val collapsedOffset = with(density) {
-            (maxHeight - AppSizes.miniPlayerHeight - navigationHeight).toPx()
+        val heightPx = with(density) { maxHeight.toPx() }
+        val navHeightPx = with(density) { AppSizes.navigationHeight.toPx() }
+        val collapsedOffset = heightPx - with(density) {
+            (AppSizes.miniPlayerHeight + AppSizes.navigationHeight).toPx()
         }
 
-        val anchors = remember(collapsedOffset) {
+        val anchors = remember(collapsedOffset, heightPx) {
             DraggableAnchors {
                 PlayerSheet.Collapsed at collapsedOffset
                 PlayerSheet.Expanded at 0f
+                PlayerSheet.Queue at -heightPx
             }
         }
 
         val state = remember {
-            AnchoredDraggableState(
-                if (nav.playerState == PlayerSheet.Collapsed)
-                    PlayerSheet.Collapsed else PlayerSheet.Expanded
-            )
+            AnchoredDraggableState(nav.playerState)
+        }
+        val queueState = rememberLazyListState()
+
+        val gesture = remember {
+            object {
+                var dismissQueue: Boolean? = null
+            }
         }
 
-        SideEffect { state.updateAnchors(anchors) }
+        SideEffect {
+            state.updateAnchors(anchors)
+        }
 
         LaunchedEffect(nav.playerState) {
-            val target = if (nav.playerState == PlayerSheet.Collapsed)
-                PlayerSheet.Collapsed else PlayerSheet.Expanded
-
-            if (state.targetValue != target) state.animateTo(target)
+            if (state.targetValue != nav.playerState)
+                state.animateTo(nav.playerState)
         }
 
         LaunchedEffect(state) {
-            snapshotFlow { state.settledValue }.collect { settled ->
-                val target = if (settled == PlayerSheet.Collapsed)
-                    PlayerSheet.Collapsed
-                else if (nav.playerState == PlayerSheet.Queue)
-                    PlayerSheet.Queue
-                else PlayerSheet.Expanded
+            snapshotFlow { state.settledValue }
+                .collect(nav::changePlayerState)
+        }
 
-                if (nav.playerState != target) nav.changePlayerState(target)
+        val queueScroll = remember(state, queueState) {
+            object : NestedScrollConnection {
+                override fun onPreScroll(
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (gesture.dismissQueue == null && available.y != 0f) {
+                        gesture.dismissQueue =
+                            available.y > 0f &&
+                                    !queueState.canScrollBackward &&
+                                    state.requireOffset() < 0f
+                    }
+
+                    return if (gesture.dismissQueue == true)
+                        Offset(0f, state.dispatchRawDelta(available.y))
+                    else Offset.Zero
+                }
+
+                override suspend fun onPreFling(available: Velocity): Velocity {
+                    if (gesture.dismissQueue != true) return Velocity.Zero
+
+                    state.animateTo(
+                        if (available.y > 1000f ||
+                            state.requireOffset() > -heightPx / 2f
+                        ) PlayerSheet.Expanded else PlayerSheet.Queue
+                    )
+
+                    return Velocity(0f, available.y)
+                }
+
+                override suspend fun onPostFling(
+                    consumed: Velocity,
+                    available: Velocity,
+                ): Velocity {
+                    gesture.dismissQueue = null
+                    return Velocity.Zero
+                }
             }
         }
 
         Box(Modifier.fillMaxSize().background(Color.DarkGray))
 
-        // Player
         Box(
             Modifier
                 .fillMaxSize()
@@ -90,22 +137,43 @@ internal fun HomeScreen2(
                 .anchoredDraggable(state, Orientation.Vertical)
         )
 
-        // Navigation
+        Box(
+            Modifier
+                .fillMaxSize()
+                .offset {
+                    IntOffset(0, (heightPx + state.requireOffset()).roundToInt())
+                }
+                .background(Color(0xFFEEEEEE))
+                .nestedScroll(queueScroll)
+        ) {
+            LazyColumn(state = queueState) {
+                item {
+                    Text("Queue", Modifier.padding(20.dp))
+                }
+                items(30) {
+                    Text(
+                        "Track ${it + 1}",
+                        Modifier.fillMaxWidth().padding(20.dp)
+                    )
+                }
+            }
+        }
+
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(navigationHeight)
+                .height(AppSizes.navigationHeight)
                 .align(Alignment.BottomCenter)
                 .offset {
                     val expanded = (
                             1f - state.requireOffset() / collapsedOffset
                             ).coerceIn(0f, 1f)
 
-                    val hideProgress = (
+                    val hide = (
                             expanded / AppSizes.navigationHideFactor
                             ).coerceIn(0f, 1f)
 
-                    IntOffset(0, (navigationHeightPx * hideProgress).roundToInt())
+                    IntOffset(0, (navHeightPx * hide).roundToInt())
                 }
                 .background(Color.Blue)
                 .anchoredDraggable(state, Orientation.Vertical)
