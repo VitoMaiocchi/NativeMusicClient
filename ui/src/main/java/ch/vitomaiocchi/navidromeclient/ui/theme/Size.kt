@@ -23,4 +23,7 @@ internal object AppSizes {
 
     val albumArtCorner: Dp = 8.dp
     val fullArtCorner: Dp = 12.dp
+
+    val miniPlayerHeight: Dp = 60.dp
+    val navigationHeight: Dp = 80.dp
 }

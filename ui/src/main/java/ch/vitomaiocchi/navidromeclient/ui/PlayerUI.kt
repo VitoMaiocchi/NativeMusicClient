@@ -16,13 +16,14 @@ import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.ui.screens.HomeScreen
+import ch.vitomaiocchi.navidromeclient.ui.screens.HomeScreen2
 import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
 
 @Composable
 fun PlayerUI(library: MediaLibrary, player: Player) {
     val nav = remember { AppNavigationViewModel() }
     NavidromeClientTheme {
-        HomeScreen(nav = nav, library = library, player = player)
+        HomeScreen2(nav = nav, library = library, player = player)
     }
 }
 
