@@ -8,13 +8,20 @@ import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.animateTo
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -31,10 +38,10 @@ import androidx.compose.ui.unit.Velocity
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
+import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 
 @Composable
 private fun Background(
@@ -42,27 +49,51 @@ private fun Background(
     library: MediaLibrary,
     player: Player,
 ) {
+    val title = when (nav.pageStack.lastOrNull()) {
+        AppPage.Playlists -> "Playlists"
+        AppPage.Tracks -> "Tracks"
+        AppPage.Albums -> "Albums"
+        AppPage.Artists -> "Artists"
+        AppPage.Settings -> "Settings"
+        is AppPage.Album -> "Album"
+        is AppPage.Playlist -> "Playlist"
+        is AppPage.Artist -> "Artist"
+        null -> ""
+    }
+
     Box(
         Modifier
             .fillMaxSize()
             .background(Color(0xFFE3F2FD)),
         contentAlignment = Alignment.Center,
     ) {
-        Text("Background")
+        Text(title)
     }
 }
 
 @Composable
-private fun Navigation(
-    nav: AppNavigationViewModel,
-) {
-    Box(
+private fun Navigation(nav: AppNavigationViewModel) {
+    Row(
         Modifier
             .fillMaxSize()
-            .background(Color(0xFFEDE7F6)),
-        contentAlignment = Alignment.Center,
+            .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding(),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Navigation")
+        listOf(
+            AppPage.Playlists to AppIcons.QueueMusic,
+            AppPage.Tracks to AppIcons.MusicNote,
+            AppPage.Albums to AppIcons.Album,
+            AppPage.Artists to AppIcons.Artist,
+            AppPage.Settings to AppIcons.Settings,
+        ).forEach { (page, icon) ->
+            IconButton(
+                onClick = { nav.pushPage(page, newStack = true) },
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+            }
+        }
     }
 }
 
