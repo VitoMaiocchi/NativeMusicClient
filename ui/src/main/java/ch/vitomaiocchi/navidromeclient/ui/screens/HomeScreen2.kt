@@ -121,7 +121,13 @@ internal fun HomeScreen2(
                 .collect(nav::changePlayerState)
         }
 
-        Background(nav, library, player)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(with(LocalDensity.current) { collapsed.toDp() })
+        ) {
+            Background(nav, library, player)
+        }
 
         Box(
             Modifier
