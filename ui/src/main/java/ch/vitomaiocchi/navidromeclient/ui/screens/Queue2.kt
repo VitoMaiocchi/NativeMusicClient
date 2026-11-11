@@ -52,11 +52,15 @@ internal fun Queue(
                     available.y == 0f
                 ) return Offset.Zero
 
-                if (dismiss == null) {
-                    dismiss = available.y > 0f &&
-                            !listState.canScrollBackward &&
-                            state.offset.isFinite() &&
-                            state.offset < 0f
+                val offset = state.offset
+                val queue = state.anchors.positionOf(PlayerSheet.Queue)
+
+                dismiss = offset.isFinite() && when {
+                    available.y > 0f ->
+                        !listState.canScrollBackward && offset < 0f
+
+                    else ->
+                        offset > queue
                 }
 
                 if (dismiss != true)
