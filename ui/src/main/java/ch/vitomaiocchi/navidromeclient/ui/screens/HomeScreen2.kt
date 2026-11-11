@@ -39,7 +39,6 @@ import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import kotlin.math.roundToInt
-
 @Composable
 internal fun HomeScreen2(
     nav: AppNavigationViewModel,
@@ -65,13 +64,6 @@ internal fun HomeScreen2(
         val state = remember {
             AnchoredDraggableState(nav.playerState)
         }
-        val queueState = rememberLazyListState()
-
-        val gesture = remember {
-            object {
-                var dismissQueue: Boolean? = null
-            }
-        }
 
         SideEffect {
             state.updateAnchors(anchors)
@@ -87,46 +79,6 @@ internal fun HomeScreen2(
                 .collect(nav::changePlayerState)
         }
 
-        val queueScroll = remember(state, queueState) {
-            object : NestedScrollConnection {
-                override fun onPreScroll(
-                    available: Offset,
-                    source: NestedScrollSource,
-                ): Offset {
-                    if (gesture.dismissQueue == null && available.y != 0f) {
-                        gesture.dismissQueue =
-                            available.y > 0f &&
-                                    !queueState.canScrollBackward &&
-                                    state.requireOffset() < 0f
-                    }
-
-                    return if (gesture.dismissQueue == true)
-                        Offset(0f, state.dispatchRawDelta(available.y))
-                    else Offset.Zero
-                }
-
-                override suspend fun onPreFling(available: Velocity): Velocity {
-                    if (gesture.dismissQueue != true) return Velocity.Zero
-
-                    state.animateTo(
-                        if (available.y > 1000f ||
-                            state.requireOffset() > -heightPx / 2f
-                        ) PlayerSheet.Expanded else PlayerSheet.Queue
-                    )
-
-                    return Velocity(0f, available.y)
-                }
-
-                override suspend fun onPostFling(
-                    consumed: Velocity,
-                    available: Velocity,
-                ): Velocity {
-                    gesture.dismissQueue = null
-                    return Velocity.Zero
-                }
-            }
-        }
-
         Box(Modifier.fillMaxSize().background(Color.DarkGray))
 
         Box(
@@ -137,27 +89,10 @@ internal fun HomeScreen2(
                 .anchoredDraggable(state, Orientation.Vertical)
         )
 
-        Box(
-            Modifier
-                .fillMaxSize()
-                .offset {
-                    IntOffset(0, (heightPx + state.requireOffset()).roundToInt())
-                }
-                .background(Color(0xFFEEEEEE))
-                .nestedScroll(queueScroll)
-        ) {
-            LazyColumn(state = queueState) {
-                item {
-                    Text("Queue", Modifier.padding(20.dp))
-                }
-                items(30) {
-                    Text(
-                        "Track ${it + 1}",
-                        Modifier.fillMaxWidth().padding(20.dp)
-                    )
-                }
-            }
-        }
+        Queue(
+            state = state,
+            heightPx = heightPx,
+        )
 
         Box(
             Modifier
@@ -178,5 +113,96 @@ internal fun HomeScreen2(
                 .background(Color.Blue)
                 .anchoredDraggable(state, Orientation.Vertical)
         )
+    }
+}
+
+@Composable
+private fun Queue(
+    state: AnchoredDraggableState<PlayerSheet>,
+    heightPx: Float,
+) {
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(state.targetValue) {
+        if (state.targetValue == PlayerSheet.Queue)
+            listState.scrollToItem(0)
+    }
+
+    val connection = remember(state, listState, heightPx) {
+        object : NestedScrollConnection {
+            private var dismiss: Boolean? = null
+
+            override fun onPreScroll(
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source != NestedScrollSource.UserInput || available.y == 0f)
+                    return Offset.Zero
+
+                if (dismiss == null) {
+                    dismiss = available.y > 0f &&
+                            !listState.canScrollBackward &&
+                            state.requireOffset() < 0f
+                }
+
+                return if (dismiss == true)
+                    Offset(0f, state.dispatchRawDelta(available.y))
+                else
+                    Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (dismiss != true) {
+                    dismiss = null
+                    return Velocity.Zero
+                }
+
+                return try {
+                    state.animateTo(
+                        if (
+                            available.y > 1000f ||
+                            state.requireOffset() > -heightPx / 2f
+                        ) PlayerSheet.Expanded else PlayerSheet.Queue
+                    )
+                    Velocity(0f, available.y)
+                } finally {
+                    dismiss = null
+                }
+            }
+
+            override suspend fun onPostFling(
+                consumed: Velocity,
+                available: Velocity,
+            ): Velocity {
+                dismiss = null
+                return Velocity.Zero
+            }
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .offset {
+                IntOffset(
+                    0,
+                    (heightPx + state.requireOffset()).roundToInt()
+                )
+            }
+            .background(Color(0xFFEEEEEE))
+            .nestedScroll(connection)
+    ) {
+        LazyColumn(state = listState) {
+            item(key = "header") {
+                Text("Queue", Modifier.padding(20.dp))
+            }
+
+            items(30) {
+                Text(
+                    "Track ${it + 1}",
+                    Modifier.fillMaxWidth().padding(20.dp)
+                )
+            }
+        }
     }
 }
