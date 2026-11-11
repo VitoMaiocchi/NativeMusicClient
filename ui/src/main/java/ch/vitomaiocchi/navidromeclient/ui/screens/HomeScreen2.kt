@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -27,6 +28,67 @@ import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
+
+@Composable
+private fun Background(
+    nav: AppNavigationViewModel,
+    library: MediaLibrary,
+    player: Player,
+) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0xFFE3F2FD)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("Background")
+    }
+}
+
+@Composable
+private fun Navigation(
+    nav: AppNavigationViewModel,
+) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0xFFEDE7F6)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("Navigation")
+    }
+}
+
+@Composable
+private fun PlayerFull(
+    nav: AppNavigationViewModel,
+    library: MediaLibrary,
+    player: Player,
+) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0xFFE8F5E9)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("PlayerFull")
+    }
+}
+
+@Composable
+private fun PlayerCompact(
+    library: MediaLibrary,
+    player: Player,
+) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0xFFFFF3E0)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("PlayerCompact")
+    }
+}
 
 @Composable
 internal fun HomeScreen2(
@@ -71,36 +133,61 @@ internal fun HomeScreen2(
                 .collect(nav::changePlayerState)
         }
 
+        // Permanent background
+        Background(nav, library, player)
+
+        // Full player
         Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    translationY = state.safeOffset(collapsedOffset, heightPx)
-                }
-                .background(Color.White)
-                .anchoredDraggable(state, Orientation.Vertical)
-        )
+                    val offset = state.safeOffset(collapsedOffset, heightPx)
 
+                    translationY = offset.coerceAtLeast(0f)
+                    alpha = (1f - offset / collapsedOffset).coerceIn(0f, 1f)
+                }
+                .anchoredDraggable(state, Orientation.Vertical)
+        ) {
+            PlayerFull(nav, library, player)
+        }
+
+        // Compact player
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(AppSizes.miniPlayerHeight)
+                .align(Alignment.TopCenter)
+                .graphicsLayer {
+                    val offset = state.safeOffset(collapsedOffset, heightPx)
+
+                    translationY = offset
+                    alpha = (offset / collapsedOffset).coerceIn(0f, 1f)
+                }
+        ) {
+            PlayerCompact(library, player)
+        }
+
+        // Queue
         Queue(state)
 
+        // Navigation
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(AppSizes.navigationHeight)
                 .align(Alignment.BottomCenter)
                 .graphicsLayer {
-                    val expanded = (
-                            1f - state.safeOffset(collapsedOffset, heightPx) /
-                                    collapsedOffset
-                            ).coerceIn(0f, 1f)
+                    val offset = state.safeOffset(collapsedOffset, heightPx)
+                    val expanded = (1f - offset / collapsedOffset)
+                        .coerceIn(0f, 1f)
 
-                    translationY = size.height * (
-                            expanded / AppSizes.navigationHideFactor
-                            ).coerceIn(0f, 1f)
+                    translationY = size.height *
+                            (expanded / AppSizes.navigationHideFactor).coerceIn(0f, 1f)
                 }
-                .background(Color.Blue)
                 .anchoredDraggable(state, Orientation.Vertical)
-        )
+        ) {
+            Navigation(nav)
+        }
     }
 }
 
