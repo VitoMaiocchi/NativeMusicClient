@@ -1,3 +1,11 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
 import androidx.compose.foundation.background
@@ -43,6 +51,16 @@ import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 
+private const val FLING_VELOCITY_THRESHOLD = 1000f
+
+private val NavigationItems = listOf(
+    AppPage.Playlists to AppIcons.QueueMusic,
+    AppPage.Tracks to AppIcons.MusicNote,
+    AppPage.Albums to AppIcons.Album,
+    AppPage.Artists to AppIcons.Artist,
+    AppPage.Settings to AppIcons.Settings,
+)
+
 @Composable
 private fun Background(
     nav: AppNavigationViewModel,
@@ -80,13 +98,7 @@ private fun Navigation(nav: AppNavigationViewModel) {
             .navigationBarsPadding(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        listOf(
-            AppPage.Playlists to AppIcons.QueueMusic,
-            AppPage.Tracks to AppIcons.MusicNote,
-            AppPage.Albums to AppIcons.Album,
-            AppPage.Artists to AppIcons.Artist,
-            AppPage.Settings to AppIcons.Settings,
-        ).forEach { (page, icon) ->
+        NavigationItems.forEach { (page, icon) ->
             IconButton(
                 onClick = { nav.pushPage(page, newStack = true) },
                 modifier = Modifier.weight(1f),
@@ -109,8 +121,9 @@ internal fun HomeScreen2(
             .clipToBounds()
             .background(Color.DarkGray)
     ) {
+        val density = LocalDensity.current
         val height = constraints.maxHeight.toFloat()
-        val collapsed = height - with(LocalDensity.current) {
+        val collapsed = height - with(density) {
             (AppSizes.miniPlayerHeight + AppSizes.navigationHeight).toPx()
         }
 
@@ -123,50 +136,49 @@ internal fun HomeScreen2(
         }
 
         val state = remember { AnchoredDraggableState(nav.playerState) }
-        val queueConnection = remember(state) {
-            queueNestedScrollConnection(state)
+        val queueConnection = remember(state) { queueNestedScrollConnection(state) }
+
+        val offset = remember(state, collapsed, height) {
+            { state.safeOffset(collapsed, height) }
         }
 
-        val showFull by remember(state, collapsed, height) {
-            derivedStateOf {
-                state.safeOffset(collapsed, height) < collapsed
-            }
+        val expanded = remember(offset, collapsed) {
+            { (1f - offset() / collapsed).coerceIn(0f, 1f) }
         }
 
-        val showCompact by remember(state, collapsed, height) {
-            derivedStateOf {
-                state.safeOffset(collapsed, height) >
-                        collapsed * (1f - AppSizes.PLAYER_HIDE_FACTOR)
-            }
+        val fullPlayerAlpha = remember(expanded) {
+            { (expanded() / AppSizes.PLAYER_HIDE_FACTOR).coerceIn(0f, 1f) }
+        }
+
+        val showFull by remember(expanded) { derivedStateOf { expanded() > 0f } }
+        val showCompact by remember(fullPlayerAlpha) {
+            derivedStateOf { fullPlayerAlpha() < 1f }
         }
 
         SideEffect { state.updateAnchors(anchors) }
 
         LaunchedEffect(nav.playerState) {
-            if (state.targetValue != nav.playerState)
-                state.animateTo(nav.playerState)
+            if (state.targetValue != nav.playerState) state.animateTo(nav.playerState)
         }
 
         LaunchedEffect(state) {
-            snapshotFlow { state.settledValue }
-                .collect(nav::changePlayerState)
+            snapshotFlow { state.settledValue }.collect(nav::changePlayerState)
         }
 
+        // Background Page
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(with(LocalDensity.current) { collapsed.toDp() })
+                .height(with(density) { collapsed.toDp() })
         ) {
             Background(nav, library, player)
         }
 
+        // Player sheet
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer {
-                    translationY = state.safeOffset(collapsed, height)
-                        .coerceAtLeast(0f)
-                }
+                .graphicsLayer { translationY = offset().coerceAtLeast(0f) }
                 .background(Color.Black)
                 .anchoredDraggable(state, Orientation.Vertical)
         ) {
@@ -174,14 +186,7 @@ internal fun HomeScreen2(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .graphicsLayer {
-                            val offset = state.safeOffset(collapsed, height)
-                            val expanded = (1f - offset / collapsed)
-                                .coerceIn(0f, 1f)
-
-                            alpha = (expanded / AppSizes.PLAYER_HIDE_FACTOR)
-                                .coerceIn(0f, 1f)
-                        }
+                        .graphicsLayer { alpha = fullPlayerAlpha() }
                 ) {
                     PlayerFull(nav, library, player)
                 }
@@ -193,46 +198,32 @@ internal fun HomeScreen2(
                         .fillMaxWidth()
                         .height(AppSizes.miniPlayerHeight)
                         .align(Alignment.TopCenter)
-                        .graphicsLayer {
-                            val offset = state.safeOffset(collapsed, height)
-                            val expanded = (1f - offset / collapsed)
-                                .coerceIn(0f, 1f)
-
-                            alpha = 1f - (
-                                    expanded / AppSizes.PLAYER_HIDE_FACTOR
-                                    ).coerceIn(0f, 1f)
-                        }
+                        .graphicsLayer { alpha = 1f - fullPlayerAlpha() }
                 ) {
                     PlayerCompact(library, player)
                 }
             }
         }
 
+        // Queue
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer {
-                    translationY = size.height +
-                            state.safeOffset(collapsed, height)
-                }
+                .graphicsLayer { translationY = size.height + offset() }
                 .nestedScroll(queueConnection)
         ) {
             Queue(library, player)
         }
 
+        // Bottom navigation
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(AppSizes.navigationHeight)
                 .align(Alignment.BottomCenter)
                 .graphicsLayer {
-                    val expanded = (
-                            1f - state.safeOffset(collapsed, height) / collapsed
-                            ).coerceIn(0f, 1f)
-
                     translationY = size.height *
-                            (expanded / AppSizes.NAVIGATION_HIDE_FACTOR)
-                                .coerceIn(0f, 1f)
+                            (expanded() / AppSizes.NAVIGATION_HIDE_FACTOR).coerceIn(0f, 1f)
                 }
                 .anchoredDraggable(state, Orientation.Vertical)
         ) {
@@ -240,41 +231,33 @@ internal fun HomeScreen2(
         }
     }
 }
+
 private fun queueNestedScrollConnection(
     state: AnchoredDraggableState<PlayerSheet>,
 ): NestedScrollConnection = object : NestedScrollConnection {
     private var sheetDragged = false
 
-    override fun onPreScroll(
-        available: Offset,
-        source: NestedScrollSource,
-    ): Offset {
-        if (source != NestedScrollSource.UserInput || available.y >= 0f)
-            return Offset.Zero
-
-        if (state.offset <= state.anchors.positionOf(PlayerSheet.Queue))
-            return Offset.Zero
-
-        val consumed = state.dispatchRawDelta(available.y)
-        sheetDragged = sheetDragged || consumed != 0f
+    private fun drag(delta: Float): Offset {
+        val consumed = state.dispatchRawDelta(delta)
+        if (consumed != 0f) sheetDragged = true
         return Offset(0f, consumed)
     }
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+        if (source == NestedScrollSource.UserInput &&
+            available.y < 0f &&
+            state.offset > state.anchors.positionOf(PlayerSheet.Queue)
+        ) drag(available.y) else Offset.Zero
 
     override fun onPostScroll(
         consumed: Offset,
         available: Offset,
         source: NestedScrollSource,
-    ): Offset {
-        if (source != NestedScrollSource.UserInput || available.y <= 0f)
-            return Offset.Zero
-
-        if (state.offset >= 0f)
-            return Offset.Zero
-
-        val consumedY = state.dispatchRawDelta(available.y)
-        sheetDragged = sheetDragged || consumedY != 0f
-        return Offset(0f, consumedY)
-    }
+    ): Offset =
+        if (source == NestedScrollSource.UserInput &&
+            available.y > 0f &&
+            state.offset < 0f
+        ) drag(available.y) else Offset.Zero
 
     override suspend fun onPreFling(available: Velocity): Velocity {
         if (!sheetDragged) return Velocity.Zero
@@ -282,24 +265,17 @@ private fun queueNestedScrollConnection(
         return try {
             val expanded = state.anchors.positionOf(PlayerSheet.Expanded)
             val queue = state.anchors.positionOf(PlayerSheet.Queue)
+            val goExpanded = available.y > FLING_VELOCITY_THRESHOLD ||
+                    state.offset > (expanded + queue) / 2f
 
-            state.animateTo(
-                if (available.y > 1000f || state.offset > (expanded + queue) / 2f)
-                    PlayerSheet.Expanded
-                else
-                    PlayerSheet.Queue
-            )
-
+            state.animateTo(if (goExpanded) PlayerSheet.Expanded else PlayerSheet.Queue)
             Velocity(0f, available.y)
         } finally {
             sheetDragged = false
         }
     }
 
-    override suspend fun onPostFling(
-        consumed: Velocity,
-        available: Velocity,
-    ): Velocity {
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
         sheetDragged = false
         return Velocity.Zero
     }
