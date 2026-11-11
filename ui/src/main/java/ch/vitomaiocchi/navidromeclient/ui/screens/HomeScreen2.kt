@@ -33,6 +33,8 @@ import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 
 @Composable
 private fun Background(
@@ -94,6 +96,19 @@ internal fun HomeScreen2(
             queueNestedScrollConnection(state)
         }
 
+        val showFull by remember(state, collapsed, height) {
+            derivedStateOf {
+                state.safeOffset(collapsed, height) < collapsed
+            }
+        }
+
+        val showCompact by remember(state, collapsed, height) {
+            derivedStateOf {
+                state.safeOffset(collapsed, height) >
+                        collapsed * (1f - AppSizes.PLAYER_HIDE_FACTOR)
+            }
+        }
+
         SideEffect { state.updateAnchors(anchors) }
 
         LaunchedEffect(nav.playerState) {
@@ -106,37 +121,54 @@ internal fun HomeScreen2(
                 .collect(nav::changePlayerState)
         }
 
-        val sheetModifier = Modifier.anchoredDraggable(
-            state, Orientation.Vertical
-        )
-
         Background(nav, library, player)
 
         Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val offset = state.safeOffset(collapsed, height)
-                    translationY = offset.coerceAtLeast(0f)
-                    alpha = (1f - offset / collapsed).coerceIn(0f, 1f)
+                    translationY = state.safeOffset(collapsed, height)
+                        .coerceAtLeast(0f)
                 }
-                .then(sheetModifier)
+                .background(Color.Black)
+                .anchoredDraggable(state, Orientation.Vertical)
         ) {
-            PlayerFull(nav, library, player)
-        }
+            if (showFull) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val offset = state.safeOffset(collapsed, height)
+                            val expanded = (1f - offset / collapsed)
+                                .coerceIn(0f, 1f)
 
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(AppSizes.miniPlayerHeight)
-                .align(Alignment.TopCenter)
-                .graphicsLayer {
-                    val offset = state.safeOffset(collapsed, height)
-                    translationY = offset
-                    alpha = (offset / collapsed).coerceIn(0f, 1f)
+                            alpha = (expanded / AppSizes.PLAYER_HIDE_FACTOR)
+                                .coerceIn(0f, 1f)
+                        }
+                ) {
+                    PlayerFull(nav, library, player)
                 }
-        ) {
-            PlayerCompact(library, player)
+            }
+
+            if (showCompact) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(AppSizes.miniPlayerHeight)
+                        .align(Alignment.TopCenter)
+                        .graphicsLayer {
+                            val offset = state.safeOffset(collapsed, height)
+                            val expanded = (1f - offset / collapsed)
+                                .coerceIn(0f, 1f)
+
+                            alpha = 1f - (
+                                    expanded / AppSizes.PLAYER_HIDE_FACTOR
+                                    ).coerceIn(0f, 1f)
+                        }
+                ) {
+                    PlayerCompact(library, player)
+                }
+            }
         }
 
         Box(
@@ -162,15 +194,15 @@ internal fun HomeScreen2(
                             ).coerceIn(0f, 1f)
 
                     translationY = size.height *
-                            (expanded / AppSizes.NAVIGATION_HIDE_FACTOR).coerceIn(0f, 1f)
+                            (expanded / AppSizes.NAVIGATION_HIDE_FACTOR)
+                                .coerceIn(0f, 1f)
                 }
-                .then(sheetModifier)
+                .anchoredDraggable(state, Orientation.Vertical)
         ) {
             Navigation(nav)
         }
     }
 }
-
 private fun queueNestedScrollConnection(
     state: AnchoredDraggableState<PlayerSheet>,
 ): NestedScrollConnection = object : NestedScrollConnection {
