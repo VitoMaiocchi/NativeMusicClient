@@ -123,19 +123,19 @@ internal fun PageTemplate(
     }
     val barTitleShowing by remember { derivedStateOf { opacity.value > 0.5f } }
 
-    LaunchedEffect(gridState) {
-        if (page.scrollFactor > 0f) gridState.restoreScroll(page.scrollFactor)
-        var latest = page.scrollFactor
-        try {
-            snapshotFlow { gridState.isScrollInProgress to gridState.scrollFraction() }
-                .collect { (scrolling, fraction) ->
-                    latest = fraction
-                    if (!scrolling) page.scrollFactor = fraction
-                }
-        } finally {
-            page.scrollFactor = latest
-        }
-    }
+//    LaunchedEffect(gridState) {
+//        if (page.scrollFactor > 0f) gridState.restoreScroll(page.scrollFactor)
+//        var latest = page.scrollFactor
+//        try {
+//            snapshotFlow { gridState.isScrollInProgress to gridState.scrollFraction() }
+//                .collect { (scrolling, fraction) ->
+//                    latest = fraction
+//                    if (!scrolling) page.scrollFactor = fraction
+//                }
+//        } finally {
+//            page.scrollFactor = latest
+//        }
+//    }
 
     val scrollGate = rememberScrollGate(gridState)
 

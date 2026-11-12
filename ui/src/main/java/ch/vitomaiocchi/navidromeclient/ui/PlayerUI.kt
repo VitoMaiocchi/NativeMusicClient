@@ -7,14 +7,17 @@
 package ch.vitomaiocchi.navidromeclient.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
+import ch.vitomaiocchi.navidromeclient.ui.AppPage.SortableList
 import ch.vitomaiocchi.navidromeclient.ui.screens.HomeScreen
 import ch.vitomaiocchi.navidromeclient.ui.screens.HomeScreen2
 import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
@@ -27,26 +30,22 @@ fun PlayerUI(library: MediaLibrary, player: Player) {
     }
 }
 
+@Stable
 internal sealed class AppPage {
-    var scrollFactor by mutableFloatStateOf(0f)
+    var scrollIndex by mutableIntStateOf(0)
+    var scrollOffset by mutableIntStateOf(0)
+
+    sealed class SortableList : AppPage() {
+        var sortType by mutableStateOf(SortType.TOP_RATED)
+        var query by mutableStateOf("")
+    }
 
     object Playlists : AppPage()
-    object Albums : AppPage() {
-        var sortType by mutableStateOf(SortType.TOP_RATED)
-        var query by mutableStateOf("")
-    }
-
-    object Tracks : AppPage() {
-        var sortType by mutableStateOf(SortType.TOP_RATED)
-        var query by mutableStateOf("")
-    }
-
-    object Artists : AppPage() {
-        var sortType by mutableStateOf(SortType.TOP_RATED)
-        var query by mutableStateOf("")
-    }
-
+    object Albums : SortableList()
+    object Tracks : SortableList()
+    object Artists : SortableList()
     object Settings : AppPage()
+
     data class Album(val albumId: String) : AppPage()
     data class Playlist(val playlistId: String) : AppPage()
     data class Artist(val artistId: String) : AppPage()
