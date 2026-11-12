@@ -1,5 +1,6 @@
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
+import android.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,7 +43,9 @@ import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
 
 private val TopBarHeight = 64.dp
 
@@ -95,7 +98,7 @@ private fun LazyGridScope.content(
         Text(
             "Albums",
             Modifier.padding(16.dp),
-            style = MaterialTheme.typography.titleLarge,
+            style = AppTextStyles.listTitle,
         )
     }
 
@@ -104,7 +107,8 @@ private fun LazyGridScope.content(
         key = { "album_$it" },
         contentType = { "album_card" },
     ) {
-        Text("Album $it", Modifier.padding(8.dp)) // one grid cell
+        Text("Album $it", Modifier.padding(8.dp),
+            style = AppTextStyles.listTitle) // one grid cell
     }
 
     item(
@@ -115,7 +119,7 @@ private fun LazyGridScope.content(
         Text(
             "Tracks",
             Modifier.padding(16.dp),
-            style = MaterialTheme.typography.titleLarge,
+            style = AppTextStyles.listTitle,
         )
     }
 
@@ -125,7 +129,8 @@ private fun LazyGridScope.content(
         span = { GridItemSpan(maxLineSpan) },
         contentType = { "track" },
     ) {
-        Text("Track $it", Modifier.padding(16.dp))
+        Text("Track $it", Modifier.padding(16.dp),
+            style = AppTextStyles.listTitle)
     }
 }
 
@@ -137,7 +142,7 @@ internal fun Background(
 ) {
     val page = nav.pageStack.lastOrNull() ?: return
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(Modifier.fillMaxSize().background(AppColors.background)) {
         key(nav.pageStack.size, page) {
             val gridState = rememberLazyGridState(
                 initialFirstVisibleItemIndex = page.scrollIndex,
@@ -200,7 +205,7 @@ internal fun Background(
 private fun BigTitle(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.displaySmall,
+        style = AppTextStyles.pageTitleBig,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
     )
 }
@@ -217,7 +222,7 @@ private fun CoverHeader(title: String, cover: Nothing?) {
                 .background(Color.Gray, RoundedCornerShape(12.dp))
         )
         Spacer(Modifier.height(12.dp))
-        Text(text = title, style = MaterialTheme.typography.headlineMedium)
+        Text(text = title, style = AppTextStyles.pageTitleBig)
     }
 }
 
@@ -233,7 +238,7 @@ private fun CollapsedTopBar(title: String, onBack: (() -> Unit)?, progress: () -
             Modifier
                 .matchParentSize()
                 .graphicsLayer { alpha = bgAlpha() }
-                .background(MaterialTheme.colorScheme.surface)
+                .background(AppColors.background)
         )
         Row(
             Modifier
@@ -251,7 +256,7 @@ private fun CollapsedTopBar(title: String, onBack: (() -> Unit)?, progress: () -
             }
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
+                style = AppTextStyles.pageTitle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.graphicsLayer { alpha = titleAlpha() },
