@@ -120,7 +120,7 @@ private fun LazyGridScope.content(
     }
 
     items(
-        count = 20,
+        count = 20000,
         key = { "track_$it" },
         span = { GridItemSpan(maxLineSpan) },
         contentType = { "track" },
@@ -151,22 +151,38 @@ internal fun Background(
                 }
             }
 
-            val fadePx = with(LocalDensity.current) { TopBarHeight.toPx() }
+            val density = LocalDensity.current
+            val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            val barPx = with(density) { TopBarHeight.toPx() }
 
-            val collapse = remember(gridState, fadePx) {
+            // 0f = header fully visible, 1f = bar fully opaque.
+            // Works for any header height, including headers shorter than the bar.
+            val collapse = remember(gridState, barPx) {
                 derivedStateOf {
                     val header = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 }
-                    if (header == null) 1f
-                    else (1f - (header.size.height + header.offset.y) / fadePx).coerceIn(0f, 1f)
+                    if (header == null) {
+                        1f // header scrolled out of the list entirely
+                    } else {
+                        val scrolled = -header.offset.y.toFloat()
+
+                        // Scroll distance until the header's bottom edge reaches the bar's bottom edge.
+                        // For short headers this would be tiny or negative, so keep a minimum.
+                        val end = maxOf(header.size.height - barPx, barPx * 0.5f)
+
+                        // Blend over one bar height, or over the whole distance if it is shorter
+                        val length = minOf(barPx, end)
+                        val start = end - length
+
+                        ((scrolled - start) / length).coerceIn(0f, 1f)
+                    }
                 }
             }
-
-            val barInset = TopBarHeight + WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(160.dp),
                 state = gridState,
-                contentPadding = PaddingValues(top = barInset),
+                // Only the status bar: the header starts right below it, the bar overlaps the header
+                contentPadding = PaddingValues(top = statusBarTop),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 content(page, nav, library, player)
