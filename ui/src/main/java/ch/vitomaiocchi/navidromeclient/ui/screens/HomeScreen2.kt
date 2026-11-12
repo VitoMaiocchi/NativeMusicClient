@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -44,6 +47,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
@@ -73,11 +77,17 @@ private fun Navigation(nav: AppNavigationViewModel) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NavigationItems.forEach { (page, icon) ->
-            IconButton(
-                onClick = { nav.pushPage(page, newStack = true) },
-                modifier = Modifier.weight(1f),
+            Box(
+                Modifier.weight(1f),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+                IconButton(
+                    onClick = { nav.pushPage(page, newStack = true) },
+                    modifier = Modifier
+                        .clip(CircleShape),
+                ) {
+                    Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+                }
             }
         }
     }

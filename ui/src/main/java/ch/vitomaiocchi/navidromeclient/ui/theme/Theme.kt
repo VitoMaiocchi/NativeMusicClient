@@ -13,7 +13,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 
 private val AppColorScheme = darkColorScheme(
-    primary = AppColors.textPrimary,
+    primary = AppColors.primary,
     background = AppColors.background,
     surface = AppColors.surface,
     onPrimary = AppColors.background,

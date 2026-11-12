@@ -6,7 +6,10 @@
 
 package ch.vitomaiocchi.navidromeclient.ui
 
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.RippleConfiguration
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -20,13 +23,20 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.ui.AppPage.SortableList
 import ch.vitomaiocchi.navidromeclient.ui.screens.HomeScreen
 import ch.vitomaiocchi.navidromeclient.ui.screens.HomeScreen2
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
 
 @Composable
 fun PlayerUI(library: MediaLibrary, player: Player) {
     val nav = remember { AppNavigationViewModel() }
-    NavidromeClientTheme {
-        HomeScreen2(nav = nav, library = library, player = player)
+    CompositionLocalProvider(
+        LocalRippleConfiguration provides RippleConfiguration(
+            color = AppColors.tapEffect,
+        )
+    ) {
+        NavidromeClientTheme {
+            HomeScreen2(nav = nav, library = library, player = player)
+        }
     }
 }
 

@@ -12,6 +12,8 @@ import androidx.compose.ui.graphics.Color
 
 internal object AppColors {
     val background = Color(0xFF000000)
+    val primary = Color(0xFFFFFFFF)
+    val tapEffect = Color(0xFF888888)
     val surface = Color(0xFF1E1E1E)
     val elevated = Color(0xFF2A2A2A)
     val placeholder = Color(0xFF3A3A3A)
