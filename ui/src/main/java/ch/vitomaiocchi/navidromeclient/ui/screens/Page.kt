@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,14 +28,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -50,7 +47,7 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 private val TopBarHeight = 64.dp
 
 @Composable
-private fun Title(page: AppPage, library: MediaLibrary): String = when (page) {
+private fun title(page: AppPage, library: MediaLibrary): String = when (page) {
     AppPage.Playlists -> "Playlists"
     AppPage.Tracks -> "Tracks"
     AppPage.Albums -> "Albums"
@@ -70,19 +67,65 @@ private fun Header(
 ) {
     when (page) {
         is AppPage.Album, is AppPage.Playlist, is AppPage.Artists ->
-            CoverHeader(title = Title(page, library), cover = null)
-        else -> BigTitle(Title(page, library))
+            CoverHeader(title = title(page, library), cover = null)
+        else -> BigTitle(title(page, library))
     }
 }
-private fun LazyListScope.content(
+private fun LazyGridScope.content(
     page: AppPage,
     nav: AppNavigationViewModel,
     library: MediaLibrary,
     player: Player,
 ) {
-    // Template: replace per page. Keys need a per-page prefix.
-    items(50, key = { "${page::class.simpleName}_$it" }) {
-        Text("Item $it", Modifier.padding(16.dp))
+    // Item 0 must be the header: the collapse logic depends on it
+    item(
+        key = "header",
+        span = { GridItemSpan(maxLineSpan) },
+        contentType = "header",
+    ) {
+        Header(page, nav, library, player)
+    }
+
+    // Template body: replace per page. Keys need unique prefixes across the whole grid.
+    item(
+        key = "albums_title",
+        span = { GridItemSpan(maxLineSpan) },
+        contentType = "section",
+    ) {
+        Text(
+            "Albums",
+            Modifier.padding(16.dp),
+            style = MaterialTheme.typography.titleLarge,
+        )
+    }
+
+    items(
+        count = 6,
+        key = { "album_$it" },
+        contentType = { "album_card" },
+    ) {
+        Text("Album $it", Modifier.padding(8.dp)) // one grid cell
+    }
+
+    item(
+        key = "tracks_title",
+        span = { GridItemSpan(maxLineSpan) },
+        contentType = "section",
+    ) {
+        Text(
+            "Tracks",
+            Modifier.padding(16.dp),
+            style = MaterialTheme.typography.titleLarge,
+        )
+    }
+
+    items(
+        count = 20,
+        key = { "track_$it" },
+        span = { GridItemSpan(maxLineSpan) },
+        contentType = { "track" },
+    ) {
+        Text("Track $it", Modifier.padding(16.dp))
     }
 }
 
@@ -96,51 +139,41 @@ internal fun Background(
 
     Box(Modifier.fillMaxSize().background(Color(0xFFE3F2FD))) {
         key(nav.pageStack.size, page) {
-            val listState = rememberLazyListState(
+            val gridState = rememberLazyGridState(
                 initialFirstVisibleItemIndex = page.scrollIndex,
                 initialFirstVisibleItemScrollOffset = page.scrollOffset,
             )
 
-            DisposableEffect(listState) {
+            DisposableEffect(gridState) {
                 onDispose {
-                    page.scrollIndex = listState.firstVisibleItemIndex
-                    page.scrollOffset = listState.firstVisibleItemScrollOffset
+                    page.scrollIndex = gridState.firstVisibleItemIndex
+                    page.scrollOffset = gridState.firstVisibleItemScrollOffset
                 }
             }
 
-            val density = LocalDensity.current
-            val fadePx = with(density) { TopBarHeight.toPx() }
+            val fadePx = with(LocalDensity.current) { TopBarHeight.toPx() }
 
-            // 0f = header bottom is a full bar height above the bar's bottom edge or more,
-            // 1f = header bottom has reached the bar's bottom edge (header fully behind the bar)
-            val collapse = remember(listState, fadePx) {
+            val collapse = remember(gridState, fadePx) {
                 derivedStateOf {
-                    val header = listState.layoutInfo.visibleItemsInfo
-                        .firstOrNull { it.index == 0 }
-                    if (header == null) {
-                        1f // header is not on screen at all
-                    } else {
-                        // item.offset is relative to the content start (the bar's bottom edge),
-                        // so this is the distance from the header's bottom to the bar's bottom
-                        val remaining = header.size + header.offset
-                        (1f - remaining / fadePx).coerceIn(0f, 1f)
-                    }
+                    val header = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 }
+                    if (header == null) 1f
+                    else (1f - (header.size.height + header.offset.y) / fadePx).coerceIn(0f, 1f)
                 }
             }
 
             val barInset = TopBarHeight + WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
-            LazyColumn(
-                state = listState,
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(160.dp),
+                state = gridState,
                 contentPadding = PaddingValues(top = barInset),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                item(key = "header", contentType = "header") { Header(page, nav, library, player) }
                 content(page, nav, library, player)
             }
 
             CollapsedTopBar(
-                title = Title(page, library),
+                title = title(page, library),
                 onBack = if (nav.pageStack.size > 1) ({ nav.popPage() }) else null,
                 progress = { collapse.value },
             )
@@ -148,7 +181,7 @@ internal fun Background(
     }
 }
 @Composable
-fun BigTitle(text: String) {
+private fun BigTitle(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.displaySmall,
@@ -157,7 +190,7 @@ fun BigTitle(text: String) {
 }
 
 @Composable
-fun CoverHeader(title: String, cover: Nothing?) {
+private fun CoverHeader(title: String, cover: Nothing?) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -173,7 +206,7 @@ fun CoverHeader(title: String, cover: Nothing?) {
 }
 
 @Composable
-fun CollapsedTopBar(title: String, onBack: (() -> Unit)?, progress: () -> Float) {
+private fun CollapsedTopBar(title: String, onBack: (() -> Unit)?, progress: () -> Float) {
     // Background follows progress directly and ends fully opaque.
     // Title lags slightly so you see the header dim under the bar first.
     fun bgAlpha() = progress().coerceIn(0f, 1f)

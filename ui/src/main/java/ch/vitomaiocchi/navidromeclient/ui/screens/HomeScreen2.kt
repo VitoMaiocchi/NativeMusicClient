@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -148,7 +147,7 @@ internal fun HomeScreen2(
                 .fillMaxWidth()
                 .height(with(density) { collapsed.toDp() })
         ) {
-            Background(nav, library, player)
+            Background(nav, library, player,)
         }
 
         // Player sheet
