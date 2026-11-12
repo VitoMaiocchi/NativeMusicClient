@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
@@ -67,7 +69,7 @@ private fun Header(
     player: Player,
 ) {
     when (page) {
-        is AppPage.Album, is AppPage.Playlist, is AppPage.Artist ->
+        is AppPage.Album, is AppPage.Playlist, is AppPage.Artists ->
             CoverHeader(title = Title(page, library), cover = null)
         else -> BigTitle(Title(page, library))
     }
@@ -92,19 +94,13 @@ internal fun Background(
 ) {
     val page = nav.pageStack.lastOrNull() ?: return
 
-    // Persistent across navigation: written by whichever list is on screen
-    var collapse by remember { mutableFloatStateOf(0f) }
-
     Box(Modifier.fillMaxSize().background(Color(0xFFE3F2FD))) {
-        // New list per stack entry, so its state starts at the saved position (no flash).
-        // The size is in the key so Album(a) -> Album(b) -> Album(a) gets separate entries.
         key(nav.pageStack.size, page) {
             val listState = rememberLazyListState(
                 initialFirstVisibleItemIndex = page.scrollIndex,
                 initialFirstVisibleItemScrollOffset = page.scrollOffset,
             )
 
-            // Save when this entry leaves composition (push or pop)
             DisposableEffect(listState) {
                 onDispose {
                     page.scrollIndex = listState.firstVisibleItemIndex
@@ -112,36 +108,43 @@ internal fun Background(
                 }
             }
 
-            // Report collapse progress to the persistent top bar
-            LaunchedEffect(listState) {
-                snapshotFlow {
-                    val first = listState.layoutInfo.visibleItemsInfo.firstOrNull()
-                    when {
-                        first == null -> if (listState.firstVisibleItemIndex > 0) 1f else 0f
-                        first.index > 0 -> 1f
-                        else -> (listState.firstVisibleItemScrollOffset / first.size.toFloat())
-                            .coerceIn(0f, 1f)
+            val density = LocalDensity.current
+            val fadePx = with(density) { TopBarHeight.toPx() }
+
+            // 0f = header bottom is a full bar height above the bar's bottom edge or more,
+            // 1f = header bottom has reached the bar's bottom edge (header fully behind the bar)
+            val collapse = remember(listState, fadePx) {
+                derivedStateOf {
+                    val header = listState.layoutInfo.visibleItemsInfo
+                        .firstOrNull { it.index == 0 }
+                    if (header == null) {
+                        1f // header is not on screen at all
+                    } else {
+                        // item.offset is relative to the content start (the bar's bottom edge),
+                        // so this is the distance from the header's bottom to the bar's bottom
+                        val remaining = header.size + header.offset
+                        (1f - remaining / fadePx).coerceIn(0f, 1f)
                     }
-                }.collect { collapse = it }
+                }
             }
+
+            val barInset = TopBarHeight + WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(
-                    top = TopBarHeight + WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
-                ),
+                contentPadding = PaddingValues(top = barInset),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 item(key = "header", contentType = "header") { Header(page, nav, library, player) }
                 content(page, nav, library, player)
             }
-        }
 
-        CollapsedTopBar(
-            title = Title(page, library),
-            onBack = if (nav.pageStack.size > 1) ({ nav.popPage() }) else null,
-            progress = { collapse }, // only read inside graphicsLayer, so scrolling doesn't recompose
-        )
+            CollapsedTopBar(
+                title = Title(page, library),
+                onBack = if (nav.pageStack.size > 1) ({ nav.popPage() }) else null,
+                progress = { collapse.value },
+            )
+        }
     }
 }
 @Composable
@@ -171,23 +174,23 @@ fun CoverHeader(title: String, cover: Nothing?) {
 
 @Composable
 fun CollapsedTopBar(title: String, onBack: (() -> Unit)?, progress: () -> Float) {
-    // The title and background fade in during the last 40% of the collapse
-    fun alpha() = ((progress() - 0.6f) / 0.4f).coerceIn(0f, 1f)
+    // Background follows progress directly and ends fully opaque.
+    // Title lags slightly so you see the header dim under the bar first.
+    fun bgAlpha() = progress().coerceIn(0f, 1f)
+    fun titleAlpha() = ((progress() - 0.3f) / 0.7f).coerceIn(0f, 1f)
 
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .height(64.dp),
-    ) {
+    Box(Modifier.fillMaxWidth()) {
         Box(
             Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = alpha() }
+                .matchParentSize()
+                .graphicsLayer { alpha = bgAlpha() }
                 .background(MaterialTheme.colorScheme.surface)
         )
         Row(
-            Modifier.fillMaxSize().padding(horizontal = 4.dp),
+            Modifier
+                .statusBarsPadding()
+                .height(64.dp)
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onBack != null) {
@@ -202,7 +205,7 @@ fun CollapsedTopBar(title: String, onBack: (() -> Unit)?, progress: () -> Float)
                 style = MaterialTheme.typography.titleLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.graphicsLayer { alpha = alpha() },
+                modifier = Modifier.graphicsLayer { alpha = titleAlpha() },
             )
         }
     }
