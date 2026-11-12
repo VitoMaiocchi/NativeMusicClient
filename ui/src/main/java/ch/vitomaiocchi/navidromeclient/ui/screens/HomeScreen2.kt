@@ -65,34 +65,6 @@ private val NavigationItems = listOf(
 )
 
 @Composable
-private fun Background(
-    nav: AppNavigationViewModel,
-    library: MediaLibrary,
-    player: Player,
-) {
-    val title = when (nav.pageStack.lastOrNull()) {
-        AppPage.Playlists -> "Playlists"
-        AppPage.Tracks -> "Tracks"
-        AppPage.Albums -> "Albums"
-        AppPage.Artists -> "Artists"
-        AppPage.Settings -> "Settings"
-        is AppPage.Album -> "Album"
-        is AppPage.Playlist -> "Playlist"
-        is AppPage.Artist -> "Artist"
-        null -> ""
-    }
-
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Color(0xFFE3F2FD)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(title)
-    }
-}
-
-@Composable
 private fun Navigation(nav: AppNavigationViewModel) {
     Row(
         Modifier
