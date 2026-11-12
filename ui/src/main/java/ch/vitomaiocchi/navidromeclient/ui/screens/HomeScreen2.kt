@@ -9,6 +9,7 @@ must be written in a way where it is understandable without comments.
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
 import androidx.compose.foundation.gestures.Orientation
@@ -31,6 +32,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +52,7 @@ import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
+import kotlinx.coroutines.launch
 
 private const val FLING_VELOCITY_THRESHOLD = 1000f
 
@@ -115,6 +118,8 @@ internal fun HomeScreen2(
     library: MediaLibrary,
     player: Player,
 ) {
+    val scope = rememberCoroutineScope()
+
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -199,6 +204,11 @@ internal fun HomeScreen2(
                         .height(AppSizes.miniPlayerHeight)
                         .align(Alignment.TopCenter)
                         .graphicsLayer { alpha = 1f - fullPlayerAlpha() }
+                        .clickable {
+                            scope.launch {
+                                state.animateTo(PlayerSheet.Expanded)
+                            }
+                        }
                 ) {
                     PlayerCompact(library, player)
                 }
