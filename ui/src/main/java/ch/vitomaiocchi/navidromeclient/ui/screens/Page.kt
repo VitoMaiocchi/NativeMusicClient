@@ -137,7 +137,7 @@ internal fun Background(
 ) {
     val page = nav.pageStack.lastOrNull() ?: return
 
-    Box(Modifier.fillMaxSize().background(Color(0xFFE3F2FD))) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         key(nav.pageStack.size, page) {
             val gridState = rememberLazyGridState(
                 initialFirstVisibleItemIndex = page.scrollIndex,

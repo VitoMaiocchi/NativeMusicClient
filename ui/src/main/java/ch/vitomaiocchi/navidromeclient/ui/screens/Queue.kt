@@ -8,349 +8,238 @@ must be written in a way where it is understandable without comments.
 
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListItemInfo
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
-import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
-import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
-import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
-import ch.vitomaiocchi.navidromeclient.ui.util.QueueItem
-import ch.vitomaiocchi.navidromeclient.ui.util.LocalScrollGate
-import ch.vitomaiocchi.navidromeclient.ui.util.rememberScrollGate
-import kotlinx.coroutines.flow.firstOrNull
-import sh.calvin.reorderable.ReorderableCollectionItemScope
-import sh.calvin.reorderable.ReorderableItem
-import sh.calvin.reorderable.ReorderableLazyListState
-import sh.calvin.reorderable.rememberReorderableLazyListState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
-private val SectionHeading = TextStyle(
-    fontSize = 11.sp,
-    fontWeight = FontWeight.Bold,
-    letterSpacing = 1.2.sp,
-    color = AppColors.textMuted,
-)
-
-private val SectionIcon = 13.dp
-
-private val HandleBox = 40.dp
-private val HandleIcon = 24.dp
-
-private const val NowPlayingHeading = "h-now-playing"
-private const val NextUpHeading = "h-next-up"
-private const val AutoplayHeading = "h-autoplay"
-
-private const val CurrentRowKey = "row-current"
+private const val NONE = -1
+private const val HEADER_ITEMS = 1
+private val RowColor = Color(0xFFEEEEEE)
 
 @Composable
-internal fun QueueWidget(
-    player: Player,
+internal fun Queue(
     library: MediaLibrary,
-    modifier: Modifier = Modifier,
-    onReorderingChange: (Boolean) -> Unit = {},
+    player: Player,
 ) {
-    val queue by player.queue.collectAsState(initial = null)
-    val rows = remember { QueueRows() }
-    var reordering by remember { mutableStateOf(false) }
-
     val listState = rememberLazyListState()
-    val scrollGate = rememberScrollGate(listState)
-    val reorderState = rememberReorderableLazyListState(listState) { from, to ->
-        rows.move(from.key, to.key)?.let { player.queueMove(it.from, it.to) }
+    val scope = rememberCoroutineScope()
+    val tracks = remember { mutableStateListOf<Int>().apply { addAll(0 until 30) } }
+    val reorder = remember(listState, scope) { ReorderState(listState, tracks, scope) }
+
+    val density = LocalDensity.current
+    val edgeSize = with(density) { 72.dp.toPx() }
+    val maxScrollSpeed = with(density) { 900.dp.toPx() }
+    val dragElevation = with(density) { 8.dp.toPx() }
+
+    LaunchedEffect(reorder.active) {
+        if (reorder.active) reorder.run(edgeSize, maxScrollSpeed)
     }
 
-    val dragging = reorderState.isAnyItemDragging
-    LaunchedEffect(dragging) {
-        reordering = dragging
-        onReorderingChange(dragging)
-        if (!dragging) rows.dropped()
-    }
+    Box(Modifier.fillMaxSize().background(RowColor)) {
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+            item(key = "header", contentType = "header") {
+                Text("Queue", Modifier.padding(20.dp))
+            }
 
-    LaunchedEffect(queue, reordering) {
-        if (!reordering) rows.sync(queue)
-    }
+            items(tracks, key = { it }, contentType = { "track" }) { track ->
+                val dragged = reorder.key == track
 
-    Box(modifier.background(AppColors.background)) {
-        val drawn = rows.rows
-        if (queue != null && drawn.isEmpty()) {
-            Text(
-                "Queue is empty",
-                Modifier.align(Alignment.Center),
-                style = TextStyle(color = AppColors.textSecondary),
-            )
-        }
-        CompositionLocalProvider(LocalScrollGate provides scrollGate) {
-            LazyColumn(
-                Modifier.fillMaxSize(),
-                state = listState,
-                contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()),
-            ) {
-                item(key = NowPlayingHeading) { SectionHeader("Now Playing") }
-                Section(rows.playingRows, rows, library, reorderState)
-
-                if (rows.activeRows.isNotEmpty()) {
-                    item(key = NextUpHeading) { SectionHeader("Next Up") }
-                    Section(rows.activeRows, rows, library, reorderState)
-                }
-                if (rows.autoplayRows.isNotEmpty()) {
-                    item(key = AutoplayHeading) { SectionHeader("Autoplay", AppIcons.AllInclusive) }
-                    Section(rows.autoplayRows, rows, library, reorderState)
-                }
+                QueueRow(
+                    track = track,
+                    // The dragged row is positioned manually; the others animate into place.
+                    modifier = if (dragged) Modifier.zIndex(1f) else Modifier.animateItem(),
+                    translationY = { reorder.offsetOf(track) },
+                    elevation = if (dragged) dragElevation else 0f,
+                    handle = Modifier.pointerInput(track) {
+                        detectDragGestures(
+                            onDragStart = { reorder.start(track) },
+                            onDragEnd = reorder::end,
+                            onDragCancel = reorder::end,
+                            onDrag = { change, amount ->
+                                change.consume()
+                                reorder.drag(amount.y)
+                            },
+                        )
+                    },
+                )
             }
         }
     }
 }
 
-private fun LazyListScope.Section(
-    rows: List<QueueRow>,
-    queueRows: QueueRows,
-    library: MediaLibrary,
-    reorderState: ReorderableLazyListState,
-) {
-    items(rows, key = { it.key }) { row ->
-        ReorderableItem(reorderState, key = row.key) { isDragging ->
-            LaunchedEffect(isDragging) { if (isDragging) queueRows.beginDrag(row) }
-            QueueRowTile(
-                row = row,
-                rows = queueRows,
-                library = library,
-                modifier = if (isDragging) Modifier.background(AppColors.elevated) else Modifier,
-                handle = { DragHandle() },
-            )
-        }
-    }
-}
-
 @Composable
-private fun QueueRowTile(
-    row: QueueRow,
-    rows: QueueRows,
-    library: MediaLibrary,
-    modifier: Modifier = Modifier,
-    handle: (@Composable () -> Unit)? = null,
+private fun QueueRow(
+    track: Int,
+    modifier: Modifier,
+    translationY: () -> Float,
+    elevation: Float,
+    handle: Modifier,
 ) {
-    val current = row.track
-    if (row.current && current != null) {
-        QueueItem(current, library, current = true)
-        return
-    }
-
-    val entry = remember(row.list, row.index) { row.list?.get(row.index) } ?: return
-    val resolvedTrack = remember(entry) { mutableStateOf(entry.peek()) }
-    val gate = LocalScrollGate.current
-    LaunchedEffect(entry, gate) {
-        val known = entry.peek()
-        if (known != null) {
-            resolvedTrack.value = known
-            return@LaunchedEffect
-        }
-        gate.awaitIdle()
-        rows.resolve(row)?.let { resolvedTrack.value = it }
-    }
-
-    QueueItem(
-        track = resolvedTrack.value,
-        library = library,
-        modifier = modifier,
-        trailing = handle,
-    )
-}
-
-@Composable
-private fun SectionHeader(title: String, icon: ImageVector? = null) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp),
+        modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                this.translationY = translationY()
+                shadowElevation = elevation
+            }
+            .background(RowColor),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title.uppercase(), style = SectionHeading)
-        if (icon != null) {
-            Spacer(Modifier.size(6.dp))
-            Icon(icon, contentDescription = null, Modifier.size(SectionIcon), tint = AppColors.textFaint)
+        Text("Track ${track + 1}", Modifier.weight(1f).padding(20.dp))
+
+        Box(handle.size(48.dp), contentAlignment = Alignment.Center) {
+            Text("⠿", fontSize = 22.sp)
         }
     }
 }
 
-@Composable
-private fun ReorderableCollectionItemScope.DragHandle() {
-    val haptics = LocalHapticFeedback.current
-    Box(Modifier.size(HandleBox), contentAlignment = Alignment.Center) {
-        Icon(
-            AppIcons.DragHandle,
-            contentDescription = "Reorder",
-            Modifier
-                .draggableHandle(
-                    onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
-                    onDragStopped = { haptics.performHapticFeedback(HapticFeedbackType.ContextClick) },
-                )
-                .size(HandleIcon),
-            tint = AppColors.textFaint,
-        )
-    }
-}
-
-internal enum class QueueSection { Current, Active, Passive }
-
-internal data class QueueRow(
-    val key: String,
-    val section: QueueSection,
-    val index: Int,
-    val list: LazyList<Track>?,
-    val track: Track?,
+/**
+ * Drag-to-reorder state.
+ *
+ * The dragged row's position is derived from the finger instead of being patched after each
+ * swap: it is drawn at `startTop + delta` (viewport coordinates), i.e. translated by the
+ * difference to wherever the list currently lays it out. Swaps and auto-scroll therefore
+ * can never make it jump.
+ */
+@Stable
+private class ReorderState(
+    private val list: LazyListState,
+    private val tracks: MutableList<Int>,
+    private val scope: CoroutineScope,
 ) {
-    val current: Boolean get() = section == QueueSection.Current
-}
-
-internal data class QueueMove(val from: Int, val to: Int)
-
-internal class QueueRows {
-
-    private val drawn = mutableStateListOf<QueueRow>()
-
-    private var dragged: String? by mutableStateOf(null)
-
-    private var dragPinned by mutableStateOf(false)
-
-    val rows: List<QueueRow> get() = drawn
-
-    var activeSize by mutableStateOf(0)
+    /** Row being dragged (or settling after release). */
+    var key by mutableIntStateOf(NONE)
         private set
 
-    val currentIndex: Int get() = drawn.indexOfFirst { it.current }
+    /** True while the finger is down. */
+    var active by mutableStateOf(false)
+        private set
 
-    val playingRows: List<QueueRow> get() = playingRowsState.value
+    private var startTop by mutableFloatStateOf(0f)
+    private var delta by mutableFloatStateOf(0f)
+    private var settleJob: Job? = null
 
-    val activeRows: List<QueueRow> get() = activeRowsState.value
-
-    val autoplayRows: List<QueueRow> get() = autoplayRowsState.value
-
-    private val playingRowsState = derivedStateOf {
-        drawn.firstOrNull { it.current }?.let { listOf(it) } ?: emptyList()
+    fun offsetOf(track: Int): Float {
+        if (key != track) return 0f
+        val item = list.itemInfo(track) ?: return 0f
+        return startTop + delta - item.offset
     }
-    private val activeRowsState = derivedStateOf { split(active = true) }
-    private val autoplayRowsState = derivedStateOf { split(active = false) }
 
-    fun entry(row: QueueRow): Entry<Track>? =
-        if (row.current) null else row.list?.get(row.index)
+    fun start(track: Int) {
+        val item = list.itemInfo(track) ?: return
+        // Continue from the current visual position (matters when re-grabbing a settling row).
+        val top = if (key == track) startTop + delta else item.offset.toFloat()
+        settleJob?.cancel()
+        startTop = top
+        delta = 0f
+        key = track
+        active = true
+    }
 
-    fun sync(queue: Queue?) {
-        if (queue == null) {
-            drawn.clear()
-            activeSize = 0
-            return
+    fun drag(dy: Float) {
+        delta += dy
+    }
+
+    fun end() {
+        if (!active) return
+        active = false
+        val track = key
+        settleJob = scope.launch {
+            list.itemInfo(track)?.let { item ->
+                Animatable(delta).animateTo(item.offset - startTop) { delta = value }
+            }
+            if (key == track) {
+                key = NONE
+                delta = 0f
+            }
+        }
+    }
+
+    /** Frame loop: edge auto-scroll plus at most one swap per frame. Runs while [active]. */
+    suspend fun run(edgeSize: Float, maxSpeed: Float) {
+        var lastFrame = 0L
+        while (true) {
+            val frame = withFrameNanos { it }
+            val dt = if (lastFrame == 0L) 0f
+            else ((frame - lastFrame) / 1_000_000_000f).coerceAtMost(0.05f)
+            lastFrame = frame
+
+            val item = list.itemInfo(key) ?: continue
+            val center = startTop + delta + item.size / 2f
+
+            autoScroll(center, dt, edgeSize, maxSpeed)
+            swapWithNeighbor(item, center)
+        }
+    }
+
+    private fun autoScroll(center: Float, dt: Float, edgeSize: Float, maxSpeed: Float) {
+        val layout = list.layoutInfo
+        val fromTop = center - layout.viewportStartOffset
+        val fromBottom = layout.viewportEndOffset - center
+
+        val speed = when {
+            fromTop < edgeSize && list.canScrollBackward ->
+                -maxSpeed * ((edgeSize - fromTop) / edgeSize).coerceIn(0f, 1f)
+
+            fromBottom < edgeSize && list.canScrollForward ->
+                maxSpeed * ((edgeSize - fromBottom) / edgeSize).coerceIn(0f, 1f)
+
+            else -> 0f
         }
 
-        val incoming = ArrayList<QueueRow>(1 + queue.activeQueue.size + queue.passiveQueue.size)
-
-        queue.current?.let { incoming += QueueRow(CurrentRowKey, QueueSection.Current, 0, null, it) }
-
-        val active = queue.activeQueue
-        for (i in 0 until active.size) {
-            incoming += QueueRow("a$i", QueueSection.Active, i, active, null)
-        }
-        val passive = queue.passiveQueue
-        for (i in 0 until passive.size) {
-            incoming += QueueRow("p$i", QueueSection.Passive, i, passive, null)
-        }
-
-        if (drawn.size != incoming.size || incoming.indices.any { drawn[it] != incoming[it] }) {
-            drawn.clear()
-            drawn.addAll(incoming)
-        }
-        activeSize = active.size
+        if (speed != 0f) list.dispatchRawDelta(speed * dt)
     }
 
-    fun beginDrag(row: QueueRow) {
-        if (row.current || dragged == row.key) return
-        val index = drawn.indexOfFirst { it.key == row.key }
-        if (index < 0) return
-        dragged = row.key
-        dragPinned = queueIndexOf(index) < activeSize
-    }
+    private fun swapWithNeighbor(item: LazyListItemInfo, center: Float) {
+        val visible = list.layoutInfo.visibleItemsInfo
+        val neighbor =
+            visible.firstOrNull { it.index == item.index - 1 && it.key is Int && center < it.midpoint }
+                ?: visible.firstOrNull { it.index == item.index + 1 && it.key is Int && center > it.midpoint }
+                ?: return
 
-    fun dropped() {
-        dragged = null
-    }
-
-    fun move(fromKey: Any?, toKey: Any?): QueueMove? {
-        val from = drawn.indexOfFirst { it.key == fromKey }
-        val to = drawn.indexOfFirst { it.key == toKey }
-        if (from < 0 || to < 0 || from == to) return null
-
-        val fromQueue = queueIndexOf(from)
-        val moved = drawn.removeAt(from)
-        drawn.add(to, moved)
-        val toQueue = queueIndexOf(to)
-        val pinned = pinned(fromQueue, toQueue, activeSize)
-        activeSize = pinned
-        if (moved.key == dragged) dragPinned = pinned > toQueue
-        return if (fromQueue == toQueue) null else QueueMove(fromQueue, toQueue)
-    }
-
-    suspend fun resolve(row: QueueRow): Track? {
-        val entry = entry(row) ?: return null
-        return entry.peek() ?: entry.observe().firstOrNull { it != null }
-    }
-
-    private fun split(active: Boolean): List<QueueRow> {
-        val out = ArrayList<QueueRow>()
-        var queued = 0
-        for (row in drawn) {
-            if (row.current) continue
-            val isActive = if (row.key == dragged) dragPinned else queued < activeSize
-            if (isActive == active) out += row
-            if (isActive) queued++
-        }
-        return out
-    }
-
-    private fun queueIndexOf(index: Int): Int {
-        var queued = 0
-        for (i in 0 until index) if (!drawn[i].current) queued++
-        return queued
+        tracks.add(neighbor.index - HEADER_ITEMS, tracks.removeAt(item.index - HEADER_ITEMS))
     }
 }
 
-private fun pinned(from: Int, to: Int, activeSize: Int): Int = when {
-    from < activeSize && to >= activeSize -> activeSize - 1
-    from >= activeSize && to < activeSize -> activeSize + 1
-    else -> activeSize
-}
+private fun LazyListState.itemInfo(key: Int): LazyListItemInfo? =
+    layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
 
+private val LazyListItemInfo.midpoint: Float get() = offset + size / 2f

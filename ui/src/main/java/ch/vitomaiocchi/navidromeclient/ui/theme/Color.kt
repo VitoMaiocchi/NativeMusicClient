@@ -10,20 +10,22 @@ package ch.vitomaiocchi.navidromeclient.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
+private val black = Color(0xFF000000)
+private val white = Color(0xFFFFFFFF)
+private val lightGray = Color(0xFFBBBBBB)
+private val darkGray = Color(0xFF1E1E1E)
+private val gray = Color(0xFF6C6C6C)
+private val green = Color(0xFF4CAF50)
+private val pink = Color(0xFFB046C4)
+
+
 internal object AppColors {
-    val background = Color(0xFF000000)
-    val primary = Color(0xFFFFFFFF)
-    val tapEffect = Color(0xFF888888)
-    val surface = Color(0xFF1E1E1E)
-    val elevated = Color(0xFF2A2A2A)
-    val placeholder = Color(0xFF3A3A3A)
-    val offlineAvailable = Color(0xFF4CAF50)
-    val offlineAvailableMark = Color(0xFF000000)
-    const val inactiveAlpha = 0.45f
-    val textPrimary = Color(0xFFFFFFFF)
-    val textSecondary = Color(0xFFB3B3B3)
-    val progressIndicators = Color(0xFF9E9E9E)
-    val textMuted = Color(0x8AFFFFFF)
-    val textFaint = Color(0x61FFFFFF)
-    val swipeAction = Color(0xFFFF9800)
+    val background = black
+    val primary = white
+    val secondary = lightGray
+    val ripple = lightGray
+    val placeholder = darkGray
+    val progressIndicators = gray
+    val offlineAvailable = green
+    val swipeAction = pink
 }

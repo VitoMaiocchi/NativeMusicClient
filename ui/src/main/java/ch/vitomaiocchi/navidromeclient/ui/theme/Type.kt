@@ -16,42 +16,42 @@ internal object AppTextStyles {
     val listTitle = TextStyle(
         fontSize = 16.sp,
         fontWeight = FontWeight.Normal,
-        color = AppColors.textPrimary,
+        color = AppColors.primary,
     )
 
     val listSubtitle = TextStyle(
         fontSize = 14.sp,
         fontWeight = FontWeight.Normal,
-        color = AppColors.textSecondary,
+        color = AppColors.secondary,
     )
 
     val pageTitle = TextStyle(
         fontSize = 18.sp,
         fontWeight = FontWeight.Medium,
-        color = AppColors.textPrimary,
+        color = AppColors.primary,
     )
 
     val pageTitleBig = TextStyle(
         fontSize = 32.sp,
         fontWeight = FontWeight.SemiBold,
-        color = AppColors.textPrimary,
+        color = AppColors.primary,
     )
 
     val fullTitle = TextStyle(
         fontSize = 20.sp,
         fontWeight = FontWeight.Medium,
-        color = AppColors.textPrimary,
+        color = AppColors.primary,
     )
 
     val fullSubtitle = TextStyle(
         fontSize = 14.sp,
         fontWeight = FontWeight.Normal,
-        color = AppColors.textSecondary,
+        color = AppColors.secondary,
     )
 
     val sectionTitle = TextStyle(
         fontSize = 20.sp,
         fontWeight = FontWeight.SemiBold,
-        color = AppColors.textPrimary,
+        color = AppColors.primary,
     )
 }

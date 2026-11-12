@@ -7,12 +7,13 @@
 package ch.vitomaiocchi.navidromeclient.ui
 
 import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RippleConfiguration
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,22 +21,26 @@ import androidx.compose.runtime.setValue
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
-import ch.vitomaiocchi.navidromeclient.ui.AppPage.SortableList
 import ch.vitomaiocchi.navidromeclient.ui.screens.HomeScreen
-import ch.vitomaiocchi.navidromeclient.ui.screens.HomeScreen2
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
-import ch.vitomaiocchi.navidromeclient.ui.theme.NavidromeClientTheme
 
 @Composable
 fun PlayerUI(library: MediaLibrary, player: Player) {
     val nav = remember { AppNavigationViewModel() }
     CompositionLocalProvider(
         LocalRippleConfiguration provides RippleConfiguration(
-            color = AppColors.tapEffect,
+            color = AppColors.ripple,
         )
     ) {
-        NavidromeClientTheme {
-            HomeScreen2(nav = nav, library = library, player = player)
+        MaterialTheme(colorScheme = darkColorScheme(
+            primary = AppColors.primary,
+            background = AppColors.background,
+            surface = AppColors.background,
+            onPrimary = AppColors.background,
+            onBackground = AppColors.primary,
+            onSurface = AppColors.primary,
+        )) {
+            HomeScreen(nav = nav, library = library, player = player)
         }
     }
 }
