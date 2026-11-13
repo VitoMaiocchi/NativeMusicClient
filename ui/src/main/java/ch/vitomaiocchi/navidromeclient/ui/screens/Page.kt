@@ -1,6 +1,5 @@
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
-import android.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +24,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -80,14 +78,6 @@ private fun LazyGridScope.content(
     library: MediaLibrary,
     player: Player,
 ) {
-    // Item 0 must be the header: the collapse logic depends on it
-    item(
-        key = "header",
-        span = { GridItemSpan(maxLineSpan) },
-        contentType = "header",
-    ) {
-        Header(page, nav, library, player)
-    }
 
     // Template body: replace per page. Keys need unique prefixes across the whole grid.
     item(
@@ -190,6 +180,15 @@ internal fun Background(
                 contentPadding = PaddingValues(top = statusBarTop),
                 modifier = Modifier.fillMaxSize(),
             ) {
+                // Item 0 must be the header: the collapse logic depends on it
+                item(
+                    key = "header",
+                    span = { GridItemSpan(maxLineSpan) },
+                    contentType = "header",
+                ) {
+                    Header(page, nav, library, player)
+                }
+
                 content(page, nav, library, player)
             }
 
