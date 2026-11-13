@@ -9,6 +9,7 @@ must be written in a way where it is understandable without comments.
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -32,21 +33,27 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
@@ -91,6 +98,7 @@ private fun BoxScope.PageContent(
     }
 
     val collapse = rememberHeaderCollapse(gridState)
+    val searchable = page as? AppPage.SortableList
 
     LazyVerticalGrid(
         columns = GridCells.Adaptive(160.dp),
@@ -114,9 +122,13 @@ private fun BoxScope.PageContent(
             .align(Alignment.TopCenter)
             .fillMaxWidth()
             .graphicsLayer {
-                // Read in the draw phase only: scrolling never recomposes or re-measures this
-                alpha = collapse.value
-                // Applies alpha per draw op (like your two separate layers did), no offscreen buffer
+                // Both reads are draw-phase only, so no recomposition
+                val value = collapse.value
+                alpha = if (searchable?.editingQuery == true) {
+                    if (value >= 0.5f) 1f else 0f
+                } else {
+                    value
+                }
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }
             .background(AppColors.background),
@@ -163,6 +175,7 @@ private fun Header(
         is AppPage.Playlist -> "Playlist"
         is AppPage.Artist -> "Artist"
     }
+    val searchable = page as? AppPage.SortableList
 
     if (collapsed) {
         Row(
@@ -176,26 +189,61 @@ private fun Header(
         ) {
             if (nav.pageStack.size > 1)
                 IconButton(onClick = nav::popPage) {
-                    Icon(AppIcons.ArrowBack, contentDescription = "Back")
+                    Icon(AppIcons.ArrowBack, contentDescription = "Back", tint = AppColors.primary)
                 }
 
-            Text(title, style = AppTextStyles.pageTitle, maxLines = 1)
+            if (searchable != null)
+                SearchTitle(searchable, title, AppTextStyles.pageTitle, Modifier.weight(1f))
+            else
+                Text(title, style = AppTextStyles.pageTitle, maxLines = 1)
         }
     } else {
         Column(
             Modifier.fillMaxWidth().padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (page is AppPage.Album || page is AppPage.Playlist || page is AppPage.Artists) {
-                Box(
-                    Modifier
-                        .size(180.dp)
-                        .background(Color.Gray, RoundedCornerShape(12.dp))
-                )
+            if (page is AppPage.Album || page is AppPage.Playlist || page is AppPage.Artist) {
+                Box(Modifier.size(180.dp).background(Color.Gray, RoundedCornerShape(12.dp)))
                 Spacer(Modifier.height(12.dp))
             }
 
-            Text(title, style = AppTextStyles.pageTitleBig)
+            if (searchable != null)
+                SearchTitle(searchable, title, AppTextStyles.pageTitleBig, Modifier.fillMaxWidth(), Arrangement.Center)
+            else
+                Text(title, style = AppTextStyles.pageTitleBig)
+        }
+    }
+}
+
+@Composable
+private fun SearchTitle(
+    page: AppPage.SortableList,
+    title: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    arrangement: Arrangement.Horizontal = Arrangement.Start,
+) {
+    Row(modifier, arrangement, Alignment.CenterVertically) {
+        if (page.editingQuery) {
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { focus.requestFocus() }
+
+            BasicTextField(
+                value = page.query,
+                onValueChange = { page.query = it },
+                singleLine = true,
+                textStyle = style.copy(color = AppColors.primary),
+                cursorBrush = SolidColor(AppColors.primary),
+                modifier = Modifier.weight(1f).focusRequester(focus),
+            )
+            IconButton(onClick = { page.query = ""; page.editingQuery = false }) {
+                Icon(AppIcons.Close, contentDescription = "Close search", tint = AppColors.primary)
+            }
+        } else {
+            Text(title, style = style, maxLines = 1)
+            IconButton(onClick = { page.editingQuery = true }) {
+                Icon(AppIcons.Search, contentDescription = "Search", tint = AppColors.primary)
+            }
         }
     }
 }
@@ -207,6 +255,28 @@ private fun LazyGridScope.content(
     library: MediaLibrary,
     player: Player,
 ) {
+    if (page is AppPage.SortableList) {
+        item(key = "query", span = { GridItemSpan(maxLineSpan) }, contentType = "filter") {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Query", style = AppTextStyles.listTitle)
+                Text(page.query.ifBlank { "All" }, style = AppTextStyles.listTitle)
+            }
+        }
+
+        item(key = "sort", span = { GridItemSpan(maxLineSpan) }, contentType = "filter") {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Sort by", style = AppTextStyles.listTitle)
+                Text(page.sortType.toString(), style = AppTextStyles.listTitle)
+            }
+        }
+    }
+
     item(key = "albums_title", span = { GridItemSpan(maxLineSpan) }, contentType = "section") {
         Text("Albums", Modifier.padding(16.dp), style = AppTextStyles.listTitle)
     }
