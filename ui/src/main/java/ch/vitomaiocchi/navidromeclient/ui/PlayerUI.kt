@@ -24,6 +24,23 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.ui.screens.HomeScreen
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 
+/**
+ * General Practices for the UI module
+ * the module is split into 3 packages
+ * Screens, Theme and Util
+ *
+ * Screens contains the main UI elements. Any Function that has
+ * nav, library or player as a parameter must be inside screens
+ *
+ * Theme owns all the decisions about Size, Colors, etc. In both
+ * other packages any of these decisions but be a variable in
+ * Theme
+ *
+ * Util may not contain any elements that take nav, library or
+ * player as a parameter. However, all reusable elements must
+ * be in util to ensure visual consistency across the entire UI
+ */
+
 @Composable
 fun PlayerUI(library: MediaLibrary, player: Player) {
     val nav = remember { AppNavigationViewModel() }

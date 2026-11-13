@@ -10,6 +10,9 @@ package ch.vitomaiocchi.navidromeclient.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -33,6 +36,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
@@ -47,6 +51,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -56,8 +61,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
@@ -213,10 +220,12 @@ private fun Header(
                 Spacer(Modifier.height(12.dp))
             }
 
-            if (searchable != null)
+            if (searchable != null) {
                 SearchTitle(searchable, title, AppTextStyles.pageTitleBig, Modifier.fillMaxWidth())
-            else
+                SortRow(searchable)
+            } else {
                 Text(title, style = AppTextStyles.pageTitleBig)
+            }
         }
     }
 }
@@ -261,6 +270,59 @@ private fun SearchTitle(
             }
         }
     }
+}
+
+private val SortOrder = listOf(
+    SortType.STARRED_DATE,
+    SortType.TOP_RATED,
+    SortType.RECENTLY_ADDED,
+    SortType.RECENTLY_LISTENED,
+    SortType.MOST_PLAYED,
+)
+
+@Composable
+private fun SortRow(page: AppPage.SortableList) {
+    val selected = page.sortType
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SortOrder.forEach { type ->
+            SortChip(
+                label = type.label,
+                selected = type == selected,
+                onClick = { page.sortType = type },
+            )
+        }
+    }
+}
+
+private val SortType.label: String
+    get() = when (this) {
+        SortType.STARRED_DATE -> "Liked"
+        SortType.TOP_RATED -> "Top Rated"
+        SortType.RECENTLY_ADDED -> "New"
+        SortType.RECENTLY_LISTENED -> "Last Played"
+        SortType.MOST_PLAYED -> "Most Played"
+    }
+@Composable
+private fun SortChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        text = label,
+        maxLines = 1,
+        fontSize = 14.sp,
+        color = if (selected) AppColors.background else AppColors.primary,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) AppColors.primary else AppColors.background)
+            .border(1.dp, AppColors.primary, RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
 }
 private fun LazyGridScope.content(
     page: AppPage,
