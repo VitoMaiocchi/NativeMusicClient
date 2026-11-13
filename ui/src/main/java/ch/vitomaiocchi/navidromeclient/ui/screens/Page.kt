@@ -8,6 +8,7 @@ must be written in a way where it is understandable without comments.
 
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -200,15 +201,20 @@ private fun Header(
     } else {
         Column(
             Modifier.fillMaxWidth().padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = Alignment.Start,
         ) {
             if (page is AppPage.Album || page is AppPage.Playlist || page is AppPage.Artist) {
-                Box(Modifier.size(180.dp).background(Color.Gray, RoundedCornerShape(12.dp)))
+                Box(
+                    Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .size(180.dp)
+                        .background(Color.Gray, RoundedCornerShape(12.dp))
+                )
                 Spacer(Modifier.height(12.dp))
             }
 
             if (searchable != null)
-                SearchTitle(searchable, title, AppTextStyles.pageTitleBig, Modifier.fillMaxWidth(), Arrangement.Center)
+                SearchTitle(searchable, title, AppTextStyles.pageTitleBig, Modifier.fillMaxWidth())
             else
                 Text(title, style = AppTextStyles.pageTitleBig)
         }
@@ -221,12 +227,16 @@ private fun SearchTitle(
     title: String,
     style: TextStyle,
     modifier: Modifier = Modifier,
-    arrangement: Arrangement.Horizontal = Arrangement.Start,
 ) {
-    Row(modifier, arrangement, Alignment.CenterVertically) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         if (page.editingQuery) {
             val focus = remember { FocusRequester() }
             LaunchedEffect(Unit) { focus.requestFocus() }
+
+            BackHandler {
+                page.query = ""
+                page.editingQuery = false
+            }
 
             BasicTextField(
                 value = page.query,
@@ -236,19 +246,22 @@ private fun SearchTitle(
                 cursorBrush = SolidColor(AppColors.primary),
                 modifier = Modifier.weight(1f).focusRequester(focus),
             )
-            IconButton(onClick = { page.query = ""; page.editingQuery = false }) {
+            IconButton(
+                onClick = {
+                    page.query = ""
+                    page.editingQuery = false
+                },
+            ) {
                 Icon(AppIcons.Close, contentDescription = "Close search", tint = AppColors.primary)
             }
         } else {
-            Text(title, style = style, maxLines = 1)
+            Text(title, style = style, maxLines = 1, modifier = Modifier.weight(1f))
             IconButton(onClick = { page.editingQuery = true }) {
                 Icon(AppIcons.Search, contentDescription = "Search", tint = AppColors.primary)
             }
         }
     }
 }
-
-
 private fun LazyGridScope.content(
     page: AppPage,
     nav: AppNavigationViewModel,
