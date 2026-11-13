@@ -53,6 +53,7 @@ internal sealed class AppPage {
     sealed class SortableList : AppPage() {
         var sortType by mutableStateOf(SortType.TOP_RATED)
         var query by mutableStateOf("")
+        var editingQuery by mutableStateOf(false)
     }
 
     object Playlists : AppPage()
