@@ -174,24 +174,32 @@ private fun Header(
     val searchable = page as? AppPage.SortableList
 
     if (collapsed) {
-        Row(
+        Column(
             Modifier
                 .fillMaxWidth()
                 .background(AppColors.background)
-                .statusBarsPadding()
-                .height(64.dp)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .statusBarsPadding(),
         ) {
-            if (nav.pageStack.size > 1)
-                IconButton(onClick = nav::popPage) {
-                    Icon(AppIcons.ArrowBack, contentDescription = "Back", tint = AppColors.primary)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (nav.pageStack.size > 1) {
+                    IconButton(onClick = nav::popPage) {
+                        Icon(AppIcons.ArrowBack, contentDescription = "Back", tint = AppColors.primary)
+                    }
                 }
 
-            if (searchable != null)
-                SearchTitle(searchable, title, AppTextStyles.pageTitle, Modifier.weight(1f))
-            else
-                Text(title, style = AppTextStyles.pageTitle, maxLines = 1)
+                if (searchable != null)
+                    SearchTitle(searchable, title, AppTextStyles.pageTitle, Modifier.weight(1f))
+                else
+                    Text(title, style = AppTextStyles.pageTitle, maxLines = 1)
+            }
+
+            if (searchable != null) SortRow(searchable)
         }
     } else {
         Column(
