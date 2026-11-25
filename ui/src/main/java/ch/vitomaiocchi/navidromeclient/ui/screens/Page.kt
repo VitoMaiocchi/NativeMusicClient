@@ -8,6 +8,7 @@ must be written in a way where it is understandable without comments.
 
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,10 +33,12 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
@@ -94,7 +97,13 @@ private fun BoxScope.PageContent(
     }
 
     val collapse = rememberHeaderCollapse(gridState)
+    val inputEnabled = remember(collapse) { derivedStateOf { collapse.value >= 0.5f } }
     val searchable = page as? AppPage.SortableList
+    val sortScroll = rememberScrollState(searchable?.sortScrollOffset ?: 0)
+
+    DisposableEffect(sortScroll) {
+        onDispose { searchable?.sortScrollOffset = sortScroll.value }
+    }
 
     LazyVerticalGrid(
         columns = GridCells.Adaptive(160.dp),
@@ -107,7 +116,7 @@ private fun BoxScope.PageContent(
             span = { GridItemSpan(maxLineSpan) },
             contentType = "header",
         ) {
-            Header(page, nav, library, collapsed = false)
+            Header(page, nav, library, sortScroll, collapsed = false)
         }
 
         content(page, nav, library, player)
@@ -129,7 +138,7 @@ private fun BoxScope.PageContent(
             }
             .background(AppColors.background),
     ) {
-        Header(page, nav, library, collapsed = true)
+        Header(page, nav, library, sortScroll, collapsed = true, interactive = inputEnabled.value)
     }
 }
 
@@ -159,7 +168,9 @@ private fun Header(
     page: AppPage,
     nav: AppNavigationViewModel,
     library: MediaLibrary,
+    sortScroll: ScrollState,
     collapsed: Boolean,
+    interactive: Boolean = true,
 ) {
     val title = when (page) {
         AppPage.Playlists -> "Playlists"
@@ -188,22 +199,31 @@ private fun Header(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (nav.pageStack.size > 1) {
-                    IconButton(onClick = nav::popPage) {
-                        Icon(AppIcons.ArrowBack, contentDescription = "Back", tint = AppColors.primary)
+                    if (interactive) {
+                        IconButton(onClick = nav::popPage) {
+                            Icon(AppIcons.ArrowBack, contentDescription = "Back", tint = AppColors.primary)
+                        }
+                    } else {
+                        Icon(
+                            AppIcons.ArrowBack,
+                            contentDescription = null,
+                            modifier = Modifier.minimumInteractiveComponentSize(),
+                            tint = AppColors.primary,
+                        )
                     }
                 }
 
                 if (searchable != null)
-                    SearchTitle(searchable, title, AppTextStyles.pageTitle, Modifier.weight(1f))
+                    SearchTitle(searchable, title, AppTextStyles.pageTitle, Modifier.weight(1f), interactive)
                 else
                     Text(title, style = AppTextStyles.pageTitle, maxLines = 1)
             }
 
-            if (searchable != null) SortRow(searchable)
+            if (searchable != null) SortRow(searchable, sortScroll, interactive, horizontalPadding = 16.dp)
         }
     } else {
         Column(
-            Modifier.fillMaxWidth().padding(16.dp),
+            Modifier.fillMaxWidth().padding(vertical = 16.dp),
             horizontalAlignment = Alignment.Start,
         ) {
             if (page is AppPage.Album || page is AppPage.Playlist || page is AppPage.Artist) {
@@ -217,10 +237,15 @@ private fun Header(
             }
 
             if (searchable != null) {
-                SearchTitle(searchable, title, AppTextStyles.pageTitleBig, Modifier.fillMaxWidth())
-                SortRow(searchable)
+                SearchTitle(
+                    searchable,
+                    title,
+                    AppTextStyles.pageTitleBig,
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                )
+                SortRow(searchable, sortScroll, horizontalPadding = 16.dp)
             } else {
-                Text(title, style = AppTextStyles.pageTitleBig)
+                Text(title, style = AppTextStyles.pageTitleBig, modifier = Modifier.padding(horizontal = 16.dp))
             }
         }
     }

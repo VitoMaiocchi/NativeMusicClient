@@ -71,6 +71,7 @@ internal sealed class AppPage {
         var sortType by mutableStateOf(SortType.TOP_RATED)
         var query by mutableStateOf("")
         var editingQuery by mutableStateOf(false)
+        var sortScrollOffset by mutableIntStateOf(0)
     }
 
     object Playlists : AppPage()
