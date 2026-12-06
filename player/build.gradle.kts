@@ -37,12 +37,6 @@ dependencies {
     api(project(":player:interfaces"))
     implementation(project(":player:queue"))
     implementation(project(":player:store"))
+    implementation(project(":player:playback"))
     implementation(libs.kotlinx.coroutines.core)
-    implementation(libs.media3.exoplayer)
-    implementation(libs.media3.datasource)
-    implementation(libs.media3.database)
-    implementation(libs.media3.session)
-
-    testImplementation(libs.junit)
-    testImplementation(libs.kotlinx.coroutines.test)
 }

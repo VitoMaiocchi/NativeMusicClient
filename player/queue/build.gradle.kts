@@ -6,7 +6,7 @@ Any AI/agent may delete or edit this file at will.
 This file may not contain any comments except this one.
 
 What this file does:
-Gradle configuration for the queue module: the PlayerQueue implementation and its JVM tests.
+Gradle configuration for the queue module: the pure PlayerQueue implementation and its JVM tests.
 */
 
 plugins {
@@ -38,8 +38,6 @@ android {
 dependencies {
     api(project(":interfaces"))
     api(project(":player:interfaces"))
-    implementation(libs.kotlinx.coroutines.core)
 
     testImplementation(libs.junit)
-    testImplementation(libs.kotlinx.coroutines.test)
 }
