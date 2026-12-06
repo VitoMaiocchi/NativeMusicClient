@@ -25,7 +25,7 @@ import ch.vitomaiocchi.navidromeclient.player.audio.EngineEvent
 import ch.vitomaiocchi.navidromeclient.player.interfaces.PlayerQueue
 import ch.vitomaiocchi.navidromeclient.player.interfaces.PlayerStore
 import ch.vitomaiocchi.navidromeclient.player.interfaces.types.PersistedPlayback
-import java.util.concurrent.ConcurrentHashMap
+import java.util.LinkedHashMap
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -37,17 +37,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -76,14 +76,17 @@ open class PlaybackController(
 
     private val scrobbler = Scrobbler(library, playerScope)
 
-    private val requests = ConcurrentHashMap<String, AudioRequest>()
+    private val requests = object : LinkedHashMap<String, AudioRequest>(REQUEST_CACHE_SIZE, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, AudioRequest>) =
+            size > REQUEST_CACHE_SIZE
+    }
 
     private val stateWrites = Channel<PersistedPlayback>(Channel.CONFLATED)
 
+    private val persistScope = CoroutineScope(scope.coroutineContext + persistDispatcher + SupervisorJob())
+
     private val _state = MutableStateFlow(PlayerState.STOPPED)
-    private val _current = MutableStateFlow<Track?>(null)
     private val _position = MutableStateFlow(Duration.ZERO)
-    private val _duration = MutableStateFlow(Duration.ZERO)
 
     private var currentId: String? = null
 
@@ -111,7 +114,11 @@ open class PlaybackController(
 
     private var retryJob: Job? = null
 
-    private var ticksSinceStateSave = 0
+    private var startJob: Job? = null
+
+    private var lastSavedPlayback: PersistedPlayback? = null
+
+    private var ticksSincePersist = 0
 
     private var pendingRestore: PersistedPlayback? = null
 
@@ -119,36 +126,41 @@ open class PlaybackController(
 
     override val state: Flow<PlayerState> = _state.asStateFlow()
 
-    override val currentTrack: Flow<Track?> = _current.asStateFlow()
+    override val currentTrack: Flow<Track?> = playerQueue.queue
+        .map { it.current }
+        .distinctUntilChanged()
+        .stateIn(playerScope, SharingStarted.Eagerly, playerQueue.queue.value.current)
 
-    private val positionTicker: Flow<Unit> = channelFlow {
+    private val positionTicker: Flow<Duration> = channelFlow {
         while (true) {
+            send(_position.value)
             _state.first { it == PlayerState.PLAYING }
             while (_state.value == PlayerState.PLAYING && playWhenReady && !heldForOffline) {
                 refreshPosition()
-                if (++ticksSinceStateSave >= STATE_SAVE_TICKS) persistState()
-                send(Unit)
+                if (++ticksSincePersist >= PERSIST_TICKS) persistState()
+                send(_position.value)
                 delay(POSITION_POLL_MS)
             }
         }
-    }.shareIn(playerScope, SharingStarted.WhileSubscribed(POSITION_KEEP_ALIVE_MS), replay = 0)
+    }.distinctUntilChanged()
+        .shareIn(playerScope, SharingStarted.WhileSubscribed(POSITION_KEEP_ALIVE_MS), replay = 1)
 
-    override val position: Flow<Duration> = flow {
-        coroutineScope {
-            launch { positionTicker.collect { } }
-            emitAll(_position.asStateFlow())
-        }
-    }
+    override val position: Flow<Duration> = positionTicker
 
-    override val duration: Flow<Duration> = _duration.asStateFlow()
+    override val duration: Flow<Duration> = playerQueue.queue
+        .map { it.current?.duration ?: Duration.ZERO }
+        .distinctUntilChanged()
+        .stateIn(playerScope, SharingStarted.Eagerly, Duration.ZERO)
 
     override val queue: Flow<Queue> = playerQueue.queue
+
+    private val current: Track? get() = playerQueue.queue.value.current
 
     init {
         playerScope.launch { engine.events.collect { onEngineEvent(it) } }
         playerScope.launch { observeConnectivity() }
         playerScope.launch { playerQueue.queue.collect { onQueueChanged(it) } }
-        playerScope.launch(persistDispatcher) {
+        persistScope.launch {
             for (playback in stateWrites) {
                 try {
                     store.savePlayback(playback)
@@ -198,8 +210,8 @@ open class PlaybackController(
         pendingAdvance = false
         if (needsReload || lastRequest == null) {
             val gen = ++generation
-            playerScope.launch {
-                if (gen != generation) return@launch
+            launchStart {
+                if (gen != generation) return@launchStart
                 beginPlayback(track, _position.value.inWholeMilliseconds, gen)
             }
             return
@@ -255,7 +267,7 @@ open class PlaybackController(
 
     override fun seekTo(position: Duration) {
         if (currentId == null) return
-        val duration = _duration.value
+        val duration = current?.duration ?: Duration.ZERO
         val clamped = if (duration > Duration.ZERO) {
             position.coerceIn(Duration.ZERO, duration)
         } else {
@@ -286,12 +298,15 @@ open class PlaybackController(
         refreshPosition()
         persistState()
         playWhenReady = false
-        playerJob.cancel()
         prefetchJob?.cancel()
         prefetchJob = null
         retryJob?.cancel()
         retryJob = null
+        startJob?.cancel()
+        startJob = null
         engine.release()
+        stateWrites.close()
+        playerJob.cancel()
     }
 
     private fun advance() {
@@ -323,18 +338,17 @@ open class PlaybackController(
         val advanced = advanceRequested && upcoming(snapshot) < advanceBase
         advanceRequested = false
         if (track.id == currentId && !advanced) return
-        _current.value = track
-        _duration.value = track.duration
         currentId = track.id
         pendingAdvance = false
         val gen = ++generation
-        playerScope.launch { startTrack(track, gen) }
+        launchStart {
+            if (gen != generation) return@launchStart
+            startTrack(track, gen)
+        }
     }
 
     private fun stopPlayback() {
         currentId = null
-        _current.value = null
-        _duration.value = Duration.ZERO
         _position.value = Duration.ZERO
         needsReload = true
         lastRequest = null
@@ -346,6 +360,8 @@ open class PlaybackController(
         retryJob = null
         prefetchJob?.cancel()
         prefetchJob = null
+        startJob?.cancel()
+        startJob = null
         scrobbler.reset()
         engine.pause()
         _state.value = PlayerState.STOPPED
@@ -418,14 +434,14 @@ open class PlaybackController(
         }
         val gen = ++generation
         _position.value = positionMs.milliseconds
-        playerScope.launch {
-            if (gen != generation) return@launch
+        launchStart {
+            if (gen != generation) return@launchStart
             beginPlayback(track, positionMs, gen)
         }
     }
 
     private suspend fun requestFor(track: Track): AudioRequest? {
-        requests[track.id]?.let { return it }
+        cachedRequest(track)?.let { return it }
         val source = try {
             withContext(resolveDispatcher) { library.audioSource(track) }
         } catch (e: CancellationException) {
@@ -461,15 +477,23 @@ open class PlaybackController(
             AudioSource.Failed -> null
         }
         if (request != null) {
-            if (requests.size >= REQUEST_CACHE_SIZE) requests.clear()
-            requests[track.id] = request
+            synchronized(requests) { requests[track.id] = request }
         }
         return request
     }
 
+    private fun cachedRequest(track: Track): AudioRequest? =
+        synchronized(requests) { requests[track.id] }
+
+    private fun forgetRequest(track: Track) {
+        synchronized(requests) { requests.remove(track.id) }
+    }
+
     private suspend fun playableOffline(track: Track): Boolean = track.offline || requestFor(track)?.local == true
 
-    private fun playableOfflineNow(track: Track): Boolean = track.offline || requests[track.id]?.local == true
+    private fun playableOfflineNow(track: Track): Boolean = track.offline ||
+        lastRequest?.takeIf { it.mediaId == track.id }?.local == true ||
+        cachedRequest(track)?.local == true
 
     private fun prefetchNext() {
         if (!playWhenReady) return
@@ -480,11 +504,11 @@ open class PlaybackController(
             else -> return
         }
         val track = next.peek() ?: return
-        if (requests.containsKey(track.id)) return
+        if (cachedRequest(track) != null) return
         prefetchJob?.cancel()
         prefetchJob = playerScope.launch {
             val request = requestFor(track) ?: return@launch
-            if (offline && !request.local) requests.remove(track.id)
+            if (offline && !request.local) forgetRequest(track)
         }
     }
 
@@ -556,7 +580,7 @@ open class PlaybackController(
         val wasOffline = offline
         offline = nowOffline
         if (nowOffline) {
-            val track = _current.value
+            val track = current
             if (track != null && !playableOfflineNow(track)) holdForOffline() else persistState()
             return
         }
@@ -591,7 +615,7 @@ open class PlaybackController(
                 if (currentId == null) return
                 if (playWhenReady) needsReload = false
                 retryAttempt = 0
-                val track = _current.value
+                val track = current
                 _state.value = when {
                     offline && track != null && !playableOfflineNow(track) -> PlayerState.PAUSED
                     playWhenReady -> PlayerState.PLAYING
@@ -623,7 +647,7 @@ open class PlaybackController(
 
             EngineEvent.Resumed -> {
                 if (currentId == null) return
-                val track = _current.value
+                val track = current
                 if (heldForOffline || (offline && track != null && !playableOfflineNow(track))) return
                 playWhenReady = true
                 needsReload = false
@@ -634,12 +658,12 @@ open class PlaybackController(
 
             is EngineEvent.Failed -> {
                 if (currentId == null) return
-                val track = _current.value
+                val track = current
                 if (offline && track != null && !playableOfflineNow(track)) {
                     holdForOffline()
                     return
                 }
-                track?.let { requests.remove(it.id) }
+                track?.let { forgetRequest(it) }
                 needsReload = true
                 _state.value = PlayerState.PAUSED
                 if (playWhenReady) playerScope.launch { scheduleRetry() } else persistState()
@@ -651,8 +675,6 @@ open class PlaybackController(
         if (currentId == null) return
         val positionMs = engine.positionMs.coerceAtLeast(0)
         _position.value = positionMs.milliseconds
-        val durationMs = engine.durationMs
-        if (durationMs > 0) _duration.value = durationMs.milliseconds
         scrobbler.onPosition(positionMs)
     }
 
@@ -670,11 +692,12 @@ open class PlaybackController(
         pendingRestore = playback
         val track = playerQueue.queue.value.current ?: return
         if (track.id != currentId) {
-            _current.value = track
-            _duration.value = track.duration
             currentId = track.id
             val gen = ++generation
-            playerScope.launch { startTrack(track, gen) }
+            launchStart {
+                if (gen != generation) return@launchStart
+                startTrack(track, gen)
+            }
             return
         }
         pendingRestore = null
@@ -692,11 +715,11 @@ open class PlaybackController(
             return
         }
         val gen = ++generation
-        playerScope.launch {
-            if (gen != generation) return@launch
+        launchStart {
+            if (gen != generation) return@launchStart
             if (offline && !playableOffline(track)) {
                 holdForOffline()
-                return@launch
+                return@launchStart
             }
             beginPlayback(track, position.inWholeMilliseconds, gen)
         }
@@ -732,8 +755,16 @@ open class PlaybackController(
     private fun upcoming(snapshot: Queue): Int = snapshot.activeQueue.size + snapshot.passiveQueue.size
 
     private fun persistState() {
-        ticksSinceStateSave = 0
-        stateWrites.trySend(PersistedPlayback(_position.value, playWhenReady))
+        ticksSincePersist = 0
+        val snapshot = PersistedPlayback(_position.value, playWhenReady)
+        if (snapshot == lastSavedPlayback) return
+        lastSavedPlayback = snapshot
+        stateWrites.trySend(snapshot)
+    }
+
+    private fun launchStart(block: suspend () -> Unit) {
+        startJob?.cancel()
+        startJob = playerScope.launch { block() }
     }
 
     private companion object {
@@ -743,9 +774,9 @@ open class PlaybackController(
 
         const val POSITION_KEEP_ALIVE_MS = 5_000L
 
-        const val OFFLINE_RETRY_MS = 30_000L
+        const val PERSIST_TICKS = 20
 
-        const val STATE_SAVE_TICKS = 20
+        const val OFFLINE_RETRY_MS = 30_000L
 
         const val REQUEST_CACHE_SIZE = 8
 

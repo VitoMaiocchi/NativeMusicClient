@@ -73,12 +73,13 @@ class QueuePlayer(
             var chosen = requested
             var chosenTrack = track
             if (offline && !track.offline) {
-                val playable = scan(source, requested + 1)
+                val playable = scan(source, requested + 1, token)
                 if (playable != null) {
                     chosen = playable.first
                     chosenTrack = playable.second
                 }
             }
+            if (generation.get() != token) return@launch
             synchronized(lock) {
                 if (generation.get() != token) return@launch
                 apply(state.started(trackList, source, requested, chosen, chosenTrack))
@@ -98,20 +99,10 @@ class QueuePlayer(
             return
         }
         scope.launch {
-            val limit = minOf(snapshot.upcoming(), OFFLINE_SCAN_LIMIT)
-            var index = 0
-            var found: Track? = null
-            while (index < limit) {
-                val track = resolve(snapshot, index) ?: break
-                if (!offline || track.offline) {
-                    found = track
-                    break
-                }
-                index++
-            }
-            val track = found ?: return@launch
+            val found = find(snapshot, 0, offline, token) ?: return@launch
+            if (generation.get() != token) return@launch
             synchronized(lock) {
-                if (generation.get() == token) apply(state.advanced(index, track))
+                if (generation.get() == token) apply(state.advanced(found.first, found.second))
             }
         }
     }
@@ -257,12 +248,30 @@ class QueuePlayer(
         }
     }
 
-    private suspend fun scan(source: LazyList<Track>, from: Int): Pair<Int, Track>? {
+    private suspend fun scan(source: LazyList<Track>, from: Int, token: Long): Pair<Int, Track>? {
         val limit = minOf(source.size, from + OFFLINE_SCAN_LIMIT)
         var index = from
         while (index < limit) {
+            if (generation.get() != token) return null
             val track = resolve(source, index) ?: return null
             if (track.offline) return index to track
+            index++
+        }
+        return null
+    }
+
+    private suspend fun find(
+        snapshot: QueueState,
+        from: Int,
+        offline: Boolean,
+        token: Long,
+    ): Pair<Int, Track>? {
+        val limit = minOf(snapshot.upcoming(), from + OFFLINE_SCAN_LIMIT)
+        var index = from
+        while (index < limit) {
+            if (generation.get() != token) return null
+            val track = resolve(snapshot, index) ?: return null
+            if (!offline || track.offline) return index to track
             index++
         }
         return null
