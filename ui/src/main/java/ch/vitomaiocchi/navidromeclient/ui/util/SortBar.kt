@@ -14,12 +14,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
@@ -43,14 +43,15 @@ private val SortType.label: String
         SortType.MOST_PLAYED -> "Most Played"
     }
 
+internal val LocalSortScroll = compositionLocalOf<ScrollState?> { null }
+
 @Composable
 internal fun SortRow(
     page: AppPage.SortableList,
-    scroll: ScrollState = rememberScrollState(),
     interactive: Boolean = true,
-    horizontalPadding: Dp = 0.dp,
 ) {
     val selected = page.sortType
+    val scroll = LocalSortScroll.current ?: rememberScrollState()
 
     Row(
         Modifier
@@ -63,7 +64,7 @@ internal fun SortRow(
                     .wrapContentWidth(Alignment.Start, unbounded = true)
                     .graphicsLayer { translationX = -scroll.value.toFloat() }
             )
-            .padding(horizontal = horizontalPadding),
+            .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SortOrder.forEach { type ->

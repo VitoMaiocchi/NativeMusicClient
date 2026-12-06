@@ -8,7 +8,6 @@ must be written in a way where it is understandable without comments.
 
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -59,6 +59,7 @@ import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
+import ch.vitomaiocchi.navidromeclient.ui.util.LocalSortScroll
 import ch.vitomaiocchi.navidromeclient.ui.util.SearchTitle
 import ch.vitomaiocchi.navidromeclient.ui.util.SortRow
 
@@ -116,7 +117,9 @@ private fun BoxScope.PageContent(
             span = { GridItemSpan(maxLineSpan) },
             contentType = "header",
         ) {
-            Header(page, nav, library, sortScroll, collapsed = false)
+            CompositionLocalProvider(LocalSortScroll provides sortScroll) {
+                Header(page, nav, library, collapsed = false)
+            }
         }
 
         content(page, nav, library, player)
@@ -138,7 +141,9 @@ private fun BoxScope.PageContent(
             }
             .background(AppColors.background),
     ) {
-        Header(page, nav, library, sortScroll, collapsed = true, interactive = inputEnabled.value)
+        CompositionLocalProvider(LocalSortScroll provides sortScroll) {
+            Header(page, nav, library, collapsed = true, interactive = inputEnabled.value)
+        }
     }
 }
 
@@ -168,7 +173,6 @@ private fun Header(
     page: AppPage,
     nav: AppNavigationViewModel,
     library: MediaLibrary,
-    sortScroll: ScrollState,
     collapsed: Boolean,
     interactive: Boolean = true,
 ) {
@@ -219,7 +223,7 @@ private fun Header(
                     Text(title, style = AppTextStyles.pageTitle, maxLines = 1)
             }
 
-            if (searchable != null) SortRow(searchable, sortScroll, interactive, horizontalPadding = 16.dp)
+            if (searchable != null) SortRow(searchable, interactive)
         }
     } else {
         Column(
@@ -243,7 +247,7 @@ private fun Header(
                     AppTextStyles.pageTitleBig,
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 )
-                SortRow(searchable, sortScroll, horizontalPadding = 16.dp)
+                SortRow(searchable)
             } else {
                 Text(title, style = AppTextStyles.pageTitleBig, modifier = Modifier.padding(horizontal = 16.dp))
             }
