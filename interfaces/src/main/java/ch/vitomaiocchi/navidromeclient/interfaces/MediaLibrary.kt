@@ -1,12 +1,18 @@
 package ch.vitomaiocchi.navidromeclient.interfaces
 
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Entry
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.LazyList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AbstractList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.Connection
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.time.Duration
 
 /**
@@ -18,19 +24,31 @@ import kotlin.time.Duration
 /**
  * Implementation Requirements:
  *
- * offline must be kept up to date.
- * any track that is downloaded in the offline audio cache must have offline set to true.
- * any track that is partially or not downloaded must have offline set to false.
+ * offlineTracks must be kept up to date. It contains the ids of all tracks that are
+ * fully downloaded in the offline audio cache. Partially downloaded tracks are not included.
+ *
+ * A LazyList is an immutable snapshot. Changes arrive as a new emission of getList.
+ * The whole library must never be synced at once.
+ * Data that is currently observed must be revalidated with the server when it is shown
+ * (if older than a short time) and when the app returns to the foreground.
+ * Starred and ratings must be refreshed separately and cheaply, so changes made
+ * on other clients show up within seconds.
+ * Local changes (setRating, setStarred) must show up in all emitted data immediately.
  */
 
 interface MediaLibrary {
-    //true of offline; false if online; will update according to network status
-    fun offline(): Flow<Boolean>
+    val connection: StateFlow<Connection>
+    //ids of tracks that are available offline
+    val offlineTracks: StateFlow<Set<String>>
 
     //actual media library
     fun <T: MediaItem> getList(list: AbstractList<T>): Flow<LazyList<T>>
-    fun <T: MediaItem> getItem(id: String): Flow<T?>
-    fun <T: MediaItem> refresh(list: AbstractList<T>)
+    fun getTrack(id: String): Flow<Track?>
+    fun getAlbum(id: String): Flow<Album?>
+    fun getArtist(id: String): Flow<Artist?>
+    fun getPlaylist(id: String): Flow<Playlist?>
+    //returns false if the refresh failed
+    suspend fun <T: MediaItem> refresh(list: AbstractList<T>): Boolean
 
     //timestamp is time since the Unix epoch.
     suspend fun scrobble(track: Track, timestamp: Duration)
@@ -38,8 +56,9 @@ interface MediaLibrary {
     suspend fun setStarred(item: MediaItem, starred: Boolean)
 
     //Media Sources
-    fun coverArt(item: MediaItem, size: Int): Flow<CoverArt>
-    fun audioSource(track: Track): AudioSource
+    //coverArtId is MediaItem.coverArt. a blank coverArtId is Missing
+    fun coverArt(coverArtId: String, size: Int): Entry<CoverArt>
+    suspend fun audioSource(track: Track): AudioSource
 
     //Offline Audio Cache
     /**

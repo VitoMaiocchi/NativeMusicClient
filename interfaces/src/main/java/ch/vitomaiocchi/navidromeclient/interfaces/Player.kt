@@ -1,11 +1,12 @@
 package ch.vitomaiocchi.navidromeclient.interfaces
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.Progress
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import kotlin.time.Duration
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Type I File
@@ -26,31 +27,45 @@ import kotlinx.coroutines.flow.Flow
  * available offline. Instead, it should keep them in the passive/active queue until internet
  * connection is restored.
  * Player should keep a small audio cache to guarantee smooth playback of non-offline tracks.
+ *
+ * play(trackList, index, track) starts track immediately without waiting for the tracklist.
+ * index is needed because a tracklist can contain the same track multiple times.
+ * play replaces the context and passive queue. The active queue is kept.
+ * The passive queue is a frozen window of about 100 upcoming tracks of the context.
+ * It must not change when the library changes. The rest of the context is loaded
+ * when the window runs out. The queue must survive restarts and starting offline.
+ *
+ * progress must update on seek, track change and state change, also while paused.
+ * Scrobbling and persistence must not depend on anyone collecting progress.
  */
 
 interface Player {
-    val state: Flow<PlayerState>
-    val currentTrack: Flow<Track?>
+    val state: StateFlow<PlayerState>
+    val currentTrack: StateFlow<Track?>
 
-    val position: Flow<Duration>
-    val duration: Flow<Duration>
+    val progress: StateFlow<Progress>
     fun seekTo(position: Duration)
 
-    fun play(trackList: TrackList, index: Int)
+    fun play(trackList: TrackList, index: Int, track: Track)
     fun play()
     fun pause()
     fun next()
     fun previous()
 
-    val queue: Flow<Queue>
+    val queue: StateFlow<Queue>
 
+    //adds the track at the end of the active queue
     fun queueAdd(track: Track)
 
     /**
-    For Move and Remove the indices work as follows:
-     index 0 - activeQueue.length -> activeQueue
-     index activeQueue.length - activeQueue.length + passiveQueue.length -> passiveQueue
+     * Queue edits use QueueItem.uid. Unknown uids are ignored.
+     * queueMove places the item after the item with uid after in the active or passive queue.
+     * after = null places it first.
      */
-    fun queueMove(from: Int, to: Int)
-    fun queueRemove(index: Int)
+    fun queueMove(uid: Long, active: Boolean, after: Long?)
+    fun queueRemove(uid: Long)
+    fun skipTo(uid: Long)
+
+    //loads more of the context into the passive queue
+    fun extendQueue()
 }

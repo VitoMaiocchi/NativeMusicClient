@@ -16,7 +16,6 @@ data class Track(
     val albumId: String,
     val userRating: Int,
     val duration: Duration,
-    val offline: Boolean //true if audio is available offline
 ): MediaItem
 
 data class Album(
