@@ -19,6 +19,7 @@
             <option value="$PROJECT_DIR$/mediaLibrary/network" />
             <option value="$PROJECT_DIR$/player" />
             <option value="$PROJECT_DIR$/player/interfaces" />
+            <option value="$PROJECT_DIR$/player/playback" />
             <option value="$PROJECT_DIR$/player/queue" />
             <option value="$PROJECT_DIR$/player/store" />
             <option value="$PROJECT_DIR$/ui" />
