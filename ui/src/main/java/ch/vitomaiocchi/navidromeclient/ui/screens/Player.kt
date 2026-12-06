@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
@@ -34,10 +35,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -72,6 +80,10 @@ private val SeekTrackHeight = 3.dp
 private val SeekThumbRadius = 6.dp
 private val SeekOverlayRadius = 14.dp
 private val SeekTouchHeight = 40.dp
+private const val BackdropPixels = 128
+private const val BackdropSigma = 15f
+private const val BackdropAlpha = 0.42f
+private const val BackdropScale = 1.25f
 
 @Composable
 internal fun PlayerFull(
@@ -89,121 +101,160 @@ internal fun PlayerFull(
         player.position.collect { position.value = it }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(AppColors.background)
-            .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        FullCover(
-            track,
-            library,
-            Modifier.fillMaxWidth().padding(FullCoverInset).aspectRatio(1f),
-        )
-        Text(
-            track?.title.orEmpty(),
+    Box(Modifier.fillMaxSize().background(AppColors.background)) {
+        Backdrop(track, library)
+        Column(
             Modifier
-                .fillMaxWidth()
-                .clickable(enabled = track != null) {
-                    track?.albumId?.let { albumId ->
-                        nav.pushPage(AppPage.Album(albumId))
-                        nav.changePlayerState(PlayerSheet.Collapsed)
-                    }
-                }
-                .padding(horizontal = 16.dp),
-            style = AppTextStyles.fullTitle,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            track?.artist.orEmpty(),
-            Modifier
-                .fillMaxWidth()
-                .clickable(enabled = track != null) {
-                    track?.artistId?.let { artistId ->
-                        nav.pushPage(AppPage.Artist(artistId))
-                        nav.changePlayerState(PlayerSheet.Collapsed)
-                    }
-                }
-                .padding(horizontal = 16.dp),
-            style = AppTextStyles.fullSubtitle,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(20.dp))
-        SeekBar(
-            progress = { progressOf(position.value, duration) },
-            played = AppColors.primary,
-            onSeek = { player.seekTo(duration * it.toDouble()) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = SheetEdgeInset),
-        )
-        Row(Modifier.fillMaxWidth().padding(horizontal = SheetEdgeInset)) {
-            ElapsedText(position, AppTextStyles.listSubtitle, Modifier.weight(1f))
-            Text(
-                formatDuration(duration),
-                style = AppTextStyles.listSubtitle,
-                modifier = Modifier.weight(1f),
-                textAlign = TextAlign.End,
+                .fillMaxSize()
+                .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            FullCover(
+                track,
+                library,
+                Modifier.fillMaxWidth().padding(FullCoverInset).aspectRatio(1f),
             )
-        }
-        Spacer(Modifier.height(16.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TransportButton(AppIcons.SkipPrevious, "Previous", TransportIcon, AppColors.primary) {
-                player.previous()
-            }
-            Box(
+            Text(
+                track?.title.orEmpty(),
                 Modifier
-                    .size(PlayButtonSize)
-                    .clip(CircleShape)
-                    .background(AppColors.primary)
-                    .clickable { if (playing) player.pause() else player.play() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    if (playing) AppIcons.Pause else AppIcons.PlayArrow,
-                    contentDescription = if (playing) "Pause" else "Play",
-                    Modifier.size(PlayIcon),
-                    tint = AppColors.background,
+                    .fillMaxWidth()
+                    .clickable(enabled = track != null) {
+                        track?.albumId?.let { albumId ->
+                            nav.pushPage(AppPage.Album(albumId))
+                            nav.changePlayerState(PlayerSheet.Collapsed)
+                        }
+                    }
+                    .padding(horizontal = 16.dp),
+                style = AppTextStyles.fullTitle,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                track?.artist.orEmpty(),
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = track != null) {
+                        track?.artistId?.let { artistId ->
+                            nav.pushPage(AppPage.Artist(artistId))
+                            nav.changePlayerState(PlayerSheet.Collapsed)
+                        }
+                    }
+                    .padding(horizontal = 16.dp),
+                style = AppTextStyles.fullSubtitle,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(20.dp))
+            SeekBar(
+                progress = { progressOf(position.value, duration) },
+                played = AppColors.primary,
+                onSeek = { player.seekTo(duration * it.toDouble()) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = SheetEdgeInset),
+            )
+            Row(Modifier.fillMaxWidth().padding(horizontal = SheetEdgeInset)) {
+                ElapsedText(position, AppTextStyles.listSubtitle, Modifier.weight(1f))
+                Text(
+                    formatDuration(duration),
+                    style = AppTextStyles.listSubtitle,
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.End,
                 )
             }
-            TransportButton(AppIcons.SkipNext, "Next", TransportIcon, AppColors.primary) {
-                player.next()
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TransportButton(AppIcons.SkipPrevious, "Previous", TransportIcon, AppColors.primary) {
+                    player.previous()
+                }
+                Box(
+                    Modifier
+                        .size(PlayButtonSize)
+                        .clip(CircleShape)
+                        .background(AppColors.primary)
+                        .clickable { if (playing) player.pause() else player.play() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (playing) AppIcons.Pause else AppIcons.PlayArrow,
+                        contentDescription = if (playing) "Pause" else "Play",
+                        Modifier.size(PlayIcon),
+                        tint = AppColors.background,
+                    )
+                }
+                TransportButton(AppIcons.SkipNext, "Next", TransportIcon, AppColors.primary) {
+                    player.next()
+                }
             }
+            Box(Modifier.weight(1f))
         }
-        Box(Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun FullCover(item: MediaItem?, library: MediaLibrary, modifier: Modifier) {
+private fun Backdrop(item: MediaItem?, library: MediaLibrary) {
+    val image = rememberImage(rememberCover(item, library, BackdropPixels)) ?: return
+    val width = LocalConfiguration.current.screenWidthDp.dp * BackdropScale
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        Box(
+            Modifier
+                .requiredWidth(width)
+                .aspectRatio(1f)
+                .graphicsLayer { alpha = BackdropAlpha }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        Brush.verticalGradient(listOf(Color.White, Color.Transparent)),
+                        blendMode = BlendMode.DstIn,
+                    )
+                },
+        ) {
+            Image(
+                bitmap = image,
+                contentDescription = null,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        renderEffect = BlurEffect(BackdropSigma, BackdropSigma, TileMode.Mirror)
+                    },
+                contentScale = ContentScale.Crop,
+            )
+        }
+    }
+}
+
+@Composable
+private fun rememberImage(art: CoverArt): ImageBitmap? {
+    val bitmap = (art as? CoverArt.Ready)?.bitmap
+    return remember(bitmap) { bitmap?.asImageBitmap() }
+}
+
+@Composable
+private fun FullCover(track: MediaItem?, library: MediaLibrary, modifier: Modifier) {
     val pixels = with(LocalDensity.current) {
         LocalConfiguration.current.screenWidthDp.dp.roundToPx()
     }
-    val art = rememberCover(item, library, pixels)
+    val art = rememberCover(track, library, pixels)
+    val image = rememberImage(art)
     Box(
         modifier.clip(RoundedCornerShape(AppSizes.fullArtCorner)).background(AppColors.placeholder),
         contentAlignment = Alignment.Center,
     ) {
-        when (art) {
-            is CoverArt.Ready -> Image(
-                bitmap = remember(art.bitmap) { art.bitmap.asImageBitmap() },
+        when {
+            image != null -> Image(
+                bitmap = image,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
             )
 
-            CoverArt.Missing -> Icon(
+            art is CoverArt.Missing -> Icon(
                 AppIcons.Album,
                 contentDescription = null,
                 tint = AppColors.secondary,
                 modifier = Modifier.fillMaxSize(0.4f),
             )
-
-            CoverArt.Loading -> Unit
         }
     }
 }
