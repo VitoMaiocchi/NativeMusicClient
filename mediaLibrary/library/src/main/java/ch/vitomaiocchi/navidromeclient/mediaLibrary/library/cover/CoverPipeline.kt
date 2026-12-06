@@ -6,7 +6,7 @@ Any AI/agent may delete or edit this file at will.
 This file may not contain any comments except this one.
 
 What this file does:
-Serves cover art from a byte-bounded bitmap cache, rounds request sizes into shared buckets, dedupes concurrent requests for the same cover, runs at most four requests newest-first and cancels the ones nobody collects.
+Serves cover art from a byte-bounded bitmap cache, rounds request sizes into shared buckets, dedupes concurrent requests for the same cover, runs a bounded number of requests newest-first and cancels the ones nobody collects.
 */
 
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cover
@@ -23,7 +23,6 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -36,6 +35,7 @@ internal class CoverPipeline(
     private val resolve: suspend (MediaItem, Int) -> CoverArt,
 ) {
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val cache = BitmapByteCache(cacheBytes)
     private val scheduler = LifoScheduler(maxConcurrent)
     private val lock = Any()
@@ -45,7 +45,8 @@ internal class CoverPipeline(
     fun stream(item: MediaItem, size: Int): Flow<CoverArt> {
         val bucket = bucketSize(size)
         val key = "${item.coverArt}|$bucket"
-        cache.get(key)?.let { return flowOf(CoverArt.Ready(it)) }
+        val held = cache.get(key)
+        if (held != null) return flowOf(CoverArt.Ready(held))
         if (recentlyMissing(key)) return flowOf(CoverArt.Missing)
         return load(key, item, bucket)
     }
@@ -77,8 +78,7 @@ internal class CoverPipeline(
             held.refs++
             held
         } else {
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            Request(scope.async { run(key, item, bucket) }, scope).also {
+            Request(scope.async { run(key, item, bucket) }).also {
                 it.refs = 1
                 inFlight[key] = it
             }
@@ -93,14 +93,12 @@ internal class CoverPipeline(
             true
         }
         if (!last) return
-        if (!request.deferred.isCompleted) coverLog("cover cancelled $key")
-        request.scope.cancel()
+        request.deferred.cancel()
     }
 
     private suspend fun run(key: String, item: MediaItem, bucket: Int): CoverArt {
-        scheduler.acquire(key)
+        scheduler.acquire()
         try {
-            coverLog("cover started $key")
             val art = try {
                 resolve(item, bucket)
             } catch (e: CancellationException) {
@@ -135,7 +133,7 @@ internal class CoverPipeline(
         }
     }
 
-    private class Request(val deferred: Deferred<CoverArt>, val scope: CoroutineScope) {
+    private class Request(val deferred: Deferred<CoverArt>) {
         var refs = 0
     }
 }
@@ -181,7 +179,7 @@ private class BitmapByteCache(private val maxBytes: Int) {
 
 private class LifoScheduler(private val maxConcurrent: Int) {
 
-    private class Ticket(val key: String) {
+    private class Ticket {
         val granted = CompletableDeferred<Unit>()
     }
 
@@ -189,13 +187,13 @@ private class LifoScheduler(private val maxConcurrent: Int) {
     private val waiting = ArrayDeque<Ticket>()
     private var active = 0
 
-    suspend fun acquire(key: String) {
+    suspend fun acquire() {
         val ticket = synchronized(lock) {
             if (active < maxConcurrent) {
                 active++
                 null
             } else {
-                Ticket(key).also { waiting.addLast(it) }
+                Ticket().also { waiting.addLast(it) }
             }
         } ?: return
         try {
@@ -205,7 +203,7 @@ private class LifoScheduler(private val maxConcurrent: Int) {
                 waiting.remove(ticket)
                 ticket.granted.isCompleted
             }
-            if (granted) release() else coverLog("cover cancelled $key (waiting)")
+            if (granted) release()
             throw e
         }
     }
@@ -221,11 +219,5 @@ private class LifoScheduler(private val maxConcurrent: Int) {
     }
 }
 
-private const val DEFAULT_CONCURRENCY = 4
+private const val DEFAULT_CONCURRENCY = 8
 private const val DEFAULT_CACHE_BYTES = 32 * 1024 * 1024
-private const val TAG = "CoverPipeline"
-
-private fun coverLog(message: String) {
-    val logged = runCatching { android.util.Log.d(TAG, message) }.isSuccess
-    if (!logged) println("$TAG: $message")
-}

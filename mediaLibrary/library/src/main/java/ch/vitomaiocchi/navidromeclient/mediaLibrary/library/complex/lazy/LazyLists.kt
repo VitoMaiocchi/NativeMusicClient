@@ -21,13 +21,14 @@ internal class EntryCache<V>(private val capacity: Int = DEFAULT_ENTRY_CACHE) {
 
     private val lock = Any()
 
-    private val entries = object : LinkedHashMap<Int, V>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, V>?): Boolean =
-            size > capacity
-    }
+    private val entries = HashMap<Int, V>(32)
 
     fun get(index: Int, create: () -> V): V = synchronized(lock) {
-        entries[index] ?: create().also { entries[index] = it }
+        entries[index]?.let { return it }
+        create().also {
+            if (entries.size >= capacity) entries.clear()
+            entries[index] = it
+        }
     }
 }
 

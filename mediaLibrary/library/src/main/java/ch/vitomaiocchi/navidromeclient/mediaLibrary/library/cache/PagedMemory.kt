@@ -18,12 +18,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -31,7 +31,9 @@ import kotlinx.coroutines.withContext
 internal const val PAGE_SIZE = 50
 
 private const val TOTAL_TTL_NS = 1_000_000_000L
+private const val REFRESH_INTERVAL_NS = 5_000_000_000L
 private const val MAX_CACHED_PAGES = 64
+private const val MAX_BACKGROUND_FETCHES = 4
 
 internal class PagedMemory<T : Any>(
     val key: String,
@@ -66,6 +68,10 @@ internal class PagedMemory<T : Any>(
     private val failed = HashSet<Int>()
     private val resolved = HashSet<Int>()
     private val inFlight = HashMap<Int, Request>()
+    private val background = HashSet<Int>()
+
+    @Volatile
+    private var refreshedAt = 0L
 
     @Volatile
     private var epoch = 0L
@@ -77,6 +83,8 @@ internal class PagedMemory<T : Any>(
     private class Request(val deferred: Deferred<Unit>) {
         var refs = 0
     }
+
+    fun knownTotal(): Int? = knownTotal
 
     fun peek(index: Int): T? {
         if (index < 0) return null
@@ -145,7 +153,10 @@ internal class PagedMemory<T : Any>(
         return out
     }
 
-    suspend fun refresh() {
+    suspend fun refresh(force: Boolean = false) {
+        val now = System.nanoTime()
+        if (!force && now - refreshedAt < REFRESH_INTERVAL_NS) return
+        refreshedAt = now
         while (true) {
             val request = lock.withLock {
                 val held = refreshRequest
@@ -183,13 +194,17 @@ internal class PagedMemory<T : Any>(
         val page = index / PAGE_SIZE
         while (true) {
             val request = lock.withLock {
-                if (!needsFetch(page)) return
-                val held = inFlight[page]
+                val held = pages[page]
                 if (held != null) {
-                    held.refs++
-                    held
+                    scheduleRemoteLocked(page)
+                    return
+                }
+                val running = inFlight[page]
+                if (running != null) {
+                    running.refs++
+                    running
                 } else {
-                    Request(scope.async { fetch(page) }).also {
+                    Request(scope.async { fetchLocal(page) }).also {
                         it.refs = 1
                         inFlight[page] = it
                     }
@@ -197,11 +212,27 @@ internal class PagedMemory<T : Any>(
             }
             try {
                 request.deferred.await()
+                lock.withLock { scheduleRemoteLocked(page) }
                 return
             } catch (e: CancellationException) {
                 if (!currentCoroutineContext().isActive) throw e
             } finally {
                 releasePage(page, request)
+            }
+        }
+    }
+
+    private fun scheduleRemoteLocked(page: Int) {
+        if (!needsRemote(page) || !background.add(page)) return
+        if (background.size > MAX_BACKGROUND_FETCHES) {
+            background.remove(page)
+            return
+        }
+        scope.launch {
+            try {
+                fetchRemote(page)
+            } finally {
+                lock.withLock { background.remove(page) }
             }
         }
     }
@@ -230,7 +261,7 @@ internal class PagedMemory<T : Any>(
         if (cancelled) request.deferred.cancel()
     }
 
-    private fun needsFetch(page: Int): Boolean =
+    private fun needsRemote(page: Int): Boolean =
         page !in failed && page !in resolved && pages[page]?.remote != true
 
     private fun publishLocked() {
@@ -259,6 +290,7 @@ internal class PagedMemory<T : Any>(
                 pages.keys.filter { it != 0 }.forEach { pages.remove(it) }
                 resolved.clear()
                 inFlight.clear()
+                background.clear()
                 epoch++
                 fileLocked(0, remote)
             } else {
@@ -305,36 +337,33 @@ internal class PagedMemory<T : Any>(
         return pages.keys.any { it >= page }
     }
 
-    private suspend fun fetch(page: Int) {
+    private suspend fun fetchLocal(page: Int) {
+        val started = epoch
+        val items = attempt { localPage(page * PAGE_SIZE, PAGE_SIZE) }.getOrNull() ?: return
+        lock.withLock {
+            if (epoch == started && pages[page] == null) {
+                pages[page] = Page(items, local = true)
+                publishLocked()
+            }
+        }
+    }
+
+    private suspend fun fetchRemote(page: Int) {
         val started = epoch
         val offset = page * PAGE_SIZE
-        coroutineScope {
-            val fromLocal = async { attempt { localPage(offset, PAGE_SIZE) } }
-            val fromRemote = async { attempt { remotePage(offset, PAGE_SIZE) } }
-
-            fromLocal.await().getOrNull()?.let { items ->
-                lock.withLock {
-                    if (epoch == started && pages[page] == null) {
-                        pages[page] = Page(items, local = true)
-                        publishLocked()
-                    }
-                }
+        val answer = attempt { remotePage(offset, PAGE_SIZE) }
+        when {
+            answer.isFailure -> lock.withLock {
+                if (epoch == started) failed += page
             }
 
-            val answer = fromRemote.await()
-            when {
-                answer.isFailure -> lock.withLock {
-                    if (epoch == started) failed += page
-                }
+            answer.getOrNull() == null -> lock.withLock {
+                if (epoch == started) resolved += page
+            }
 
-                answer.getOrNull() == null -> lock.withLock {
-                    if (epoch == started) resolved += page
-                }
-
-                else -> {
-                    applyRemote(offset, answer.getOrNull()!!, started)
-                    if (epoch == started) attempt { onRemote() }
-                }
+            else -> {
+                applyRemote(offset, answer.getOrNull()!!, started)
+                if (epoch == started) attempt { onRemote() }
             }
         }
     }
@@ -367,10 +396,10 @@ internal class PagedMemory<T : Any>(
         var dirty = false
         var at = 0
         do {
-            val chunk = remote.items.subList(at, minOf(at + PAGE_SIZE, remote.items.size)).toList()
+            val chunk = remote.items.subList(at, minOf(at + PAGE_SIZE, remote.items.size))
             val current = pages[page]
             if (current == null || current.items != chunk) {
-                pages[page] = Page(chunk, remote = true)
+                pages[page] = Page(chunk.toList(), remote = true)
                 dirty = true
             } else {
                 pages[page] = current.copy(remote = true)

@@ -36,6 +36,7 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.ConnectivityMon
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.toApi
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -73,13 +74,15 @@ class MediaRepositoryImpl(
     override fun offline(): Flow<Boolean> = sharedOffline
 
     @Suppress("UNCHECKED_CAST")
-    override fun <T : MediaItem> getList(list: AbstractList<T>): Flow<LazyList<T>> =
-        (when (list) {
+    override fun <T : MediaItem> getList(list: AbstractList<T>): Flow<LazyList<T>> {
+        val rows = when (list) {
             is TrackList -> complex.tracks(list)
             is AlbumList -> complex.albums(list)
             is ArtistList -> complex.artists(list)
             PlaylistList -> complex.playlists()
-        } as Flow<LazyList<T>>).withCurrentOfflineList()
+        } as Flow<LazyList<T>>
+        return if (list is TrackList) rows.withCurrentOfflineList() else rows
+    }
 
     @Suppress("UNCHECKED_CAST")
     override fun <T : MediaItem> getItem(id: String): Flow<T?> =
@@ -138,19 +141,18 @@ class MediaRepositoryImpl(
     }
 
     private fun <T : MediaItem> Flow<T?>.withCurrentOfflineItem(): Flow<T?> = channelFlow {
-        val latest = MutableStateFlow<ItemValue<T?>?>(null)
-        val updates = launch(start = CoroutineStart.UNDISPATCHED) {
-            offlineUpdates.collect {
-                latest.value?.let { send(it.value?.withCurrentOfflineFlag()) }
-            }
-        }
+        var updates: Job? = null
         try {
-            this@withCurrentOfflineItem.collect {
-                latest.value = ItemValue(it)
-                send(it?.withCurrentOfflineFlag())
+            this@withCurrentOfflineItem.collect { value ->
+                if (updates == null && value is Track) {
+                    updates = launch(start = CoroutineStart.UNDISPATCHED) {
+                        offlineUpdates.collect { send(value.withCurrentOfflineFlag()) }
+                    }
+                }
+                send(value?.withCurrentOfflineFlag())
             }
         } finally {
-            updates.cancel()
+            updates?.cancel()
         }
     }
 
@@ -194,21 +196,24 @@ class MediaRepositoryImpl(
         override fun peek(): T? = delegate.peek()?.withKnownOfflineFlag()
 
         override fun observe(): Flow<T?> = channelFlow {
-            val updates = launch(start = CoroutineStart.UNDISPATCHED) {
-                offlineUpdates.collect {
-                    val known = delegate.peek() ?: return@collect
-                    send(known.withCurrentOfflineFlag())
-                }
-            }
+            var updates: Job? = null
             try {
-                delegate.observe().collect { send(it?.withCurrentOfflineFlag()) }
+                delegate.observe().collect { value ->
+                    if (updates == null && value is Track) {
+                        updates = launch(start = CoroutineStart.UNDISPATCHED) {
+                            offlineUpdates.collect {
+                                val known = delegate.peek() ?: return@collect
+                                send(known.withCurrentOfflineFlag())
+                            }
+                        }
+                    }
+                    send(value?.withCurrentOfflineFlag())
+                }
             } finally {
-                updates.cancel()
+                updates?.cancel()
             }
         }
     }
-
-    private class ItemValue<T>(val value: T)
 
     @Suppress("UNCHECKED_CAST")
     private fun <T : MediaItem> T.withCurrentOfflineFlag(): T {
@@ -239,7 +244,7 @@ class MediaRepositoryImpl(
 
     private companion object {
         const val OFFLINE_KEEP_ALIVE_MS = 5_000L
-        const val COVER_CONCURRENCY = 4
+        const val COVER_CONCURRENCY = 8
         const val COVER_CACHE_BYTES = 32 * 1024 * 1024
         const val OFFLINE_LIST_CACHE = 16
         const val OFFLINE_FLAG_CACHE = 1024

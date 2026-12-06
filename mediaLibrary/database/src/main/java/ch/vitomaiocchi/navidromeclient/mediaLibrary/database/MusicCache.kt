@@ -23,14 +23,15 @@ class MusicCache(private val helper: SQLiteOpenHelper) {
     fun <T> query(query: String, args: Array<String>? = null, map: (Row) -> T): List<T> =
         helper.readableDatabase.rawQuery(query, args).use { cursor ->
             val out = ArrayList<T>(cursor.count)
-            val row = Row(cursor)
+            val indices = HashMap<String, Int>(20)
+            val row = Row(cursor, indices)
             while (cursor.moveToNext()) out += map(row)
             out
         }
 
     fun <T> queryFirst(query: String, args: Array<String>? = null, map: (Row) -> T): T? =
         helper.readableDatabase.rawQuery(query, args).use { cursor ->
-            if (cursor.moveToFirst()) map(Row(cursor)) else null
+            if (cursor.moveToFirst()) map(Row(cursor, HashMap(20))) else null
         }
 
     fun replace(table: String, values: ContentValues) {
@@ -98,9 +99,10 @@ class MusicCache(private val helper: SQLiteOpenHelper) {
     }
 }
 
-class Row internal constructor(private val cursor: Cursor) {
-
-    private val indices = HashMap<String, Int>(16)
+class Row internal constructor(
+    private val cursor: Cursor,
+    private val indices: MutableMap<String, Int> = HashMap(16),
+) {
 
     fun text(column: String): String = cursor.getString(index(column))
 

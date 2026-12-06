@@ -53,7 +53,7 @@ internal class Complex(
     }
 
     suspend fun refreshTracks(trackList: TrackList) {
-        loader.memory(trackList)?.refresh()
+        loader.memory(trackList)?.refresh(force = true)
     }
 
     fun albums(albumList: AlbumList): Flow<LazyList<ApiAlbum>> {
@@ -62,7 +62,7 @@ internal class Complex(
     }
 
     suspend fun refreshAlbums(albumList: AlbumList) {
-        albumsMemory(albumList).refresh()
+        albumsMemory(albumList).refresh(force = true)
     }
 
     fun artists(artistList: ArtistList): Flow<LazyList<ApiArtist>> {
@@ -71,7 +71,7 @@ internal class Complex(
     }
 
     suspend fun refreshArtists(artistList: ArtistList) {
-        artistsMemory(artistList).refresh()
+        artistsMemory(artistList).refresh(force = true)
     }
 
     private var playlistRows: List<LibPlaylist>? = null

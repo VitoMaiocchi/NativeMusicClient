@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 
@@ -45,8 +46,10 @@ internal fun <T : Any, R : Any> PagedMemory<T>.asLazyList(
     }
 }.flowOn(Dispatchers.IO)
 
-private suspend fun <T : Any, R : Any> PagedMemory<T>.build(map: (T) -> R): LazyList<R> =
-    LambdaLazyList(total()) { index -> PagedEntry(index, map, this) }
+private suspend fun <T : Any, R : Any> PagedMemory<T>.build(map: (T) -> R): LazyList<R> {
+    val size = knownTotal() ?: total()
+    return LambdaLazyList(size) { index -> PagedEntry(index, map, this) }
+}
 
 private class PagedEntry<T : Any, R : Any>(
     private val index: Int,
@@ -63,15 +66,14 @@ private class PagedEntry<T : Any, R : Any>(
         return map(row).also { value = it }
     }
 
-    override fun observe(): Flow<R?> = flow {
-        peek()?.let {
-            emit(it)
-            return@flow
-        }
-        emit(null)
-        val row = memory.itemAt(index) ?: return@flow
-        val mapped = map(row)
-        value = mapped
-        emit(mapped)
-    }.distinctUntilChanged().flowOn(Dispatchers.IO)
+    override fun observe(): Flow<R?> {
+        peek()?.let { return flowOf(it) }
+        return flow {
+            emit(null)
+            val row = memory.itemAt(index) ?: return@flow
+            val mapped = map(row)
+            value = mapped
+            emit(mapped)
+        }.distinctUntilChanged().flowOn(Dispatchers.IO)
+    }
 }
