@@ -1,12 +1,12 @@
 /*
 Type III File
-This file is completly AI slop. Its function is not guaranteed.
+This file is completely AI slop. Its function is not guaranteed.
 Any AI/agent may delete or edit this file at will.
 
 This file may not contain any comments except this one.
 
 What this file does:
-Gradle configuration for the database module. It declares the Android library and the JVM test dependencies used by the SQLite cache tests.
+Gradle configuration for the database module: the LibraryCache implementation.
 */
 
 plugins {
@@ -29,32 +29,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-
-    testOptions {
-        unitTests {
-            isIncludeAndroidResources = true
-            all { test ->
-                test.jvmArgs(
-                    "--add-opens=java.base/java.lang=ALL-UNNAMED",
-                    "--add-opens=java.base/java.util=ALL-UNNAMED",
-                    "--add-opens=java.base/java.io=ALL-UNNAMED",
-                    "--add-opens=java.base/java.lang.invoke=ALL-UNNAMED",
-                    "--add-opens=java.base/java.lang.reflect=ALL-UNNAMED",
-                    "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
-                    "--add-opens=java.base/jdk.internal.misc=ALL-UNNAMED",
-                    "--add-opens=java.base/java.util.concurrent=ALL-UNNAMED",
-                    "--add-opens=java.base/java.net=ALL-UNNAMED",
-                    "--add-opens=java.base/java.text=ALL-UNNAMED",
-                )
-            }
-        }
-    }
 }
 
 dependencies {
     implementation(project(":mediaLibrary:interfaces"))
-
-    testImplementation(libs.junit)
-    testImplementation(libs.robolectric)
-    testImplementation(libs.kotlinx.coroutines.test)
 }

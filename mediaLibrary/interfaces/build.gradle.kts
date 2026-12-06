@@ -1,11 +1,15 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 plugins {
     alias(libs.plugins.android.library)
 }
 
-// The internal contract layer of the mediaLibrary tree: the domain rows every
-// part agrees on, and the two seams (RemoteLibrary, LocalLibrary). It depends on
-// no other mediaLibrary subproject, so network, database and library can all see
-// it without a cycle - and nothing outside :mediaLibrary can see it at all.
 android {
     namespace = "ch.vitomaiocchi.navidromeclient.mediaLibrary.interfaces"
     compileSdk {
@@ -25,7 +29,5 @@ android {
 }
 
 dependencies {
-    // SortType / SortOrder are the vocabulary the seams speak.
     api(project(":interfaces"))
-    api(libs.kotlinx.coroutines.core)
 }

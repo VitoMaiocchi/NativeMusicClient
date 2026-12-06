@@ -26,17 +26,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-
-    testOptions {
-        unitTests.isReturnDefaultValues = true
-    }
 }
 
 dependencies {
-    api(project(":interfaces"))
-    api(project(":player:interfaces"))
+    implementation(project(":interfaces"))
+    implementation(project(":player:interfaces"))
+    implementation(project(":player:playback"))
     implementation(project(":player:queue"))
     implementation(project(":player:store"))
-    implementation(project(":player:playback"))
-    implementation(libs.kotlinx.coroutines.core)
 }

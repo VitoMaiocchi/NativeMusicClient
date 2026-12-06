@@ -1,9 +1,15 @@
+/*
+Type II File
+Both humans and (AI/autonomous agents) may modify this file.
+However all AI changes must be kept to an absolute minimum.
+AI agents may not write or modify any comments. Any AI code
+must be written in a way where it is understandable without comments.
+*/
+
 plugins {
     alias(libs.plugins.android.library)
 }
 
-// The contract layer. Depends on no other project module, so every other module
-// can depend on it without creating a cycle.
 android {
     namespace = "ch.vitomaiocchi.navidromeclient.interfaces"
     compileSdk {
@@ -23,8 +29,5 @@ android {
 }
 
 dependencies {
-    // PagingData and Flow appear in MediaLibrary's signatures, so they are part of
-    // this module's public API and must be exposed to consumers.
-    api(libs.androidx.paging.common)
     api(libs.kotlinx.coroutines.core)
 }

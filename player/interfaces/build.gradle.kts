@@ -30,5 +30,4 @@ android {
 
 dependencies {
     api(project(":interfaces"))
-    api(libs.kotlinx.coroutines.core)
 }
