@@ -33,4 +33,6 @@ android {
 
 dependencies {
     implementation(project(":player:interfaces"))
+
+    testImplementation(libs.junit)
 }

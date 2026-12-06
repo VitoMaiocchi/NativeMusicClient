@@ -33,4 +33,7 @@ android {
 
 dependencies {
     implementation(project(":mediaLibrary:interfaces"))
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

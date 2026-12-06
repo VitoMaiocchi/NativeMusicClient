@@ -12,18 +12,10 @@ SUBSONIC_USER=username
 SUBSONIC_PASSWORD=password
 ```
 
-The library and the player can each be replaced by a fast local fake:
-
-```
-DUMMY_LIBRARY=true
-DUMMY_PLAYER=true
-```
-
-`DUMMY_LIBRARY` serves 400 fake albums and 4000 fake tracks with unique
-generated covers. `DUMMY_PLAYER` keeps the queue in memory and synthesizes
-audio instead of decoding it. Either flag can be enabled on its own, which
-makes it easy to tell whether a problem comes from the UI, the library or
-the player.
+The flags `DUMMY_LIBRARY` and `DUMMY_PLAYER` can also be set in `credentials.env`.
+They currently do nothing. They are meant to replace the library and the player
+by a fast local fake, which makes it easy to tell whether a problem comes from
+the UI, the library or the player.
 
 ## Architecture
 
@@ -48,9 +40,14 @@ Modules with submodules follow the same pattern: the module itself only contains
 glue code that builds the submodules and hands the result to the app.
 One submodule implements the top level interface using only the submodule interfaces.
 
+Every Type III submodule has a `README.md` that specifies what it implements, how,
+which libraries to use and what it must do to perform well. The README is part of the
+specification and may only be edited by humans.
+
 #### App - Type II
 
-Depends on all modules and combines them into a usable app.
+Glue code only. The Application creates the Media Library and the Player once at startup
+and the Activity hands them to the UI. The app never sees any submodule.
 
 Dependencies: Interfaces, Media Library, Player, User Interface
 

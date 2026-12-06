@@ -11,6 +11,7 @@ MediaLibrary implementation combining remote, cache, covers and offline audio, i
 
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library
 
+import android.content.Context
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Artist
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlin.time.Duration
 
 class CachedMediaLibrary(
+    context: Context,
     remote: RemoteLibrary,
     cache: LibraryCache,
     covers: CoverStore,

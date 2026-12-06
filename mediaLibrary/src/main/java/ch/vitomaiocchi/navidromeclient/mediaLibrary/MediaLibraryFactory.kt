@@ -25,6 +25,7 @@ data class BackendCredentials(
 fun createMediaLibrary(context: Context, credentials: BackendCredentials): MediaLibrary {
     val remote = SubsonicRemoteLibrary(context, credentials.baseUrl, credentials.username, credentials.password)
     return CachedMediaLibrary(
+        context = context,
         remote = remote,
         cache = SqliteLibraryCache(context),
         covers = DiskCoverStore(context, remote),
