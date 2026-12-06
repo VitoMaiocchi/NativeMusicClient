@@ -17,7 +17,6 @@ import android.os.Looper
 import androidx.media3.session.MediaSession
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
 import ch.vitomaiocchi.navidromeclient.player.PlayerSessionService
@@ -59,25 +58,22 @@ class MediaSessionHost(
         SessionRegistry.publish(session)
         syncJob = scope.launch(Dispatchers.Main.immediate) {
             launch {
-                combine(
-                    player.state,
-                    player.currentTrack,
-                    player.duration,
-                    player.queue,
-                    ::Snapshot,
-                ).distinctUntilChanged().collect { snapshot ->
-                    sessionPlayer.update(
-                        snapshot.state,
-                        snapshot.current,
-                        snapshot.duration,
-                        snapshot.queue,
-                    )
-                    if (snapshot.state == PlayerState.PLAYING && !serviceStarted) {
-                        serviceStarted = true
-                        PlayerSessionService.start(appContext)
+                combine(player.state, player.queue, ::Snapshot)
+                    .distinctUntilChanged()
+                    .collect { snapshot ->
+                        val current = snapshot.queue.current
+                        sessionPlayer.update(
+                            snapshot.state,
+                            current,
+                            current?.duration ?: Duration.ZERO,
+                            snapshot.queue,
+                        )
+                        if (snapshot.state == PlayerState.PLAYING && !serviceStarted) {
+                            serviceStarted = true
+                            PlayerSessionService.start(appContext)
+                        }
+                        if (snapshot.state == PlayerState.STOPPED) serviceStarted = false
                     }
-                    if (snapshot.state == PlayerState.STOPPED) serviceStarted = false
-                }
             }
             launch {
                 player.position
@@ -119,8 +115,6 @@ class MediaSessionHost(
 
     private data class Snapshot(
         val state: PlayerState,
-        val current: Track?,
-        val duration: Duration,
         val queue: Queue,
     )
 

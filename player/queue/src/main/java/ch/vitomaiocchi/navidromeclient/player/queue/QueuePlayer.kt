@@ -50,7 +50,7 @@ class QueuePlayer(
 
     private var state = QueueState()
 
-    private var pendingWrite: PersistedQueue? = null
+    private var pendingWrite: QueueState? = null
 
     private var writeJob: Job? = null
 
@@ -148,40 +148,42 @@ class QueuePlayer(
     }
 
     private fun scheduleWrite(next: QueueState) {
-        pendingWrite = next.toPersisted()
+        pendingWrite = next
         if (writeJob?.isActive == true) return
         writeJob = scope.launch {
-            delay(WRITE_DEBOUNCE_MS)
-            val task = synchronized(lock) { pendingWrite.also { pendingWrite = null } } ?: return@launch
-            try {
-                store.saveQueue(task)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Unit
+            while (true) {
+                delay(WRITE_DEBOUNCE_MS)
+                val snapshot = synchronized(lock) {
+                    pendingWrite.also { pendingWrite = null }
+                } ?: return@launch
+                try {
+                    store.saveQueue(snapshot.toPersisted())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Unit
+                }
             }
         }
     }
 
-    private fun restoreQueue() {
-        scope.launch {
-            val persisted = try {
-                store.loadQueue()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null
-            } ?: return@launch
-            val source = if (persisted.trackList == TrackList.Empty) {
-                null
-            } else {
-                fetch(persisted.trackList)
-            }
-            synchronized(lock) {
-                if (generation.get() != 0L) return@launch
-                val restored = restore(persisted, source) ?: return@launch
-                apply(restored, persist = false)
-            }
+    private suspend fun restoreQueue() {
+        val persisted = try {
+            store.loadQueue()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        } ?: return
+        val source = if (persisted.trackList == TrackList.Empty) {
+            null
+        } else {
+            fetch(persisted.trackList)
+        }
+        synchronized(lock) {
+            if (generation.get() != 0L) return
+            val restored = restore(persisted, source) ?: return
+            apply(restored, persist = false)
         }
     }
 

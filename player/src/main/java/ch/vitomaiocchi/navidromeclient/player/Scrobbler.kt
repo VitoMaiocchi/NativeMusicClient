@@ -15,6 +15,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 internal class Scrobbler(
@@ -51,7 +52,7 @@ internal class Scrobbler(
         }
         if (reported || listenedMs < thresholdMs) return
         reported = true
-        scope.launch {
+        scope.launch(Dispatchers.IO) {
             runCatching { library.scrobble(playing, now().milliseconds) }
         }
     }

@@ -72,22 +72,26 @@ internal class ArtworkMetadata(
             loading.remove(track.id)
             cache[track.id] = metadata
         }
-        onLoaded?.invoke(track.id)
+        if (bytes != null) onLoaded?.invoke(track.id)
     }
 
     private suspend fun artworkFor(track: Track): ByteArray? =
         withTimeoutOrNull(ARTWORK_TIMEOUT_MS) {
-            val ready = try {
-                library.coverArt(track, ARTWORK_SIZE).firstOrNull {
-                    it is CoverArt.Ready || it is CoverArt.Missing
-                } as? CoverArt.Ready
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null
-            } ?: return@withTimeoutOrNull null
-            compress(ready.bitmap)
+            withContext(Dispatchers.IO) { artworkBytes(track) }
         }
+
+    private suspend fun artworkBytes(track: Track): ByteArray? {
+        val ready = try {
+            library.coverArt(track, ARTWORK_SIZE).firstOrNull {
+                it is CoverArt.Ready || it is CoverArt.Missing
+            } as? CoverArt.Ready
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        } ?: return null
+        return compress(ready.bitmap)
+    }
 
     private suspend fun compress(bitmap: Bitmap): ByteArray? = runCatching {
         withContext(Dispatchers.Default) {
@@ -108,16 +112,16 @@ internal class ArtworkMetadata(
         .build()
 
     private companion object {
-        const val CACHE_SIZE = 24
+        const val CACHE_SIZE = 12
 
         const val PLAIN_CACHE_SIZE = 256
 
         const val ARTWORK_TIMEOUT_MS = 3_000L
 
-        const val ARTWORK_SIZE = 512
+        const val ARTWORK_SIZE = 256
 
-        const val ARTWORK_QUALITY = 90
+        const val ARTWORK_QUALITY = 85
 
-        const val ARTWORK_BUFFER = 64 * 1024
+        const val ARTWORK_BUFFER = 32 * 1024
     }
 }

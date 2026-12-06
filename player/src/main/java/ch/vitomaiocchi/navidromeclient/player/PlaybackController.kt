@@ -112,6 +112,8 @@ open class PlaybackController(
 
     private var prefetchJob: Job? = null
 
+    private var prefetchId: String? = null
+
     private var retryJob: Job? = null
 
     private var startJob: Job? = null
@@ -137,7 +139,7 @@ open class PlaybackController(
             _state.first { it == PlayerState.PLAYING }
             while (_state.value == PlayerState.PLAYING && playWhenReady && !heldForOffline) {
                 refreshPosition()
-                if (++ticksSincePersist >= PERSIST_TICKS) persistState()
+                if (++ticksSincePersist >= PLAYBACK_SAVE_TICKS) persistState()
                 send(_position.value)
                 delay(POSITION_POLL_MS)
             }
@@ -504,7 +506,12 @@ open class PlaybackController(
             else -> return
         }
         val track = next.peek() ?: return
-        if (cachedRequest(track) != null) return
+        if (cachedRequest(track) != null) {
+            prefetchId = track.id
+            return
+        }
+        if (track.id == prefetchId && prefetchJob?.isActive == true) return
+        prefetchId = track.id
         prefetchJob?.cancel()
         prefetchJob = playerScope.launch {
             val request = requestFor(track) ?: return@launch
@@ -774,7 +781,7 @@ open class PlaybackController(
 
         const val POSITION_KEEP_ALIVE_MS = 5_000L
 
-        const val PERSIST_TICKS = 20
+        const val PLAYBACK_SAVE_TICKS = 40
 
         const val OFFLINE_RETRY_MS = 30_000L
 

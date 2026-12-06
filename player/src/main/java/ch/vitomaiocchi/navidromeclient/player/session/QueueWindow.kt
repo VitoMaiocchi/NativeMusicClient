@@ -27,47 +27,72 @@ internal class QueueWindow(
     private val side: Int = SIDE,
 ) {
 
-    private val items = HashMap<String, SimpleBasePlayer.MediaItemData>()
+    private val items = HashMap<String, SimpleBasePlayer.MediaItemData>(ROWS * 2)
 
-    private val durations = HashMap<String, Long>()
+    private val art = HashSet<String>(ROWS * 2)
+
+    private val durations = HashMap<String, Long>(ROWS * 2)
+
+    private val occurrences = HashMap<String, Int>(ROWS)
+
+    private val rows = ArrayList<Track?>(ROWS)
+
+    private val keptItems = HashMap<String, SimpleBasePlayer.MediaItemData>(ROWS * 2)
+
+    private val keptArt = HashSet<String>(ROWS * 2)
+
+    private val keptDurations = HashMap<String, Long>(ROWS * 2)
 
     fun build(
         queue: Queue,
         current: Track?,
         currentDurationMs: Long,
     ): ImmutableList<SimpleBasePlayer.MediaItemData> {
-        val rows = ArrayList<Track?>(side * 2 + 1)
+        rows.clear()
         current?.let { rows.add(it) }
         append(rows, queue.activeQueue)
         append(rows, queue.passiveQueue)
 
         val built = ImmutableList.builder<SimpleBasePlayer.MediaItemData>()
-        val kept = HashMap<String, SimpleBasePlayer.MediaItemData>(rows.size * 2)
-        val keptDurations = HashMap<String, Long>(rows.size * 2)
-        val occurrences = HashMap<String, Int>()
+        keptItems.clear()
+        keptArt.clear()
+        keptDurations.clear()
+        occurrences.clear()
         for ((index, track) in rows.withIndex()) {
-            val uid: String
-            val item: SimpleBasePlayer.MediaItemData
             if (track == null) {
-                uid = "pending:$index"
-                item = items[uid] ?: placeholder(uid)
-            } else if (index == 0 && current != null) {
-                uid = "current:${track.id}"
-                val duration = currentDurationMs.takeIf { it > 0 }
-                    ?: track.duration.inWholeMilliseconds
-                item = items[uid]?.takeIf { durations[uid] == duration }
-                    ?: mediaItem(track, uid, duration, loadArtwork = true)
-                keptDurations[uid] = duration
-            } else {
-                val occurrence = (occurrences[track.id] ?: 0).also { occurrences[track.id] = it + 1 }
-                uid = "queue:${track.id}#$occurrence"
-                item = items[uid] ?: mediaItem(track, uid, 0)
+                val uid = "pending:$index"
+                val item = items[uid] ?: placeholder(uid)
+                keptItems[uid] = item
+                built.add(item)
+                continue
             }
-            kept[uid] = item
+            if (index == 0 && current != null) {
+                val uid = "current:${track.id}"
+                val metadata = metadataFor(track, true)
+                val duration = currentDurationMs.takeIf { it > 0 } ?: track.duration.inWholeMilliseconds
+                val existing = items[uid]
+                val hasArt = metadata.artworkData != null
+                val item = if (existing != null && durations[uid] == duration && art.contains(uid) == hasArt) {
+                    existing
+                } else {
+                    mediaItem(track, uid, duration, metadata)
+                }
+                if (hasArt) keptArt.add(uid)
+                keptDurations[uid] = duration
+                keptItems[uid] = item
+                built.add(item)
+                continue
+            }
+            val occurrence = (occurrences[track.id] ?: 0).also { occurrences[track.id] = it + 1 }
+            val uid = "queue:${track.id}#$occurrence"
+            val item = items[uid] ?: mediaItem(track, uid, 0, metadataFor(track, false))
+            keptItems[uid] = item
             built.add(item)
         }
         items.clear()
-        items.putAll(kept)
+        items.putAll(keptItems)
+        art.clear()
+        art.addAll(keptArt)
         durations.clear()
         durations.putAll(keptDurations)
         return built.build()
@@ -89,9 +114,8 @@ internal class QueueWindow(
         track: Track,
         uid: String,
         knownDurationMs: Long,
-        loadArtwork: Boolean = false,
+        metadata: MediaMetadata,
     ): SimpleBasePlayer.MediaItemData {
-        val metadata = metadataFor(track, loadArtwork)
         val duration = (knownDurationMs.takeIf { it > 0 } ?: track.duration.inWholeMilliseconds)
             .let { if (it > 0) it * 1_000 else C.TIME_UNSET }
         return SimpleBasePlayer.MediaItemData.Builder(uid)
@@ -104,5 +128,7 @@ internal class QueueWindow(
 
     private companion object {
         const val SIDE = 20
+
+        const val ROWS = SIDE * 2 + 1
     }
 }

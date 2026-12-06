@@ -11,7 +11,9 @@ The Player the MediaSession sees. It exposes the queue as a read-only timeline a
 
 package ch.vitomaiocchi.navidromeclient.player.session
 
+import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player as Media3Player
@@ -38,7 +40,23 @@ internal class QueueSessionPlayer(
     private var current: Track? = null
     private var queue: Queue? = null
     private var durationMs: Long = 0
+
+    @Volatile
     private var positionMs: Long = 0
+
+    @Volatile
+    private var positionAnchorMs: Long = SystemClock.elapsedRealtime()
+
+    @Volatile
+    private var advancing: Boolean = false
+
+    private val livePosition = SimpleBasePlayer.PositionSupplier {
+        val base = positionMs
+        if (!advancing) base else clampPosition(base + (SystemClock.elapsedRealtime() - positionAnchorMs))
+    }
+
+    private fun positionSupplier(): SimpleBasePlayer.PositionSupplier =
+        if (advancing) livePosition else SimpleBasePlayer.PositionSupplier.getConstant(positionMs)
 
     private var playlistQueue: Queue? = null
     private var playlistCurrentId: String? = null
@@ -52,6 +70,13 @@ internal class QueueSessionPlayer(
     private var currentIndexInPlaylist: Int = C.INDEX_UNSET
 
     private var state: State = buildState()
+
+    private val refreshHandler = Handler(applicationLooper)
+
+    private val refreshTask = Runnable {
+        state = buildState(rebuildPlaylist = true)
+        invalidateState()
+    }
 
     fun update(
         playbackState: PlayerState,
@@ -68,6 +93,9 @@ internal class QueueSessionPlayer(
             return
         }
         this.playbackState = playbackState
+        val wasAdvancing = advancing
+        this.advancing = playbackState == PlayerState.PLAYING
+        if (advancing && !wasAdvancing) positionAnchorMs = SystemClock.elapsedRealtime()
         this.current = current
         this.durationMs = nextDurationMs
         this.queue = queue
@@ -78,9 +106,13 @@ internal class QueueSessionPlayer(
     fun updatePosition(position: Duration) {
         val next = clampPosition(position.inWholeMilliseconds)
         if (next == positionMs) return
+        val jumped = kotlin.math.abs(next - livePosition.get()) > SEEK_TOLERANCE_MS
         positionMs = next
-        state = buildState()
-        invalidateState()
+        positionAnchorMs = SystemClock.elapsedRealtime()
+        if (jumped || !advancing) {
+            state = buildState()
+            invalidateState()
+        }
     }
 
     private fun clampPosition(value: Long): Long {
@@ -89,8 +121,8 @@ internal class QueueSessionPlayer(
     }
 
     fun refreshTimeline() {
-        state = buildState(rebuildPlaylist = true)
-        invalidateState()
+        refreshHandler.removeCallbacks(refreshTask)
+        refreshHandler.post(refreshTask)
     }
 
     override fun getState(): State = state
@@ -153,12 +185,10 @@ internal class QueueSessionPlayer(
             .setPlayWhenReady(playing, Media3Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setIsLoading(media3State == Media3Player.STATE_BUFFERING)
             .setCurrentMediaItemIndex(if (playlist.isEmpty()) C.INDEX_UNSET else currentIndex())
-            .setContentPositionMs(SimpleBasePlayer.PositionSupplier.getConstant(clampPosition(positionMs)))
+            .setContentPositionMs(positionSupplier())
 
         if (current != null) {
-            builder.setContentBufferedPositionMs(
-                SimpleBasePlayer.PositionSupplier.getConstant(clampPosition(positionMs)),
-            )
+            builder.setContentBufferedPositionMs(positionSupplier())
         }
         return builder.build()
     }
@@ -170,6 +200,7 @@ internal class QueueSessionPlayer(
     }
 
     private companion object {
+        const val SEEK_TOLERANCE_MS = 1_000L
         val COMMANDS: Media3Player.Commands = Media3Player.Commands.Builder()
             .addAll(
                 Media3Player.COMMAND_PLAY_PAUSE,

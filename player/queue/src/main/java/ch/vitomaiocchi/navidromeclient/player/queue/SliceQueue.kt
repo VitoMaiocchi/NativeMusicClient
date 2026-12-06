@@ -29,6 +29,7 @@ internal data class QueueState(
     val trackList: TrackList = TrackList.Empty,
     val source: LazyList<Track>? = null,
     val current: Track? = null,
+    val currentSlice: TrackListSlice? = null,
     val history: List<QueueSlice> = emptyList(),
     val revision: Long = 0,
 )
@@ -184,24 +185,31 @@ internal fun QueueState.started(
         trackList = trackList,
         source = source,
         current = track,
+        currentSlice = TrackListSlice(chosen, chosen + 1).takeIf { chosen in 0 until source.size },
         history = emptyList(),
         revision = revision + 1,
     )
 }
 
 internal fun QueueState.advanced(index: Int, track: Track): QueueState {
+    val sourceSize = source?.size ?: 0
+    val entered = slices.locate(index)?.let { (slice, offset) ->
+        (slice as? TrackListSlice)?.let { TrackListSlice(it.start + offset, it.start + offset + 1) }
+    }?.takeIf { it.start in 0 until sourceSize }
     val next = slices.removeItemAt(index).normalized()
     val active = if (index < activeSize) activeSize - 1 else activeSize
     val previous = current
     val nextHistory = if (previous == null) {
         history
     } else {
-        (history + QueueTrack(previous)).takeLast(HISTORY_LIMIT)
+        val entry = currentSlice?.takeIf { it.start in 0 until sourceSize } ?: QueueTrack(previous)
+        (history + entry).takeLast(HISTORY_LIMIT)
     }
     return copy(
         slices = next,
         activeSize = active.coerceIn(0, next.itemCount()),
         current = track,
+        currentSlice = entered,
         history = nextHistory,
         revision = revision + 1,
     )
@@ -219,6 +227,7 @@ internal fun QueueState.retreated(track: Track): QueueState {
         slices = slices,
         activeSize = active.coerceIn(0, slices.itemCount()),
         current = track,
+        currentSlice = history.lastOrNull() as? TrackListSlice,
         history = history.dropLast(1),
         revision = revision + 1,
     )
