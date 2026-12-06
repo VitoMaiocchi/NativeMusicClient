@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+Type III File
+This file is completely AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
+
+This file may not contain any comments except this one.
+
+What this file does:
+Declares the permissions network access needs.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+</manifest>

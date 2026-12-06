@@ -16,12 +16,17 @@ import ch.vitomaiocchi.navidromeclient.mediaLibrary.createMediaLibrary
 import ch.vitomaiocchi.navidromeclient.player.createPlayer
 
 class NavidromeApplication : Application() {
-    val mediaLibrary: MediaLibrary by lazy {
-        createMediaLibrary(
+    lateinit var mediaLibrary: MediaLibrary
+        private set
+    lateinit var player: Player
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        mediaLibrary = createMediaLibrary(
             this,
             BackendCredentials(BuildConfig.SUBSONIC_URL, BuildConfig.SUBSONIC_USER, BuildConfig.SUBSONIC_PASSWORD),
         )
+        player = createPlayer(this, mediaLibrary)
     }
-
-    val player: Player by lazy { createPlayer(this, mediaLibrary) }
 }
