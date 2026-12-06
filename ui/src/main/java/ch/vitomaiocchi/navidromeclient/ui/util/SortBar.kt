@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
@@ -40,10 +39,7 @@ private val SortType.label: String
     }
 
 @Composable
-internal fun SortRow(
-    page: AppPage.SortableList,
-    expanded: Float,
-) {
+internal fun SortRow(page: AppPage.SortableList) {
     val selected = page.sortType
     val scroll = rememberScrollState(page.sortScrollOffset)
 
@@ -56,8 +52,7 @@ internal fun SortRow(
             .fillMaxWidth()
             .padding(top = 8.dp)
             .horizontalScroll(scroll)
-            .padding(horizontal = 16.dp)
-            .graphicsLayer { alpha = expanded },
+            .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SortOrder.forEach { type ->

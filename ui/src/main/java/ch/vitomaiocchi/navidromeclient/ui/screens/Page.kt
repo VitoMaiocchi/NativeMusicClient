@@ -190,7 +190,7 @@ private fun Header(
                 Text(title, style = titleStyle, maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp))
         }
 
-        if (searchable != null) SortRow(searchable, expanded)
+        if (searchable != null) SortRow(searchable)
     }
 }
 
