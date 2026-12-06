@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
@@ -50,9 +51,8 @@ internal fun SortRow(page: AppPage.SortableList) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp)
-            .horizontalScroll(scroll)
-            .padding(horizontal = 16.dp),
+            .background(Color.Red)
+            .horizontalScroll(scroll),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SortOrder.forEach { type ->

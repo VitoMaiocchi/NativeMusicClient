@@ -1,6 +1,7 @@
 package ch.vitomaiocchi.navidromeclient.ui.util
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.lerp
@@ -33,7 +35,7 @@ internal fun SearchTitle(
     val style = lerp(AppTextStyles.pageTitle, AppTextStyles.pageTitleBig, expanded)
 
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().background(Color.Blue),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (page.editingQuery) {
