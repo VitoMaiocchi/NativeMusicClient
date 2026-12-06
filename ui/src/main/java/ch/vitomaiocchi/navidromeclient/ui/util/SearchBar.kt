@@ -3,6 +3,7 @@ package ch.vitomaiocchi.navidromeclient.ui.util
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -17,6 +18,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.lerp
+import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
@@ -30,7 +32,10 @@ internal fun SearchTitle(
 ) {
     val style = lerp(AppTextStyles.pageTitle, AppTextStyles.pageTitleBig, expanded)
 
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         if (page.editingQuery) {
             val focus = remember { FocusRequester() }
             LaunchedEffect(Unit) { focus.requestFocus() }

@@ -174,8 +174,7 @@ private fun Header(
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(BarHeight + TitleSlack * expanded)
-                .padding(horizontal = 4.dp),
+                .height(BarHeight + TitleSlack * expanded),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (nav.pageStack.size > 1) {
