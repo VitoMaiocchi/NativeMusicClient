@@ -10,6 +10,11 @@ package ch.vitomaiocchi.navidromeclient.mediaLibrary
 
 import android.content.Context
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.database.SqliteLibraryCache
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.CachedMediaLibrary
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.mediaSources.DiskCoverStore
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.mediaSources.DiskOfflineAudio
+import ch.vitomaiocchi.navidromeclient.mediaLibrary.network.SubsonicRemoteLibrary
 
 data class BackendCredentials(
     val baseUrl: String,
@@ -17,4 +22,12 @@ data class BackendCredentials(
     val password: String,
 )
 
-fun createMediaLibrary(context: Context, credentials: BackendCredentials): MediaLibrary = TODO()
+fun createMediaLibrary(context: Context, credentials: BackendCredentials): MediaLibrary {
+    val remote = SubsonicRemoteLibrary(context, credentials.baseUrl, credentials.username, credentials.password)
+    return CachedMediaLibrary(
+        remote = remote,
+        cache = SqliteLibraryCache(context),
+        covers = DiskCoverStore(context, remote),
+        offlineAudio = DiskOfflineAudio(context, remote),
+    )
+}

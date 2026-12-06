@@ -11,5 +11,9 @@ package ch.vitomaiocchi.navidromeclient.player
 import android.content.Context
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
+import ch.vitomaiocchi.navidromeclient.player.playback.ExoPlayerPlayer
+import ch.vitomaiocchi.navidromeclient.player.queue.WindowPlayerQueue
+import ch.vitomaiocchi.navidromeclient.player.store.FilePlayerStore
 
-fun createPlayer(context: Context, library: MediaLibrary): Player = TODO()
+fun createPlayer(context: Context, library: MediaLibrary): Player =
+    ExoPlayerPlayer(context, library, WindowPlayerQueue(), FilePlayerStore(context))
