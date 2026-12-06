@@ -15,11 +15,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.util.LruCache
 import android.util.Log
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
@@ -42,9 +40,12 @@ import java.util.HexFormat
 import kotlin.math.roundToInt
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -77,8 +78,6 @@ import okhttp3.Response
 
 const val DEFAULT_DISK_CACHE_BYTES: Long = 1024L * 1024 * 1024
 
-private const val PlaylistCoverPixels = 1024
-
 private const val CACHE_DIRECTORY = "image_cache"
 private const val AUDIO_DIRECTORY = "offline_audio"
 private const val COVER_DIRECTORY = "offline_covers"
@@ -94,8 +93,7 @@ private const val REFRESH_WAIT_MS = 1_500L
 private const val CONNECT_TIMEOUT_MS = 15_000
 private const val READ_TIMEOUT_MS = 30_000
 private const val COPY_BUFFER = 64 * 1024
-private const val COVER_MEMORY_BYTES = 32 * 1024 * 1024
-private const val COVER_FETCH_BATCH = 4
+private const val COVER_FETCH_BATCH = 2
 private const val ENTRY_PARALLELISM = 8
 private const val CACHE_REPORT_EVERY = 10
 
@@ -135,11 +133,10 @@ class CoilMediaSources internal constructor(
     )
 
     private val lock = Mutex()
+    private val coverWriteLock = Mutex()
     private val scheduleLock = Any()
-    private val coverBitmaps = object : LruCache<String, Bitmap>(COVER_MEMORY_BYTES) {
-        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
-    }
     private val audioNames = ConcurrentHashMap<String, String>()
+    private val knownMissing = ConcurrentHashMap.newKeySet<String>()
     private val coverNames = ConcurrentHashMap<String, String>()
 
     @Volatile
@@ -175,6 +172,7 @@ class CoilMediaSources internal constructor(
     )
 
     fun start() {
+        if (offlineAudio == null) scope.launch { refreshOfflineAudio() }
         scheduleReconcile()
     }
 
@@ -185,14 +183,7 @@ class CoilMediaSources internal constructor(
             emit(CoverArt.Missing)
             return@flow
         }
-        val pixels = when (item) {
-            is Playlist -> PlaylistCoverPixels
-            else -> size
-        }.coerceAtLeast(1)
-        coverBitmaps.get(memoryKey(coverArt, pixels))?.let {
-            emit(CoverArt.Ready(it))
-            return@flow
-        }
+        val pixels = size.coerceAtLeast(1)
         emit(CoverArt.Loading)
         val permanent = readPermanentCover(coverArt, pixels)
         if (permanent != null) {
@@ -206,7 +197,7 @@ class CoilMediaSources internal constructor(
             throw e
         }
         if (bitmap != null && coverArt in _coverIds.value && bitmap.width >= PERMANENT_COVER_PIXELS) {
-            savePermanentCover(coverArt, bitmap)
+            scope.launch { savePermanentCover(coverArt, bitmap) }
         }
         emit(if (bitmap == null) CoverArt.Missing else CoverArt.Ready(bitmap))
     }.flowOn(Dispatchers.IO)
@@ -236,7 +227,13 @@ class CoilMediaSources internal constructor(
 
     override fun isAvailableOffline(track: Track): Boolean {
         val names = offlineAudio
-        return if (names != null) audioFileName(track.id) in names else hasAudioFile(track.id)
+        if (names != null) return audioFileName(track.id) in names
+        if (track.id in knownMissing) return false
+        if (!hasAudioFile(track.id)) {
+            knownMissing += track.id
+            return false
+        }
+        return true
     }
 
     private fun hasAudioFile(trackId: String): Boolean {
@@ -250,6 +247,7 @@ class CoilMediaSources internal constructor(
             if (file.isFile && file.length() > 0 && !file.name.endsWith(".part")) names += file.name
         }
         offlineAudio = names
+        knownMissing.clear()
     }
 
     private fun scheduleReconcile() {
@@ -566,8 +564,8 @@ class CoilMediaSources internal constructor(
     private fun clearCaches() {
         deleteChildren(audioDir)
         deleteChildren(coverDir)
-        coverBitmaps.evictAll()
         offlineAudio = emptySet()
+        knownMissing.clear()
         _coverIds.value = emptySet()
         _cacheSize.value = emptyList()
         _downloading.value = IDLE
@@ -634,39 +632,44 @@ class CoilMediaSources internal constructor(
         directory.listFiles()?.forEach { it.deleteRecursively() }
     }
 
-    private fun memoryKey(coverArtId: String, size: Int): String =
-        "$coverArtId@${size.coerceIn(1, PERMANENT_COVER_PIXELS)}"
-
     private suspend fun readPermanentCover(coverArtId: String, size: Int): Bitmap? =
         withContext(Dispatchers.IO) {
             val file = coverFile(coverArtId)
             if (!file.isFile) return@withContext null
             val target = size.coerceIn(1, PERMANENT_COVER_PIXELS)
-            val key = memoryKey(coverArtId, target)
-            coverBitmaps.get(key)?.let { return@withContext it }
-            val bitmap = runCatching { decodeCover(file, target) }.getOrNull()
+            val bitmap = try {
+                withContext(CoverDecodeDispatcher) { decodeCover(file, target) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
             if (bitmap == null) {
                 file.delete()
                 return@withContext null
             }
-            coverBitmaps.put(key, bitmap)
             bitmap
         }
 
     private suspend fun savePermanentCover(coverArtId: String, bitmap: Bitmap): Boolean =
         withContext(Dispatchers.IO) {
             ensureDirectories()
-            val target = coverFile(coverArtId)
-            val temp = File(coverDir, target.name + ".part")
-            try {
-                FileOutputStream(temp).use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, WEBP_QUALITY, out)
+            coverWriteLock.withLock {
+                val target = coverFile(coverArtId)
+                val temp = File(coverDir, target.name + ".part")
+                try {
+                    FileOutputStream(temp).use { out ->
+                        bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, WEBP_QUALITY, out)
+                    }
+                    if (target.exists()) target.delete()
+                    temp.renameTo(target)
+                } catch (e: CancellationException) {
+                    temp.delete()
+                    throw e
+                } catch (e: Exception) {
+                    temp.delete()
+                    false
                 }
-                if (target.exists()) target.delete()
-                temp.renameTo(target)
-            } catch (e: Exception) {
-                temp.delete()
-                false
             }
         }
 
@@ -809,7 +812,7 @@ private fun okHttpCoverLoader(context: Context, diskCacheBytes: Long): CoverLoad
             if (!downloadCover(client, url, target)) {
                 null
             } else {
-                cache.trim(target)
+                cache.added(target)
                 target
             }
         }
@@ -833,7 +836,17 @@ private fun okHttpCoverLoader(context: Context, diskCacheBytes: Long): CoverLoad
     }
 }
 
-private val CoverDecodeDispatcher = Dispatchers.IO.limitedParallelism(3)
+private val CoverDecodeDispatcher: CoroutineDispatcher =
+    Executors.newFixedThreadPool(COVER_DECODE_THREADS) { runnable ->
+        Thread(runnable, "cover-decode").apply {
+            isDaemon = true
+            runCatching {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            }
+        }
+    }.asCoroutineDispatcher()
+
+private const val COVER_DECODE_THREADS = 3
 
 private fun decodeCover(file: File, targetPixels: Int): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -872,14 +885,24 @@ private suspend fun downloadCover(client: OkHttpClient, url: String, target: Fil
             override fun onResponse(call: Call, response: Response) {
                 val written = response.use { body ->
                     if (!body.isSuccessful) return@use false
-                    runCatching {
+                    try {
                         target.parentFile?.mkdirs()
                         val part = File(target.path + ".part")
                         body.body.byteStream().use { input ->
-                            part.outputStream().buffered().use { output -> input.copyTo(output) }
+                            part.outputStream().buffered().use { output ->
+                                val buffer = ByteArray(COPY_BUFFER)
+                                while (true) {
+                                    val read = input.read(buffer)
+                                    if (read < 0) break
+                                    output.write(buffer, 0, read)
+                                }
+                            }
                         }
                         part.renameTo(target)
-                    }.getOrDefault(false)
+                    } catch (e: Exception) {
+                        File(target.path + ".part").delete()
+                        false
+                    }
                 }
                 if (continuation.isActive) continuation.resume(written)
             }
@@ -892,19 +915,34 @@ private fun cacheKey(value: String): String =
 
 private class CoverByteCache(private val dir: File, private val maxBytes: Long) {
 
+    private var total = UNKNOWN_BYTES
+
     fun file(url: String): File = File(dir, cacheKey(url) + ".bytes")
 
     fun read(url: String): File? = file(url).takeIf { it.isFile && it.length() > 0 }
 
-    fun trim(current: File) {
-        val files = dir.listFiles()?.filter { it.name.endsWith(".bytes") } ?: return
-        var total = files.sumOf { it.length() }
+    @Synchronized
+    fun added(target: File) {
+        if (total != UNKNOWN_BYTES) total += target.length()
+        if (total == UNKNOWN_BYTES || total > maxBytes) evict(target)
+    }
+
+    private fun evict(current: File) {
+        total = files().sumOf { it.length() }
         if (total <= maxBytes) return
-        files.sortedBy { it.lastModified() }.forEach { file ->
-            if (total <= maxBytes) return
-            if (file == current) return@forEach
-            total -= file.length()
-            file.delete()
+        val floor = maxBytes - maxBytes / 10
+        for (file in files().sortedBy { it.lastModified() }) {
+            if (total <= floor) break
+            if (file == current) continue
+            val size = file.length()
+            if (file.delete()) total -= size
         }
+    }
+
+    private fun files(): List<File> =
+        dir.listFiles()?.filter { it.name.endsWith(".bytes") } ?: emptyList()
+
+    private companion object {
+        const val UNKNOWN_BYTES = Long.MIN_VALUE
     }
 }

@@ -27,6 +27,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.isActive
 
 internal class CoverPipeline(
@@ -39,13 +40,19 @@ internal class CoverPipeline(
     private val scheduler = LifoScheduler(maxConcurrent)
     private val lock = Any()
     private val inFlight = HashMap<String, Request>()
+    private val missing = HashMap<String, Long>()
 
-    fun stream(item: MediaItem, size: Int): Flow<CoverArt> = channelFlow {
+    fun stream(item: MediaItem, size: Int): Flow<CoverArt> {
         val bucket = bucketSize(size)
         val key = "${item.coverArt}|$bucket"
-        val ready = cache.get(key)
-        if (ready != null) {
-            send(CoverArt.Ready(ready))
+        cache.get(key)?.let { return flowOf(CoverArt.Ready(it)) }
+        if (recentlyMissing(key)) return flowOf(CoverArt.Missing)
+        return load(key, item, bucket)
+    }
+
+    private fun load(key: String, item: MediaItem, bucket: Int): Flow<CoverArt> = channelFlow {
+        cache.get(key)?.let {
+            send(CoverArt.Ready(it))
             return@channelFlow
         }
         send(CoverArt.Loading)
@@ -104,6 +111,9 @@ internal class CoverPipeline(
             if (art is CoverArt.Ready) {
                 art.bitmap.prepareToDraw()
                 cache.put(key, art.bitmap)
+                synchronized(lock) { missing.remove(key) }
+            } else if (art is CoverArt.Missing) {
+                rememberMissing(key)
             }
             return art
         } finally {
@@ -111,10 +121,27 @@ internal class CoverPipeline(
         }
     }
 
+    private fun recentlyMissing(key: String): Boolean = synchronized(lock) {
+        val at = missing[key] ?: return@synchronized false
+        if (System.nanoTime() - at <= MISSING_TTL_NANOS) return@synchronized true
+        missing.remove(key)
+        false
+    }
+
+    private fun rememberMissing(key: String) {
+        synchronized(lock) {
+            if (missing.size >= MISSING_LIMIT) missing.clear()
+            missing[key] = System.nanoTime()
+        }
+    }
+
     private class Request(val deferred: Deferred<CoverArt>, val scope: CoroutineScope) {
         var refs = 0
     }
 }
+
+private const val MISSING_TTL_NANOS = 10_000_000_000L
+private const val MISSING_LIMIT = 256
 
 internal fun bucketSize(size: Int): Int {
     val requested = size.coerceAtLeast(1)
