@@ -11,7 +11,6 @@ package ch.vitomaiocchi.navidromeclient.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,8 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -258,55 +255,5 @@ private fun SearchField(page: AppPage.SortableList, title: String) {
         IconButton(onClick = ::close) {
             Icon(AppIcons.Close, contentDescription = "Close search", tint = AppColors.primary)
         }
-    }
-}
-
-private fun LazyGridScope.content(
-    page: AppPage,
-    nav: AppNavigationViewModel,
-    library: MediaLibrary,
-    player: Player,
-) {
-    if (page is AppPage.SortableList) {
-        item(key = "query", span = { GridItemSpan(maxLineSpan) }, contentType = "filter") {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text("Query", style = AppTextStyles.listTitle)
-                Text(page.query.ifBlank { "All" }, style = AppTextStyles.listTitle)
-            }
-        }
-
-        item(key = "sort", span = { GridItemSpan(maxLineSpan) }, contentType = "filter") {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text("Sort by", style = AppTextStyles.listTitle)
-                Text(page.sortType.toString(), style = AppTextStyles.listTitle)
-            }
-        }
-    }
-
-    item(key = "albums_title", span = { GridItemSpan(maxLineSpan) }, contentType = "section") {
-        Text("Albums", Modifier.padding(16.dp), style = AppTextStyles.listTitle)
-    }
-
-    items(6, key = { "album_$it" }, contentType = { "album_card" }) {
-        Text("Album $it", Modifier.padding(8.dp), style = AppTextStyles.listTitle)
-    }
-
-    item(key = "tracks_title", span = { GridItemSpan(maxLineSpan) }, contentType = "section") {
-        Text("Tracks", Modifier.padding(16.dp), style = AppTextStyles.listTitle)
-    }
-
-    items(
-        count = 20000,
-        key = { "track_$it" },
-        span = { GridItemSpan(maxLineSpan) },
-        contentType = { "track" },
-    ) {
-        Text("Track $it", Modifier.padding(16.dp), style = AppTextStyles.listTitle)
     }
 }
