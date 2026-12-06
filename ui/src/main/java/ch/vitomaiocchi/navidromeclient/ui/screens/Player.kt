@@ -32,6 +32,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +63,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.Progress
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
@@ -68,7 +71,9 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
+import android.os.SystemClock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private val FullCoverInset = 24.dp
@@ -91,14 +96,18 @@ internal fun PlayerFull(
     library: MediaLibrary,
     player: Player,
 ) {
-    val track by player.currentTrack.collectAsState(initial = null)
-    val playback by player.state.collectAsState(initial = PlayerState.STOPPED)
-    val duration by player.duration.collectAsState(initial = Duration.ZERO)
+    val track by player.currentTrack.collectAsState()
+    val playback by player.state.collectAsState()
+    val progress by player.progress.collectAsState()
+    val duration = progress.duration
     val position = remember { mutableStateOf(Duration.ZERO) }
     val playing = playback == PlayerState.PLAYING
 
-    LaunchedEffect(player) {
-        player.position.collect { position.value = it }
+    LaunchedEffect(progress) {
+        do {
+            position.value = progress.currentPosition()
+            if (progress.playing) withFrameMillis { }
+        } while (progress.playing)
     }
 
     Box(Modifier.fillMaxSize().background(AppColors.background)) {
@@ -262,8 +271,12 @@ private fun FullCover(track: MediaItem?, library: MediaLibrary, modifier: Modifi
 @Composable
 private fun rememberCover(item: MediaItem?, library: MediaLibrary, pixels: Int): CoverArt {
     if (item == null || item.coverArt.isBlank()) return CoverArt.Missing
-    val flow = remember(item.coverArt, library, pixels) { library.coverArt(item, pixels) }
-    return flow.collectAsState(CoverArt.Loading).value
+    val entry = remember(item.coverArt, library, pixels) { library.coverArt(item.coverArt, pixels) }
+    var art by remember(entry) { mutableStateOf(entry.peek() ?: CoverArt.Loading) }
+    LaunchedEffect(entry) {
+        entry.observe().collect { if (it != null) art = it }
+    }
+    return art
 }
 
 @Composable
@@ -353,6 +366,13 @@ private fun ElapsedText(
 ) {
     val seconds by remember(position) { derivedStateOf { position.value.inWholeSeconds } }
     Text(formatDuration(seconds.seconds), style = style, modifier = modifier)
+}
+
+private fun Progress.currentPosition(): Duration {
+    if (!playing) return position
+    val now = SystemClock.elapsedRealtime().milliseconds
+    val current = position + (now - measuredAt)
+    return if (duration > Duration.ZERO) current.coerceAtMost(duration) else current
 }
 
 private fun progressOf(position: Duration, duration: Duration): Float =

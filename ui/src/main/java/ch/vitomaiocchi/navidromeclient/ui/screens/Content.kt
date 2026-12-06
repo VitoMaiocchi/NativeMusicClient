@@ -227,8 +227,9 @@ private fun LazyGridScope.trackRows(
     nav: AppNavigationViewModel,
 ) {
     rows(tracks, "track") { track, index ->
-        TrackRow(track, library) {
-            player.play(list, index)
+        val offlineTracks by library.offlineTracks.collectAsState()
+        TrackRow(track, track != null && track.id in offlineTracks, library) {
+            if (track != null) player.play(list, index, track)
             nav.changePlayerState(PlayerSheet.Expanded)
         }
     }
@@ -280,8 +281,8 @@ private fun Cover(
 @Composable
 private fun rememberCover(item: MediaItem?, library: MediaLibrary, pixels: Int): CoverArt {
     if (item == null || item.coverArt.isBlank()) return CoverArt.Missing
-    val flow = remember(item.coverArt, library, pixels) { library.coverArt(item, pixels) }
-    return flow.collectAsState(CoverArt.Loading).value
+    val entry = remember(item.coverArt, library, pixels) { library.coverArt(item.coverArt, pixels) }
+    return rememberEntry(entry) ?: CoverArt.Loading
 }
 
 @Composable
@@ -343,7 +344,7 @@ private fun ListRow(
 }
 
 @Composable
-private fun TrackRow(track: Track?, library: MediaLibrary, onClick: () -> Unit) {
+private fun TrackRow(track: Track?, offline: Boolean, library: MediaLibrary, onClick: () -> Unit) {
     ListRow(
         title = track?.title,
         subtitle = track?.artist,
@@ -354,7 +355,7 @@ private fun TrackRow(track: Track?, library: MediaLibrary, onClick: () -> Unit) 
         trailing = if (track == null) null else {
             {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (track.offline) {
+                    if (offline) {
                         Icon(
                             AppIcons.DownloadArrow,
                             contentDescription = "Available offline",

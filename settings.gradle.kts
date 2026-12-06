@@ -38,6 +38,7 @@ include(":player")
 include(":player:interfaces")
 include(":player:queue")
 include(":player:store")
+include(":player:playback")
 include(":ui")
 
 include(":mediaLibrary")
