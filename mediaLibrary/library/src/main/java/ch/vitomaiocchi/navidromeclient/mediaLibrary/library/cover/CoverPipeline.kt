@@ -101,7 +101,10 @@ internal class CoverPipeline(
             } catch (e: Exception) {
                 CoverArt.Missing
             }
-            if (art is CoverArt.Ready) cache.put(key, art.bitmap)
+            if (art is CoverArt.Ready) {
+                art.bitmap.prepareToDraw()
+                cache.put(key, art.bitmap)
+            }
             return art
         } finally {
             scheduler.release()

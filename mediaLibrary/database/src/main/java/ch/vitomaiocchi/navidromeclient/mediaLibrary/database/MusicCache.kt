@@ -135,7 +135,7 @@ private class InMemoryDbHelper(context: Context) : SQLiteOpenHelper(
     override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = resetSchema(db)
 }
 
-private const val SCHEMA_VERSION = 3
+private const val SCHEMA_VERSION = 4
 
 private class CacheDbHelper(context: Context) : SQLiteOpenHelper(
     context.applicationContext,
@@ -145,6 +145,13 @@ private class CacheDbHelper(context: Context) : SQLiteOpenHelper(
 ) {
     init {
         setWriteAheadLoggingEnabled(true)
+    }
+
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        db.execSQL("PRAGMA synchronous=NORMAL")
+        db.execSQL("PRAGMA temp_store=MEMORY")
+        db.execSQL("PRAGMA cache_size=-8000")
     }
 
     override fun onCreate(db: SQLiteDatabase) = createSchema(db)
@@ -259,5 +266,5 @@ private fun createSchema(db: SQLiteDatabase) {
     }
 
     db.execSQL("CREATE INDEX tracks_album_order ON tracks(albumId, discNumber, trackNumber, id)")
-    db.execSQL("CREATE INDEX albums_artist_order ON albums(artistId, year, name)")
+    db.execSQL("CREATE INDEX albums_artist_order ON albums(artistId, year, name COLLATE NOCASE, id)")
 }

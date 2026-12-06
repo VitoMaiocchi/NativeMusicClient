@@ -39,6 +39,7 @@ import java.net.URL
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.HexFormat
+import kotlin.math.roundToInt
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
@@ -178,9 +179,9 @@ class CoilMediaSources internal constructor(
     }
 
     override fun coverArt(item: MediaItem, size: Int): Flow<CoverArt> = flow {
-        emit(CoverArt.Loading)
         val coverArt = item.coverArt
         if (coverArt.isBlank()) {
+            emit(CoverArt.Loading)
             emit(CoverArt.Missing)
             return@flow
         }
@@ -188,6 +189,11 @@ class CoilMediaSources internal constructor(
             is Playlist -> PlaylistCoverPixels
             else -> size
         }.coerceAtLeast(1)
+        coverBitmaps.get(memoryKey(coverArt, pixels))?.let {
+            emit(CoverArt.Ready(it))
+            return@flow
+        }
+        emit(CoverArt.Loading)
         val permanent = readPermanentCover(coverArt, pixels)
         if (permanent != null) {
             emit(CoverArt.Ready(permanent))
@@ -253,8 +259,13 @@ class CoilMediaSources internal constructor(
             reconcileJob = scope.launch {
                 lock.withLock {
                     if (current != generation) return@withLock
-                    runCatching { reconcile(current) }
-                        .onFailure { if (it !is CancellationException) Log.w(TAG, "offline cache: ${it.message}") }
+                    try {
+                        reconcile(current)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "offline cache: ${e.message}")
+                    }
                 }
             }
         }
@@ -475,8 +486,13 @@ class CoilMediaSources internal constructor(
             val resolved = coroutineScope {
                 (start until end).map { index ->
                     async {
-                        runCatching { rows[index].peek() }.getOrNull()
-                            ?: runCatching { rows[index].observe().last() }.getOrNull()
+                        rows[index].peek() ?: try {
+                            rows[index].observe().last()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            null
+                        }
                     }
                 }.awaitAll()
             }
@@ -618,12 +634,15 @@ class CoilMediaSources internal constructor(
         directory.listFiles()?.forEach { it.deleteRecursively() }
     }
 
+    private fun memoryKey(coverArtId: String, size: Int): String =
+        "$coverArtId@${size.coerceIn(1, PERMANENT_COVER_PIXELS)}"
+
     private suspend fun readPermanentCover(coverArtId: String, size: Int): Bitmap? =
         withContext(Dispatchers.IO) {
             val file = coverFile(coverArtId)
             if (!file.isFile) return@withContext null
             val target = size.coerceIn(1, PERMANENT_COVER_PIXELS)
-            val key = "$coverArtId@$target"
+            val key = memoryKey(coverArtId, target)
             coverBitmaps.get(key)?.let { return@withContext it }
             val bitmap = runCatching { decodeCover(file, target) }.getOrNull()
             if (bitmap == null) {
@@ -798,7 +817,13 @@ private fun okHttpCoverLoader(context: Context, diskCacheBytes: Long): CoverLoad
             Log.w(TAG, "cover ($pixels px) failed: no bytes")
             null
         } else {
-            val decoded = runCatching { decodeCover(file, pixels) }.getOrNull()
+            val decoded = try {
+                withContext(CoverDecodeDispatcher) { decodeCover(file, pixels) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
             if (decoded == null) {
                 if (cached == null) file.delete()
                 Log.w(TAG, "cover ($pixels px) unreadable")
@@ -807,6 +832,8 @@ private fun okHttpCoverLoader(context: Context, diskCacheBytes: Long): CoverLoad
         }
     }
 }
+
+private val CoverDecodeDispatcher = Dispatchers.IO.limitedParallelism(3)
 
 private fun decodeCover(file: File, targetPixels: Int): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -819,7 +846,15 @@ private fun decodeCover(file: File, targetPixels: Int): Bitmap? {
         inSampleSize = sample
         inPreferredConfig = Bitmap.Config.ARGB_8888
     }
-    return BitmapFactory.decodeFile(file.absolutePath, options)
+    val decoded = BitmapFactory.decodeFile(file.absolutePath, options) ?: return null
+    val decodedLongest = maxOf(decoded.width, decoded.height)
+    if (decodedLongest <= targetPixels) return decoded.also { it.prepareToDraw() }
+    val scale = targetPixels.toFloat() / decodedLongest
+    val width = (decoded.width * scale).roundToInt().coerceAtLeast(1)
+    val height = (decoded.height * scale).roundToInt().coerceAtLeast(1)
+    val scaled = Bitmap.createScaledBitmap(decoded, width, height, true)
+    if (scaled !== decoded) decoded.recycle()
+    return scaled.also { it.prepareToDraw() }
 }
 
 private suspend fun downloadCover(client: OkHttpClient, url: String, target: File): Boolean {

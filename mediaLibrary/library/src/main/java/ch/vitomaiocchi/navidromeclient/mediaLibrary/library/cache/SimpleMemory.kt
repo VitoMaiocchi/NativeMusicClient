@@ -12,6 +12,7 @@ The in-memory cache for a whole-list or single-row request. It emits local data 
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cache
 
 import ch.vitomaiocchi.navidromeclient.mediaLibrary.library.util.Page
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -54,7 +55,7 @@ internal class SimpleMemory<T : Any>(
     }
 
     suspend fun refresh() {
-        val remoteItems = runCatching { remote() }.getOrNull() ?: return
+        val remoteItems = attempt { remote() }.getOrNull() ?: return
         val changed = lock.withLock {
             epoch++
             answer = remoteItems
@@ -67,20 +68,28 @@ internal class SimpleMemory<T : Any>(
                 true
             }
         }
-        if (changed) runCatching { store(remoteItems) }
-        runCatching { onRemote() }
+        if (changed) attempt { store(remoteItems) }
+        attempt { onRemote() }
     }
 
     private suspend fun fill(): Deferred<*> = lock.withLock {
         val running = fillJob
         if (running != null && (answer != null || !running.isCompleted)) return@withLock running
-        scope.async { runCatching { runFill() } }.also { fillJob = it }
+        scope.async { attempt { runFill() } }.also { fillJob = it }
+    }
+
+    private suspend fun <R> attempt(block: suspend () -> R): Result<R> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 
     private suspend fun CoroutineScope.runFill() {
         val started = lock.withLock { epoch }
-        val fromLocal = async { runCatching { local() } }
-        val fromRemote = async { runCatching { remote() } }
+        val fromLocal = async { attempt { local() } }
+        val fromRemote = async { attempt { remote() } }
 
         val localItems = fromLocal.await()
         lock.withLock {
