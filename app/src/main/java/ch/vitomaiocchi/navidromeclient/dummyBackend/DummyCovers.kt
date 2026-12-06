@@ -71,7 +71,8 @@ internal class DummyCovers {
     }
 
     private fun draw(id: String, size: Int): Bitmap {
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        bitmap.setHasAlpha(false)
         val canvas = Canvas(bitmap)
         val hash = id.hashCode()
         val hue = ((hash % 360) + 360) % 360
