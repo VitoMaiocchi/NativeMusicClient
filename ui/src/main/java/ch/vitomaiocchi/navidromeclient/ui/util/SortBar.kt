@@ -51,7 +51,6 @@ internal fun SortRow(page: AppPage.SortableList) {
     Row(
         Modifier
             .fillMaxWidth()
-            .background(Color.Red)
             .horizontalScroll(scroll),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

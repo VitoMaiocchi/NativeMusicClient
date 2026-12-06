@@ -8,7 +8,9 @@ must be written in a way where it is understandable without comments.
 
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,11 +27,13 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -37,9 +41,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -54,10 +62,10 @@ import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
-import ch.vitomaiocchi.navidromeclient.ui.util.SearchTitle
 import ch.vitomaiocchi.navidromeclient.ui.util.SortRow
 
-private val TitleSlack = 32.dp
+private val BarHeight = 56.dp
+private val TitleSlack = 16.dp
 private val CoverHeight = 192.dp
 
 private class HeaderCollapse(val distance: Float, initial: Float) : NestedScrollConnection {
@@ -171,7 +179,7 @@ private fun Header(
         }
 
         Row(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().height(BarHeight + TitleSlack * expanded),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (nav.pageStack.size > 1) {
@@ -180,13 +188,76 @@ private fun Header(
                 }
             }
 
-            if (searchable != null)
-                SearchTitle(searchable, title, expanded)
-            else
-                Text(title, style = titleStyle, maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp))
+            Text(
+                title,
+                style = titleStyle,
+                maxLines = 1,
+                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+            )
+
+            if (searchable != null && !searchable.editingQuery) {
+                IconButton(onClick = { searchable.editingQuery = true }) {
+                    Icon(AppIcons.Search, contentDescription = "Search", tint = AppColors.primary)
+                }
+            }
         }
 
+        if (searchable != null && searchable.editingQuery) SearchField(searchable, title)
+
         if (searchable != null) SortRow(searchable)
+    }
+}
+
+@Composable
+private fun SearchField(page: AppPage.SortableList, title: String) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+
+    fun close() {
+        page.query = ""
+        page.editingQuery = false
+    }
+
+    BackHandler(onBack = ::close)
+
+    val shape = RoundedCornerShape(50)
+    val textStyle = AppTextStyles.listTitle.copy(color = AppColors.primary)
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(shape)
+            .border(1.dp, AppColors.primary, shape)
+            .padding(start = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(AppIcons.Search, contentDescription = null, tint = AppColors.primary)
+
+        BasicTextField(
+            value = page.query,
+            onValueChange = { page.query = it },
+            singleLine = true,
+            textStyle = textStyle,
+            cursorBrush = SolidColor(AppColors.primary),
+            modifier = Modifier.weight(1f).padding(horizontal = 12.dp).focusRequester(focus),
+            decorationBox = { field ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (page.query.isEmpty()) {
+                        Text(
+                            "Search ${title.lowercase()}",
+                            style = textStyle.copy(color = AppColors.primary.copy(alpha = 0.5f)),
+                            maxLines = 1,
+                        )
+                    }
+                    field()
+                }
+            },
+        )
+
+        IconButton(onClick = ::close) {
+            Icon(AppIcons.Close, contentDescription = "Close search", tint = AppColors.primary)
+        }
     }
 }
 
