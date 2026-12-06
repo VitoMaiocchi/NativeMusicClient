@@ -1,10 +1,10 @@
 # Navidrome Music Client
 
-This is a native android port of my discontinued flutter SubsonicClient
+This is a native Android port of my discontinued Flutter SubsonicClient.
 
 ### Compile and Run
 
-create file `credentials.env`:
+Create the file `credentials.env`:
 
 ```
 SUBSONIC_URL=https://example.com
@@ -29,7 +29,7 @@ the player.
 
 ### File and Module Types
 
-- **Type I:** Human only (no LLMs, Autonomous Agents, etc)
+- **Type I:** Human only (no LLMs, Autonomous Agents, etc.)
 - **Type II:** Hybrid (both Humans and minor edits by Agents)
 - **Type III:** Slop Code (fully AI slop and may be deleted or rewritten with no consideration)
 
@@ -37,16 +37,20 @@ the player.
 
 To keep the code readable for humans and the context window small for agents
 a strict module hierarchy and dependence is enforced at compile time.
-In general the structure consists of Type I interfaces. These interfaces contain 
+In general the structure consists of Type I interfaces. These interfaces contain
 precise comments and details on the expected behavior of the interface implementation.
-Each interface is implemented my one Type III module. Each Type III module only has
-access to the interface module, ie a Type III module may only depend on Type I code. 
-This ensures that the context window for any autonomous agent stays manageable, and 
-it's output testable. 
+Each interface is implemented by one Type III module. Each Type III module only has
+access to the interface module, i.e. a Type III module may only depend on Type I code.
+This ensures that the context window for any autonomous agent stays manageable, and
+its output testable.
+
+Modules with submodules follow the same pattern: the module itself only contains the
+glue code that builds the submodules and hands the result to the app.
+One submodule implements the top level interface using only the submodule interfaces.
 
 #### App - Type II
 
-Depends on all modules and combines them into a usable app
+Depends on all modules and combines them into a usable app.
 
 Dependencies: Interfaces, Media Library, Player, User Interface
 
@@ -58,51 +62,49 @@ Dependencies: None
 
 ##### Media Library - Type II
 
-Provides implementation for Media Library. This includes providing MetaData, Cover Images and 
-Audio Sources both offline and online. 
+Glue code that builds the Media Library out of its submodules. The Media Library provides
+metadata, cover art and audio sources both offline and online. The library is never
+synced as a whole. Whatever is shown is revalidated with the server.
 
 Dependencies: Interfaces + all Media Library submodules
 
 Note: All submodules also inherit the dependence on the top level interfaces.
 
 - Interfaces - Type I
-    
-  Provides an interface between the various Media Library submodules. 
+
+  Provides the interfaces between the various Media Library submodules.
 
   Dependencies: None
-- Database - Type III
-  
-  Offline store for music metadata
-  
-  Dependencies: Interfaces
 - Library - Type III
- 
-  Combines the various submodules to provide a full Media Library implementation
-  with caching.
- 
-  Dependencies: Interfaces
 
+  Implements the Media Library. Handles paging, memory caching, revalidation
+  and decides which tracks are kept offline.
+
+  Dependencies: Interfaces
+- Database - Type III
+
+  Persistent cache of what was fetched from the server. Lists are stored in server order.
+
+  Dependencies: Interfaces
 - Media Sources - Type III
- 
-  Provides Audio Sources and Cover Art online as well as offline.
-  
-  Dependencies: Interfaces
 
+  Cover art (fetch, decode, memory and disk cache) and the offline audio cache.
+  It knows nothing about lists, it only downloads the tracks it is given.
+
+  Dependencies: Interfaces
 - Network - Type III
- 
+
   Implements the Subsonic API as well as the unstable native Navidrome API.
-  Almost all network calls (except for simple media fetch with included credentials)
-  happen in here. Therefore, one could eaily make the app work for a different backend.
- 
+  All network calls (except for simple media fetch with included credentials)
+  happen in here. Therefore, one could easily make the app work for a different backend.
+  Also reports if the server is reachable.
+
   Dependencies: Interfaces
 
-##### Player - III
+##### Player - Type II
 
-Player handles playing audio, creating the android player notification and a persistent queue.
-The module itself contains all of the service logic: the audio engine on ExoPlayer with its
-streaming cache, the MediaSession, the foreground service and the player notification, the
-playback orchestration and state machine, scrobbling, and the wiring that combines the queue,
-the store and the engine into a `Player`.
+Glue code that builds the Player out of its submodules. The Player plays audio, creates
+the Android player notification and keeps a persistent queue.
 
 Dependencies: Interfaces + all Player submodules
 
@@ -110,56 +112,59 @@ Note: All submodules also inherit the dependence on the top level interfaces.
 
 - Interfaces - Type I
 
-  Provides an interface between the various Player submodules.
+  Provides the interfaces between the various Player submodules.
 
   Dependencies: None
+- Playback - Type III
+
+  Implements the Player. Contains ExoPlayer, the MediaSession, the notification,
+  the foreground service and scrobbling. Everything runs on one player thread.
+
+  Dependencies: Interfaces
 - Queue - Type III
 
-  Owns the queue: the current track, the history and the edits. A queue is never
-  materialised as a list of tracks but kept as slices, where a slice is either a range
-  into the library or a single user queued track, so enqueuing an album costs one slice
-  instead of one entry per track. Skips unavailable tracks while offline without
-  consuming them and debounces its own persistence.
+  Pure queue state. The active queue (user queue) and a window of the passive queue
+  (the rest of the tracklist). No IO.
 
   Dependencies: Interfaces
 - Store - Type III
 
-  Persists the queue slices and the playback position between app launches.
+  Persists the queue and the playback position between app launches.
 
   Dependencies: Interfaces
 
-##### User Interface - II
+##### User Interface - Type II
 
-This Modules purpose is obvious. It uses the top level interfaces to implement the actual app UI
+This module's purpose is obvious. It uses the top level interfaces to implement the actual app UI.
 
 Dependencies: Interfaces
 
 
-### Files Comments
+### File Comments
 
 Here are some rules to guarantee that most text in the repo is
 short and made by and for humans.
 
-Each Code file must include one of these headers:
+Each code file must include one of these headers:
 
 ```
-Type I File 
-No AI or autonomous agent may modify or delete this file in any way. 
+Type I File
+No AI or autonomous agent may modify or delete this file in any way.
 It should only be edited by humans and kept minimal and readable.
 ```
 
 ```
-Type II File 
+Type II File
 Both humans and (AI/autonomous agents) may modify this file.
-However all AI changes must be kept to an absolute minimum.  
+However all AI changes must be kept to an absolute minimum.
 AI agents may not write or modify any comments. Any AI code
 must be written in a way where it is understandable without comments.
 ```
 
 ```
 Type III File
-This file is completly AI slop. Its function is not guaranteed.
-Any AI/agent may delete or edit this file at will.  
+This file is completely AI slop. Its function is not guaranteed.
+Any AI/agent may delete or edit this file at will.
 
 This file may not contain any comments except this one.
 
@@ -169,10 +174,7 @@ What this file does:
 
 Furthermore, AI coding agents must always follow these comment rules:
 
-- Type III Files should not contain a single comment except the header.
-- All Type III Modules have exactly one place where readable text exists. That
-  location is `ai_info.txt`. This file must exist in each root of a Type III module and only in the
-  root of Type III modules. The info file need not be human-readable it is only for other agents.
-- AI agents may not create or edit text files of any kind except `ai_info.txt`. 
+- Type III files should not contain a single comment except the header.
+- AI agents may not create or edit text files of any kind (README, txt, etc.).
 - When editing Type II files AI/agents should avoid writing comments at all costs.
   If a comment is necessary then the code is not clean enough.
