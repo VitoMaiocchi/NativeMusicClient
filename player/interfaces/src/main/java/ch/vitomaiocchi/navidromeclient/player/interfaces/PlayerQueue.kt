@@ -8,31 +8,39 @@ package ch.vitomaiocchi.navidromeclient.player.interfaces
 
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.QueueItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
-import kotlinx.coroutines.flow.StateFlow
+import ch.vitomaiocchi.navidromeclient.player.interfaces.types.PersistedQueue
 
 /**
- * Any Implementation of PlayerQueue will get access to PlayerStore.
- * PlayerQueue is responsible for restoring Queue state from PlayerStore
- * on creation and saving its state when the queue changes.
- * PlayerQueue must absolutely avoid materializing fully tracklists.
- * Instead, it should use a slice representation internally (and for store)
+ * PlayerQueue is pure queue state. No IO, no coroutines and no flows.
+ * It is not thread safe and only called from the player thread.
+ * Every call must be cheap, the context is never materialized fully.
+ * A small history is kept internally for previous().
  */
 
 interface PlayerQueue {
-    val queue: StateFlow<Queue>
+    val queue: Queue
 
-    fun play(trackList: TrackList, index: Int, offline: Boolean = false)
-    fun next(offline: Boolean = false)
-    fun previous(offline: Boolean = false)
-
-    /**
-    For Move and Remove the indices work as follows:
-    index 0 - activeQueue.length -> activeQueue
-    index activeQueue.length - activeQueue.length + passiveQueue.length -> passiveQueue
-     */
-    fun move(from: Int, to: Int)
-    fun remove(index: Int)
+    //start is context[startIndex]. upcoming are the context tracks after start
+    fun play(context: TrackList, startIndex: Int, start: Track, upcoming: List<Track>, hasMore: Boolean)
     fun add(track: Track)
-}
+    fun move(uid: Long, active: Boolean, after: Long?)
+    fun remove(uid: Long)
+    fun skipTo(uid: Long): Boolean
+    //moves to the first playable track. skipped tracks stay in the queue. false if none is playable
+    fun advance(isPlayable: (Track) -> Boolean): Boolean
+    fun previous(): Boolean
 
+    //index in the context where the next page starts
+    val contextNext: Int
+    //id of the track before contextNext. used to detect if the context changed
+    val contextAnchor: String?
+    fun appendContext(tracks: List<Track>, hasMore: Boolean)
+
+    //the next count playable items after current
+    fun upcoming(count: Int, isPlayable: (Track) -> Boolean): List<QueueItem>
+
+    fun save(): PersistedQueue
+    fun restore(saved: PersistedQueue)
+}

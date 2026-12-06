@@ -6,22 +6,20 @@
 
 package ch.vitomaiocchi.navidromeclient.player.interfaces
 
+import ch.vitomaiocchi.navidromeclient.player.interfaces.types.Persisted
 import ch.vitomaiocchi.navidromeclient.player.interfaces.types.PersistedPlayback
 import ch.vitomaiocchi.navidromeclient.player.interfaces.types.PersistedQueue
 
 /**
- * Player Store saves the state to disk
- * keep the calls minimal to avoid lag.
- * When calling make sure it runs in the background
- * and does not block any essential function.
+ * Player Store saves the state to disk.
+ * The save calls never block. Writes are combined and done in the background.
+ * The last write wins.
  */
 
 interface PlayerStore {
-    //call when queue changes
-    suspend fun saveQueue(queue: PersistedQueue)
-    suspend fun loadQueue(): PersistedQueue?
+    fun saveQueue(queue: PersistedQueue)
+    fun savePlayback(playback: PersistedPlayback)
 
-    //call when playback state changes and in regular intervals.
-    suspend fun savePlayback(playback: PersistedPlayback)
-    suspend fun loadPlayback(): PersistedPlayback?
+    //called once on startup
+    suspend fun load(): Persisted
 }

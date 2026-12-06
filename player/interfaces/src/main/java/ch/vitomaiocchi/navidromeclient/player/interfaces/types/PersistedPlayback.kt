@@ -9,7 +9,7 @@ package ch.vitomaiocchi.navidromeclient.player.interfaces.types
 import kotlin.time.Duration
 
 data class PersistedPlayback(
+    val currentUid: Long?, //queue item the position belongs to
     val position: Duration,
-    /** Whether playback was running when saved, so it can resume after a restart. */
-    val wasPlaying: Boolean,
+    val wasPlaying: Boolean, //so playback can resume after a restart
 )

@@ -6,13 +6,18 @@
 
 package ch.vitomaiocchi.navidromeclient.player.interfaces.types
 
-import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.QueueItem
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 
+//contains full tracks so the queue can be restored offline
 data class PersistedQueue(
-    val trackList: TrackList, //tracklist the Queue is based on
-    val current: Track?, //currently playing track (can be null)
-    val history: List<QueueSlice>,
-    val activeQueue: List<QueueSlice>, //user queue. Played before passiveQueue.
-    val passiveQueue: List<QueueSlice>, //the rest of the tracklist
+    val context: TrackList,
+    val contextNext: Int,
+    val contextAnchor: String?,
+    val contextHasMore: Boolean,
+    val history: List<QueueItem>,
+    val current: QueueItem?,
+    val active: List<QueueItem>,
+    val passive: List<QueueItem>,
+    val nextUid: Long,
 )
