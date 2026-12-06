@@ -6,7 +6,7 @@ Any AI/agent may delete or edit this file at will.
 This file may not contain any comments except this one.
 
 What this file does:
-Serves cover art from a byte-bounded bitmap cache, rounds request sizes into shared buckets, dedupes concurrent requests for the same cover, runs a bounded number of requests newest-first and cancels the ones nobody collects.
+Serves cover art from a byte-bounded bitmap cache, rounds request sizes into shared buckets, dedupes concurrent requests for the same cover, runs a bounded number of requests in request order and cancels the ones nobody collects.
 */
 
 package ch.vitomaiocchi.navidromeclient.mediaLibrary.library.cover
@@ -211,7 +211,7 @@ private class LifoScheduler(private val maxConcurrent: Int) {
     fun release() {
         synchronized(lock) {
             while (true) {
-                val ticket = waiting.pollLast() ?: break
+                val ticket = waiting.pollFirst() ?: break
                 if (ticket.granted.complete(Unit)) return
             }
             active--

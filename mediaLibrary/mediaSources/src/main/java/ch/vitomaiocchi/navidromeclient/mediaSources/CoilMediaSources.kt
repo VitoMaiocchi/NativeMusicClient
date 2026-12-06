@@ -40,6 +40,7 @@ import java.util.HexFormat
 import kotlin.math.roundToInt
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.Executors
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -74,6 +75,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -94,9 +97,14 @@ private const val NETWORK_CHECK_MS = 2_000L
 private const val REFRESH_WAIT_MS = 1_500L
 private const val CONNECT_TIMEOUT_MS = 15_000
 private const val READ_TIMEOUT_MS = 30_000
+private const val COVER_MAX_REQUESTS = 64
+private const val COVER_MAX_REQUESTS_PER_HOST = 16
+private const val COVER_KEEP_ALIVE_MINUTES = 5L
 private const val COPY_BUFFER = 64 * 1024
 private const val COVER_FETCH_BATCH = 1
 private const val COVER_PREFETCH_GAP_MS = 150L
+private const val COVER_PREFETCH_DEFER_MS = 4_000L
+private const val COVER_PREFETCH_POLL_MS = 100L
 private const val OFFLINE_PUBLISH_INTERVAL_NS = 200_000_000L
 private const val NO_PERMANENT_COVER_LIMIT = 4_096
 private const val FALLBACK_KNOWN_LIMIT = 4_096
@@ -148,6 +156,7 @@ class CoilMediaSources internal constructor(
     private val coverNames = ConcurrentHashMap<String, String>()
     private val noPermanentCover = ConcurrentHashMap.newKeySet<String>()
     private val permanentCover = ConcurrentHashMap.newKeySet<String>()
+    private val activeCoverLoads = AtomicInteger()
 
     @Volatile
     private var offlinePublishedAt = 0L
@@ -208,11 +217,14 @@ class CoilMediaSources internal constructor(
             return@flow
         }
         emit(CoverArt.Loading)
+        activeCoverLoads.incrementAndGet()
         val bitmap = try {
             loader(coverArtUrl(coverArt, pixels), pixels)
         } catch (e: CancellationException) {
             Log.d(TAG, "cover cancelled: $coverArt @$pixels")
             throw e
+        } finally {
+            activeCoverLoads.decrementAndGet()
         }
         if (bitmap != null && coverArt in _coverIds.value && bitmap.width >= PERMANENT_COVER_PIXELS) {
             scope.launch { savePermanentCover(coverArt, bitmap) }
@@ -556,6 +568,7 @@ class CoilMediaSources internal constructor(
         }
         _coverIds.value = covers
         if (online) {
+            awaitVisibleCoverLoads()
             for ((position, batch) in covers.chunked(COVER_FETCH_BATCH).withIndex()) {
                 currentCoroutineContext().ensureActive()
                 if (position > 0) delay(COVER_PREFETCH_GAP_MS)
@@ -565,6 +578,14 @@ class CoilMediaSources internal constructor(
             }
         }
         if (prune) pruneCovers(covers)
+    }
+
+    private suspend fun awaitVisibleCoverLoads() {
+        var waited = 0L
+        while (activeCoverLoads.get() > 0 && waited < COVER_PREFETCH_DEFER_MS) {
+            delay(COVER_PREFETCH_POLL_MS)
+            waited += COVER_PREFETCH_POLL_MS
+        }
     }
 
     private suspend fun ensurePermanentCover(coverArtId: String) {
@@ -873,6 +894,15 @@ private fun okHttpCoverLoader(context: Context, diskCacheBytes: Long): CoverLoad
     val client = OkHttpClient.Builder()
         .connectTimeout(CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
         .readTimeout(READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+        .dispatcher(
+            Dispatcher().apply {
+                maxRequests = COVER_MAX_REQUESTS
+                maxRequestsPerHost = COVER_MAX_REQUESTS_PER_HOST
+            }
+        )
+        .connectionPool(
+            ConnectionPool(COVER_MAX_REQUESTS_PER_HOST, COVER_KEEP_ALIVE_MINUTES, TimeUnit.MINUTES)
+        )
         .build()
     val cache = CoverByteCache(File(context.filesDir, CACHE_DIRECTORY), diskCacheBytes)
     val downloads = CoverDownloads(client, cache)
@@ -1013,7 +1043,12 @@ private suspend fun downloadCover(client: OkHttpClient, url: String, target: Fil
                                 }
                             }
                         }
-                        part.renameTo(target)
+                        if (part.renameTo(target) && target.length() > 0L) {
+                            true
+                        } else {
+                            part.delete()
+                            false
+                        }
                     } catch (e: Exception) {
                         part.delete()
                         false
