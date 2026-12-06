@@ -57,7 +57,6 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
 import ch.vitomaiocchi.navidromeclient.ui.util.SearchTitle
 import ch.vitomaiocchi.navidromeclient.ui.util.SortRow
 
-private val BarHeight = 64.dp
 private val TitleSlack = 32.dp
 private val CoverHeight = 192.dp
 
@@ -172,9 +171,7 @@ private fun Header(
         }
 
         Row(
-            Modifier
-                .fillMaxWidth()
-                .height(BarHeight + TitleSlack * expanded),
+            Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (nav.pageStack.size > 1) {
