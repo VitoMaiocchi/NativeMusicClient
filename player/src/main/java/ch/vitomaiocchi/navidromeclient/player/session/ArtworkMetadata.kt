@@ -42,6 +42,11 @@ internal class ArtworkMetadata(
 
     private val loading = HashSet<String>()
 
+    private val attempted = object : LinkedHashMap<String, Unit>(ATTEMPT_CACHE_SIZE, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Unit>) =
+            size > ATTEMPT_CACHE_SIZE
+    }
+
     private val lock = Any()
 
     var onLoaded: ((String) -> Unit)? = null
@@ -51,7 +56,11 @@ internal class ArtworkMetadata(
         val request: Boolean
         synchronized(lock) {
             cached = cache[track.id] ?: plain.getOrPut(track.id) { base(track) }
-            request = loadArtwork && track.coverArt.isNotBlank() && loading.add(track.id)
+            request = loadArtwork &&
+                track.coverArt.isNotBlank() &&
+                cache[track.id]?.artworkData == null &&
+                attempted.put(track.id, Unit) == null &&
+                loading.add(track.id)
         }
         if (request) scope.launch { load(track) }
         return cached
@@ -115,6 +124,8 @@ internal class ArtworkMetadata(
         const val CACHE_SIZE = 12
 
         const val PLAIN_CACHE_SIZE = 256
+
+        const val ATTEMPT_CACHE_SIZE = 64
 
         const val ARTWORK_TIMEOUT_MS = 3_000L
 

@@ -44,7 +44,18 @@ class Media3AudioEngine(context: Context) : AudioEngine {
             size > FACTORY_CACHE_SIZE
     }
 
-    private val player: ExoPlayer = ExoPlayer.Builder(appContext)
+    private val lock = Any()
+
+    private val engineListeners = ArrayList<Player.Listener>(1)
+
+    @Volatile
+    private var player: ExoPlayer? = null
+
+    private fun engine(): ExoPlayer = player ?: synchronized(lock) {
+        player ?: createPlayer().also { player = it }
+    }
+
+    private fun createPlayer(): ExoPlayer = ExoPlayer.Builder(appContext)
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -65,6 +76,7 @@ class Media3AudioEngine(context: Context) : AudioEngine {
                 .build()
         )
         .build()
+        .also { created -> engineListeners.forEach(created::addListener) }
 
     private val _events = MutableSharedFlow<EngineEvent>(
         extraBufferCapacity = 32,
@@ -77,17 +89,17 @@ class Media3AudioEngine(context: Context) : AudioEngine {
     private var interrupted = false
 
     override val positionMs: Long
-        get() = player.currentPosition.coerceAtLeast(0)
+        get() = player?.currentPosition?.coerceAtLeast(0) ?: 0L
 
     override val durationMs: Long
-        get() = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
+        get() = player?.duration?.takeIf { it != C.TIME_UNSET } ?: 0L
 
     init {
         Thread({ StreamingCache.get(appContext) }, "media-cache-warmup").apply {
             isDaemon = true
             start()
         }
-        player.addListener(object : Player.Listener {
+        addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 when (playbackState) {
                     Player.STATE_BUFFERING -> _events.tryEmit(EngineEvent.Buffering)
@@ -120,8 +132,14 @@ class Media3AudioEngine(context: Context) : AudioEngine {
         })
     }
 
+    private fun addListener(listener: Player.Listener) = synchronized(lock) {
+        engineListeners.add(listener)
+        player?.addListener(listener)
+    }
+
     override fun load(request: AudioRequest) {
         interrupted = false
+        val player = engine()
         player.pause()
         val item = MediaItem.Builder()
             .setMediaId(request.mediaId)
@@ -182,19 +200,22 @@ class Media3AudioEngine(context: Context) : AudioEngine {
     }
 
     override fun play() {
-        player.play()
+        engine().play()
     }
 
     override fun pause() {
-        player.pause()
+        player?.pause()
     }
 
     override fun seekTo(positionMs: Long) {
-        player.seekTo(positionMs)
+        engine().seekTo(positionMs)
     }
 
     override fun release() {
-        player.release()
+        synchronized(lock) {
+            player?.release()
+            player = null
+        }
     }
 
     private data class SourceKey(val headers: Map<String, String>, val cached: Boolean)

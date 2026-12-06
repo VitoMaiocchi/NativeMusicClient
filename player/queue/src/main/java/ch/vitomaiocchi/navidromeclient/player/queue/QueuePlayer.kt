@@ -250,33 +250,34 @@ class QueuePlayer(
         }
     }
 
-    private suspend fun scan(source: LazyList<Track>, from: Int, token: Long): Pair<Int, Track>? {
-        val limit = minOf(source.size, from + OFFLINE_SCAN_LIMIT)
-        var index = from
-        while (index < limit) {
-            if (generation.get() != token) return null
-            val track = resolve(source, index) ?: return null
-            if (track.offline) return index to track
-            index++
+    private suspend fun scan(source: LazyList<Track>, from: Int, token: Long): Pair<Int, Track>? =
+        withContext(resolveDispatcher) {
+            val limit = minOf(source.size, from + OFFLINE_SCAN_LIMIT)
+            var index = from
+            while (index < limit) {
+                if (generation.get() != token) return@withContext null
+                val track = resolve(source, index) ?: return@withContext null
+                if (track.offline) return@withContext index to track
+                index++
+            }
+            null
         }
-        return null
-    }
 
     private suspend fun find(
         snapshot: QueueState,
         from: Int,
         offline: Boolean,
         token: Long,
-    ): Pair<Int, Track>? {
+    ): Pair<Int, Track>? = withContext(resolveDispatcher) {
         val limit = minOf(snapshot.upcoming(), from + OFFLINE_SCAN_LIMIT)
         var index = from
         while (index < limit) {
-            if (generation.get() != token) return null
-            val track = resolve(snapshot, index) ?: return null
-            if (!offline || track.offline) return index to track
+            if (generation.get() != token) return@withContext null
+            val track = resolve(snapshot, index) ?: return@withContext null
+            if (!offline || track.offline) return@withContext index to track
             index++
         }
-        return null
+        null
     }
 
     private fun bump(): Long = generation.incrementAndGet()

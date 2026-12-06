@@ -42,7 +42,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -114,6 +114,8 @@ open class PlaybackController(
 
     private var prefetchId: String? = null
 
+    private var bufferingJob: Job? = null
+
     private var retryJob: Job? = null
 
     private var startJob: Job? = null
@@ -133,14 +135,14 @@ open class PlaybackController(
         .distinctUntilChanged()
         .stateIn(playerScope, SharingStarted.Eagerly, playerQueue.queue.value.current)
 
-    private val positionTicker: Flow<Duration> = channelFlow {
+    private val positionTicker: Flow<Duration> = flow {
         while (true) {
-            send(_position.value)
+            emit(_position.value)
             _state.first { it == PlayerState.PLAYING }
             while (_state.value == PlayerState.PLAYING && playWhenReady && !heldForOffline) {
                 refreshPosition()
                 if (++ticksSincePersist >= PLAYBACK_SAVE_TICKS) persistState()
-                send(_position.value)
+                emit(_position.value)
                 delay(POSITION_POLL_MS)
             }
         }
@@ -226,6 +228,8 @@ open class PlaybackController(
     override fun pause() {
         userStarted = true
         generation++
+        bufferingJob?.cancel()
+        bufferingJob = null
         playWhenReady = false
         pendingAdvance = false
         heldForOffline = false
@@ -297,6 +301,8 @@ open class PlaybackController(
 
     fun release() {
         generation++
+        bufferingJob?.cancel()
+        bufferingJob = null
         refreshPosition()
         persistState()
         playWhenReady = false
@@ -312,6 +318,8 @@ open class PlaybackController(
     }
 
     private fun advance() {
+        bufferingJob?.cancel()
+        bufferingJob = null
         val snapshot = playerQueue.queue.value
         val pending = upcoming(snapshot)
         if (snapshot.current == null && pending == 0) return
@@ -350,6 +358,8 @@ open class PlaybackController(
     }
 
     private fun stopPlayback() {
+        bufferingJob?.cancel()
+        bufferingJob = null
         currentId = null
         _position.value = Duration.ZERO
         needsReload = true
@@ -558,6 +568,8 @@ open class PlaybackController(
 
     private fun holdForOffline() {
         if (currentId == null) return
+        bufferingJob?.cancel()
+        bufferingJob = null
         refreshPosition()
         heldForOffline = true
         needsReload = true
@@ -615,10 +627,18 @@ open class PlaybackController(
             EngineEvent.Buffering -> {
                 if (currentId == null) return
                 if (heldForOffline || !playWhenReady) return
-                _state.value = PlayerState.BUFFERING
+                if (_state.value == PlayerState.BUFFERING) return
+                bufferingJob?.cancel()
+                bufferingJob = playerScope.launch {
+                    delay(BUFFERING_DEBOUNCE_MS)
+                    if (currentId == null || heldForOffline || !playWhenReady) return@launch
+                    if (_state.value == PlayerState.PLAYING) _state.value = PlayerState.BUFFERING
+                }
             }
 
             EngineEvent.Ready -> {
+                bufferingJob?.cancel()
+                bufferingJob = null
                 if (currentId == null) return
                 if (playWhenReady) needsReload = false
                 retryAttempt = 0
@@ -643,6 +663,8 @@ open class PlaybackController(
             }
 
             EngineEvent.Interrupted -> {
+                bufferingJob?.cancel()
+                bufferingJob = null
                 if (currentId == null) return
                 refreshPosition()
                 playWhenReady = false
@@ -734,6 +756,8 @@ open class PlaybackController(
 
     private fun finish() {
         generation++
+        bufferingJob?.cancel()
+        bufferingJob = null
         retryJob?.cancel()
         retryJob = null
         retryAttempt = 0
@@ -778,6 +802,8 @@ open class PlaybackController(
         const val TAG = "PlaybackController"
 
         const val POSITION_POLL_MS = 250L
+
+        const val BUFFERING_DEBOUNCE_MS = 400L
 
         const val POSITION_KEEP_ALIVE_MS = 5_000L
 

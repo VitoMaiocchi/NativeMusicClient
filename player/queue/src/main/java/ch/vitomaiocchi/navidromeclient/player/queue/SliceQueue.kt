@@ -312,7 +312,7 @@ internal class SliceLazyList(
     private val trackEntries = ConcurrentHashMap<String, Entry<Track>>()
 
     override fun get(index: Int): Entry<Track> {
-        require(index in 0 until size) { "index $index out of bounds (size $size)" }
+        if (index < 0 || index >= size) throw IndexOutOfBoundsException("index $index out of bounds (size $size)")
         val absolute = from + index
         val position = sliceIndex(absolute)
         val slice = slices[position]
