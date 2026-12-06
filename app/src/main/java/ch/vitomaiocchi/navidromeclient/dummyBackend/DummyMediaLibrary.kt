@@ -31,32 +31,19 @@ import kotlin.math.PI
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.time.Duration
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.launch
 
 internal class DummyMediaLibrary(private val cacheDir: File? = null) : MediaLibrary {
 
     internal val catalog = DummyCatalog()
 
     private val covers = DummyCovers()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val offlineState = MutableStateFlow(false)
     private val cacheConfig = MutableStateFlow<List<Pair<AbstractList<*>, Int>>>(emptyList())
-
-    init {
-        scope.launch {
-            catalog.albums.take(PrewarmCovers).forEach { covers.cover(it.coverArt) }
-            catalog.playlists.forEach { covers.cover(it.coverArt) }
-        }
-    }
 
     override fun offline(): Flow<Boolean> = offlineState
 
@@ -83,10 +70,12 @@ internal class DummyMediaLibrary(private val cacheDir: File? = null) : MediaLibr
     override suspend fun setStarred(item: MediaItem, starred: Boolean) = Unit
 
     override fun coverArt(item: MediaItem, size: Int): Flow<CoverArt> {
-        covers.peek(item.coverArt)?.let { return flowOf(CoverArt.Ready(it)) }
+        if (item.coverArt.isBlank()) return flowOf(CoverArt.Missing)
+        covers.peek(item.coverArt, size)?.let { return flowOf(CoverArt.Ready(it)) }
         return flow {
-            emit(CoverArt.Ready(covers.cover(item.coverArt)))
-        }.flowOn(Dispatchers.Default)
+            emit(CoverArt.Loading)
+            emit(CoverArt.Ready(covers.cover(item.coverArt, size)))
+        }
     }
 
     override fun audioSource(track: Track): AudioSource =
@@ -154,8 +143,6 @@ internal class DummyMediaLibrary(private val cacheDir: File? = null) : MediaLibr
     }
 
     private companion object {
-        const val PrewarmCovers = 24
-
         const val ToneSeconds = 20
 
         val Notes = intArrayOf(0, 3, 5, 7, 10, 12, 10, 7)

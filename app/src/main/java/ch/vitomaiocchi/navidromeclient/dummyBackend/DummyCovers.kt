@@ -6,7 +6,7 @@ Any AI/agent may delete or edit this file at will.
 This file may not contain any comments except this one.
 
 What this file does:
-Generates one deterministic gradient cover bitmap per id and keeps them in a small bitmap cache.
+Generates one deterministic gradient cover bitmap per id and size and keeps them in a small bitmap cache.
 */
 
 package ch.vitomaiocchi.navidromeclient.dummyBackend
@@ -18,6 +18,13 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import android.util.LruCache
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 internal class DummyCovers {
 
@@ -25,12 +32,45 @@ internal class DummyCovers {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
 
-    fun peek(id: String): Bitmap? = cache.get(id)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val permits = Semaphore(RenderParallelism)
+    private val lock = Any()
+    private val inFlight = HashMap<String, Request>()
 
-    fun cover(id: String): Bitmap = cache.get(id) ?: render(id).also { cache.put(id, it) }
+    private class Request(val bitmap: Deferred<Bitmap>) {
+        var refs = 0
+    }
 
-    private fun render(id: String): Bitmap {
-        val size = CoverSize
+    fun peek(id: String, size: Int): Bitmap? = cache.get(key(id, size))
+
+    suspend fun cover(id: String, size: Int): Bitmap {
+        val pixels = size.coerceIn(MinPixels, MaxPixels)
+        val key = key(id, size)
+        cache.get(key)?.let { return it }
+        val request = synchronized(lock) {
+            inFlight[key]?.also { it.refs++ } ?: Request(scope.async { render(key, id, pixels) }).also {
+                it.refs = 1
+                inFlight[key] = it
+            }
+        }
+        try {
+            return request.bitmap.await()
+        } finally {
+            synchronized(lock) {
+                request.refs--
+                if (request.refs <= 0) {
+                    inFlight.remove(key)
+                    request.bitmap.cancel()
+                }
+            }
+        }
+    }
+
+    private suspend fun render(key: String, id: String, size: Int): Bitmap = permits.withPermit {
+        cache.get(key) ?: draw(id, size).also { cache.put(key, it) }
+    }
+
+    private fun draw(id: String, size: Int): Bitmap {
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565)
         val canvas = Canvas(bitmap)
         val hash = id.hashCode()
@@ -83,8 +123,14 @@ internal class DummyCovers {
         return bitmap
     }
 
+    private fun key(id: String, size: Int): String = "$id@${size.coerceIn(MinPixels, MaxPixels)}"
+
     private companion object {
-        const val CoverSize = 256
+        const val MinPixels = 64
+
+        const val MaxPixels = 512
+
+        const val RenderParallelism = 3
 
         const val CacheBytes = 24 * 1024 * 1024
     }

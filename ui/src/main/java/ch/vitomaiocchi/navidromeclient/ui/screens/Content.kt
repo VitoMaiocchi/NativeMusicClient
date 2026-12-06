@@ -22,20 +22,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -62,7 +59,6 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
-import kotlin.math.abs
 import kotlin.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -74,10 +70,6 @@ import kotlinx.coroutines.launch
 private const val RowCoverPixels = 128
 
 private const val CellCoverPixels = 300
-
-private val SlowCoverScroll = 1000.dp
-
-private const val CoverSettleFrames = 2
 
 private const val QueryDelayMillis = 250L
 
@@ -242,27 +234,6 @@ private fun LazyGridScope.trackRows(
     }
 }
 
-private class CoverScrollGate {
-    var position = 0f
-}
-
-private suspend fun CoverScrollGate.awaitSettled(threshold: Float) {
-    var lastPosition = position
-    var lastFrame = 0L
-    var slowFrames = 0
-    while (slowFrames < CoverSettleFrames) {
-        withFrameNanos { now ->
-            if (lastFrame != 0L) {
-                val elapsed = (now - lastFrame).coerceAtLeast(1L)
-                val speed = abs(position - lastPosition) * 1_000_000_000f / elapsed
-                slowFrames = if (speed <= threshold) slowFrames + 1 else 0
-            }
-            lastPosition = position
-            lastFrame = now
-        }
-    }
-}
-
 @Composable
 private fun <T> rememberEntry(entry: Entry<T>): T? {
     var value by remember(entry) { mutableStateOf(entry.peek()) }
@@ -281,18 +252,14 @@ private fun Cover(
     icon: ImageVector,
     pixels: Int,
 ) {
-    val gate = remember(item?.coverArt) { CoverScrollGate() }
-    val art = rememberCover(item, library, pixels, gate)
+    val art = rememberCover(item, library, pixels)
     Box(
-        modifier
-            .clip(RoundedCornerShape(corner))
-            .onGloballyPositioned { gate.position = it.positionInWindow().y }
-            .background(AppColors.placeholder),
+        modifier.clip(RoundedCornerShape(corner)).background(AppColors.placeholder),
         contentAlignment = Alignment.Center,
     ) {
         when (art) {
             is CoverArt.Ready -> Image(
-                bitmap = art.bitmap.asImageBitmap(),
+                bitmap = remember(art.bitmap) { art.bitmap.asImageBitmap() },
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
@@ -311,21 +278,10 @@ private fun Cover(
 }
 
 @Composable
-private fun rememberCover(
-    item: MediaItem?,
-    library: MediaLibrary,
-    pixels: Int,
-    gate: CoverScrollGate,
-): CoverArt {
+private fun rememberCover(item: MediaItem?, library: MediaLibrary, pixels: Int): CoverArt {
     if (item == null || item.coverArt.isBlank()) return CoverArt.Missing
     val flow = remember(item.coverArt, library, pixels) { library.coverArt(item, pixels) }
-    var art by remember(flow) { mutableStateOf<CoverArt>(CoverArt.Loading) }
-    val threshold = with(LocalDensity.current) { SlowCoverScroll.toPx() }
-    LaunchedEffect(flow, gate, threshold) {
-        gate.awaitSettled(threshold)
-        flow.collect { art = it }
-    }
-    return art
+    return flow.collectAsState(CoverArt.Loading).value
 }
 
 @Composable

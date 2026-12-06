@@ -74,7 +74,7 @@ internal class DummyCatalog(
             for (t in 0 until tracksPerAlbum) {
                 val track = Track(
                     id = "track-$i-$t",
-                    coverArt = "track-$i-$t",
+                    coverArt = album.coverArt,
                     title = "${TrackNames[t % TrackNames.size]}${suffix(i * tracksPerAlbum + t)}",
                     artist = artist.name,
                     artistId = artist.id,
