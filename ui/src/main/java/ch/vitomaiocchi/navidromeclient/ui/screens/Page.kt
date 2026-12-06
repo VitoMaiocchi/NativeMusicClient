@@ -24,13 +24,11 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -56,7 +54,6 @@ import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
-import ch.vitomaiocchi.navidromeclient.ui.util.LocalSortScroll
 import ch.vitomaiocchi.navidromeclient.ui.util.SearchTitle
 import ch.vitomaiocchi.navidromeclient.ui.util.SortRow
 
@@ -120,17 +117,8 @@ private fun PageContent(
     val wasScrolled = page.scrollIndex > 0 || page.scrollOffset > 0
     val collapse = remember { HeaderCollapse(distance, if (wasScrolled) distance else 0f) }
 
-    val searchable = page as? AppPage.SortableList
-    val sortScroll = rememberScrollState(searchable?.sortScrollOffset ?: 0)
-
-    DisposableEffect(sortScroll) {
-        onDispose { searchable?.sortScrollOffset = sortScroll.value }
-    }
-
     Column(Modifier.fillMaxSize().nestedScroll(collapse)) {
-        CompositionLocalProvider(LocalSortScroll provides sortScroll) {
-            Header(page, nav, collapse, hasCover)
-        }
+        Header(page, nav, collapse, hasCover)
 
         LazyVerticalGrid(
             columns = GridCells.Adaptive(160.dp),
@@ -197,12 +185,12 @@ private fun Header(
             }
 
             if (searchable != null)
-                SearchTitle(searchable, title, titleStyle, Modifier.weight(1f))
+                SearchTitle(searchable, title, expanded)
             else
                 Text(title, style = titleStyle, maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp))
         }
 
-        if (searchable != null) SortRow(searchable)
+        if (searchable != null) SortRow(searchable, expanded)
     }
 }
 

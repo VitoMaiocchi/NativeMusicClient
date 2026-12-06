@@ -1,6 +1,5 @@
 package ch.vitomaiocchi.navidromeclient.ui.util
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,16 +8,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,28 +39,25 @@ private val SortType.label: String
         SortType.MOST_PLAYED -> "Most Played"
     }
 
-internal val LocalSortScroll = compositionLocalOf<ScrollState?> { null }
-
 @Composable
 internal fun SortRow(
     page: AppPage.SortableList,
-    interactive: Boolean = true,
+    expanded: Float,
 ) {
     val selected = page.sortType
-    val scroll = LocalSortScroll.current ?: rememberScrollState()
+    val scroll = rememberScrollState(page.sortScrollOffset)
+
+    DisposableEffect(scroll) {
+        onDispose { page.sortScrollOffset = scroll.value }
+    }
 
     Row(
         Modifier
             .fillMaxWidth()
             .padding(top = 8.dp)
-            .then(
-                if (interactive) Modifier.horizontalScroll(scroll)
-                else Modifier
-                    .clipToBounds()
-                    .wrapContentWidth(Alignment.Start, unbounded = true)
-                    .graphicsLayer { translationX = -scroll.value.toFloat() }
-            )
-            .padding(horizontal = 16.dp),
+            .horizontalScroll(scroll)
+            .padding(horizontal = 16.dp)
+            .graphicsLayer { alpha = expanded },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SortOrder.forEach { type ->
@@ -72,7 +65,6 @@ internal fun SortRow(
                 label = type.label,
                 selected = type == selected,
                 onClick = { page.sortType = type },
-                interactive = interactive,
             )
         }
     }
@@ -82,7 +74,6 @@ private fun SortChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
-    interactive: Boolean,
 ) {
     Text(
         text = label,
@@ -93,7 +84,7 @@ private fun SortChip(
             .clip(RoundedCornerShape(50))
             .background(if (selected) AppColors.primary else AppColors.background)
             .border(1.dp, AppColors.primary, RoundedCornerShape(50))
-            .then(if (interactive) Modifier.clickable(onClick = onClick) else Modifier)
+            .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }
