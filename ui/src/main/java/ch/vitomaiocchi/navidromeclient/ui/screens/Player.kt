@@ -134,7 +134,6 @@ private const val TintFadeMillis = 300
 private const val PaletteColors = 16
 private const val CachedTints = 64
 private const val SeekSettleTolerance = 0.01f
-private val MiniCover = 44.dp
 private val MiniIcon = 28.dp
 private const val WaveformBarFill = 0.6f
 private const val WaveformBaseline = 0.7f
@@ -620,9 +619,9 @@ private fun rememberCoverTint(item: MediaItem?, art: CoverArt): CoverTint? {
                 }
                 val palette = Palette.from(readable).maximumColorCount(PaletteColors).generate()
                 if (readable !== bitmap) readable.recycle()
-                val swatch = palette.darkMutedSwatch
-                    ?: palette.mutedSwatch
+                val swatch = palette.vibrantSwatch
                     ?: palette.darkVibrantSwatch
+                    ?: palette.lightVibrantSwatch
                     ?: palette.dominantSwatch
                     ?: return@runCatching null
                 CoverTint(AppColors.miniPlayerFrom(swatch.hsl), AppColors.miniPlayerProgressFrom(swatch.hsl))
@@ -661,17 +660,24 @@ internal fun PlayerCompact(
                     size = size.copy(width = size.width * progressOf(position.value, progress.duration)),
                 )
             }
-            .padding(horizontal = 8.dp),
+            .padding(start = AppSizes.trackRowStart, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CoverBox(track, library, MiniCoverPixels, AppSizes.trackArtCorner, Modifier.size(MiniCover))
-        Text(
-            track?.title.orEmpty(),
-            Modifier.weight(1f).padding(horizontal = 12.dp),
-            style = AppTextStyles.listTitle,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        CoverBox(track, library, MiniCoverPixels, AppSizes.trackArtCorner, Modifier.size(AppSizes.trackAlbumArt))
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(
+                track?.title.orEmpty(),
+                style = AppTextStyles.listTitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                track?.artist.orEmpty(),
+                style = AppTextStyles.listSubtitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         if (track != null) {
             FavouriteButton(starred, onToggle = {
                 val item = latest ?: return@FavouriteButton

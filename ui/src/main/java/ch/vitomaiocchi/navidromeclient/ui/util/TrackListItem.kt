@@ -82,7 +82,12 @@ private fun TrackRow(
         modifier
             .fillMaxWidth()
             .then(if (clickable) Modifier.clickable(onClick = onClick!!) else Modifier)
-            .padding(start = 16.dp, end = if (trailingBox) 4.dp else 16.dp, top = 6.dp, bottom = 6.dp),
+            .padding(
+                start = AppSizes.trackRowStart,
+                end = if (trailingBox) 4.dp else AppSizes.trackRowStart,
+                top = AppSizes.trackRowVertical,
+                bottom = AppSizes.trackRowVertical,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TrackCover(if (track == null) CoverArt.Loading else cover, Modifier.size(AppSizes.trackAlbumArt))

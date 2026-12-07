@@ -36,8 +36,11 @@ internal object AppColors {
     val waveformPlayed = white
 
     fun miniPlayerFrom(hsl: FloatArray): Color =
-        Color.hsl(hsl[0], minOf(hsl[1], 0.45f), hsl[2].coerceIn(0.10f, 0.20f))
+        Color.hsl(hsl[0], tintSaturation(hsl[1]), 0.14f)
 
     fun miniPlayerProgressFrom(hsl: FloatArray): Color =
-        Color.hsl(hsl[0], minOf(hsl[1], 0.50f), hsl[2].coerceIn(0.10f, 0.20f) + 0.10f)
+        Color.hsl(hsl[0], tintSaturation(hsl[1]), 0.27f)
+
+    private fun tintSaturation(saturation: Float): Float =
+        if (saturation < 0.15f) saturation else saturation.coerceIn(0.55f, 0.85f)
 }

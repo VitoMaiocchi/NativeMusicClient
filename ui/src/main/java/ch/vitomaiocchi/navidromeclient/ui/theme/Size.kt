@@ -12,7 +12,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 internal object AppSizes {
-    val trackAlbumArt: Dp = 48.dp
+    val trackAlbumArt: Dp = 46.dp
+    val trackRowStart: Dp = 12.dp
+    val trackRowVertical: Dp = 4.dp
     val trackArtCorner: Dp = 6.dp
 
     val playlistAlbumArt: Dp = 56.dp

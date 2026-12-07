@@ -37,7 +37,7 @@ internal fun FavouriteButton(
     ControlIcon(
         icon = if (starred) AppIcons.Favorite else AppIcons.FavoriteBorder,
         description = if (starred) "Remove from favourites" else "Add to favourites",
-        tint = if (starred) AppColors.primary else AppColors.secondary,
+        tint = AppColors.primary,
         size = HeartIcon,
         padding = HeartPadding,
         enabled = enabled,
