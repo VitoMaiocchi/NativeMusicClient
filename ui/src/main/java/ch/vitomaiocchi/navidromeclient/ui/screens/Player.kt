@@ -476,7 +476,8 @@ private fun WaveformSeekBar(
                     onDragCancel = { scrub.value = null },
                 ) { change, _ ->
                     scrub.value = fractionAt(change.position.x, size.width)
-                },
+                }
+            },
     ) {
         val held = scrub.value
         val shown = held ?: progress()
