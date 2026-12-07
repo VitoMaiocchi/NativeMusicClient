@@ -76,7 +76,24 @@ private fun TrackRow(
                 SkeletonLine(AppTextStyles.detail, Modifier.fillMaxWidth(AppSizes.FADED))
             } else {
                 Text(track.title, style = AppTextStyles.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(track.artist, style = AppTextStyles.detail, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        track.artist,
+                        style = AppTextStyles.detail,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (offline) {
+                        Spacer(Modifier.width(AppSizes.xs))
+                        Icon(
+                            AppIcons.Downloaded,
+                            contentDescription = "Available offline",
+                            tint = AppColors.offlineAvailable,
+                            modifier = Modifier.size(AppSizes.m),
+                        )
+                    }
+                }
             }
         }
         if (track == null) {
@@ -84,15 +101,6 @@ private fun TrackRow(
             SkeletonLine(AppTextStyles.detail, Modifier.width(AppSizes.control))
         } else {
             Spacer(Modifier.width(AppSizes.s))
-            if (offline) {
-                Icon(
-                    AppIcons.DownloadArrow,
-                    contentDescription = "Available offline",
-                    tint = AppColors.offlineAvailable,
-                    modifier = Modifier.size(AppSizes.l),
-                )
-                Spacer(Modifier.width(AppSizes.s))
-            }
             Column(horizontalAlignment = Alignment.End) {
                 Text(track.duration.shortLabel(), style = AppTextStyles.detail.copy(color = AppColors.primary))
                 ReactionIndicators(track.starred, track.userRating, Modifier.padding(top = AppSizes.xs))

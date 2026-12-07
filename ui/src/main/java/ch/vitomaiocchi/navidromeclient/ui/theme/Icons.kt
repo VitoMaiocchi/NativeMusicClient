@@ -124,6 +124,13 @@ internal object AppIcons {
         "M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
     )
 
+    val Downloaded = icon(
+        "Downloaded",
+        "M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10 10-4.5 10-10S17.5 2 12 2zm5 16H7v-2h10v2zm-6.7-4L7 10.7l1.4-1.4 1.9 1.9 5.3-5.3L17 7.3 10.3 14z",
+    )
+
+    val Remove = icon("Remove", "M19 13H5v-2h14v2z")
+
     val DownloadArrow = icon("DownloadArrow", "M10.5 5h3v7h3.5L12 19 7 12h3.5z")
 
     val DragHandle = icon("DragHandle", "M20 9H4v2h16V9zM4 15h16v-2H4v2z")

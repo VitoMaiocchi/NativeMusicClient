@@ -115,13 +115,7 @@ internal fun LazyGridScope.content(
 
         AppPage.Settings -> {
             retain("settings")
-            item(span = { GridItemSpan(maxLineSpan) }, contentType = "settings") {
-                Text(
-                    "placeholder settings page",
-                    Modifier.padding(AppSizes.l),
-                    style = AppTextStyles.detail,
-                )
-            }
+            settings(library)
         }
 
         is AppPage.Album -> {
@@ -240,7 +234,7 @@ private fun LazyGridScope.trackRows(
 }
 
 @Composable
-private fun <T> rememberEntry(entry: Entry<T>): T? {
+internal fun <T> rememberEntry(entry: Entry<T>): T? {
     var value by remember(entry) { mutableStateOf(entry.peek()) }
     LaunchedEffect(entry) {
         if (value == null) entry.observe().collect { if (it != null) value = it }
