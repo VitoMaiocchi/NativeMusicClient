@@ -37,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -59,6 +58,7 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
 import ch.vitomaiocchi.navidromeclient.ui.util.Chip
 import ch.vitomaiocchi.navidromeclient.ui.util.Cover
+import ch.vitomaiocchi.navidromeclient.ui.util.OfflineBadge
 import ch.vitomaiocchi.navidromeclient.ui.util.SkeletonLine
 import java.util.Locale
 
@@ -221,21 +221,16 @@ private fun DownloadStatus(library: MediaLibrary) {
             )
             Spacer(Modifier.width(AppSizes.s))
             Text(connection.label(), style = AppTextStyles.detail, modifier = Modifier.weight(1f))
-            Icon(
-                AppIcons.Downloaded,
-                contentDescription = null,
-                tint = AppColors.offlineAvailable,
-                modifier = Modifier.size(AppSizes.m),
-            )
+            OfflineBadge(AppSizes.m)
             Spacer(Modifier.width(AppSizes.xs))
             Text("${offline.size} offline", style = AppTextStyles.detail)
         }
         Spacer(Modifier.height(AppSizes.m))
         when {
             track != null -> DownloadingTrack(track, done, total, library)
-            total > 0 && done >= total -> StatusLine(AppIcons.Downloaded, AppColors.offlineAvailable, "All downloads complete")
-            connection != Connection.ONLINE -> StatusLine(AppIcons.DownloadArrow, AppColors.muted, "Downloads paused")
-            else -> StatusLine(AppIcons.DownloadArrow, AppColors.muted, "Nothing downloading")
+            total > 0 && done >= total -> StatusLine("All downloads complete") { OfflineBadge(AppSizes.xl) }
+            connection != Connection.ONLINE -> StatusLine("Downloads paused") { PendingIcon() }
+            else -> StatusLine("Nothing downloading") { PendingIcon() }
         }
     }
 }
@@ -258,9 +253,14 @@ private fun DownloadingTrack(track: Track, done: Int, total: Int, library: Media
 }
 
 @Composable
-private fun StatusLine(icon: ImageVector, tint: Color, text: String) {
+private fun PendingIcon() {
+    Icon(AppIcons.DownloadArrow, contentDescription = null, tint = AppColors.muted, modifier = Modifier.size(AppSizes.xl))
+}
+
+@Composable
+private fun StatusLine(text: String, icon: @Composable () -> Unit) {
     Row(Modifier.height(AppSizes.item), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(AppSizes.xl))
+        icon()
         Spacer(Modifier.width(AppSizes.m))
         Text(text, style = AppTextStyles.body)
     }

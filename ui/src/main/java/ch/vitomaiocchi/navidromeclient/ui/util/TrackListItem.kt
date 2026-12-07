@@ -86,12 +86,7 @@ private fun TrackRow(
                     )
                     if (offline) {
                         Spacer(Modifier.width(AppSizes.xs))
-                        Icon(
-                            AppIcons.Downloaded,
-                            contentDescription = "Available offline",
-                            tint = AppColors.offlineAvailable,
-                            modifier = Modifier.size(AppSizes.m),
-                        )
+                        OfflineBadge(AppSizes.m)
                     }
                 }
             }
