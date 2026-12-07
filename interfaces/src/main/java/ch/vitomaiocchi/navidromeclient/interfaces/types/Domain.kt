@@ -26,12 +26,15 @@ data class Album(
     val artist: String,
     val artistId: String,
     val userRating: Int,
+    val starred: Boolean = false,
 ): MediaItem
 
 data class Artist(
     override val id: String,
     override val coverArt: String,
     val name: String,
+    val userRating: Int = 0,
+    val starred: Boolean = false,
 ): MediaItem
 
 data class Playlist(

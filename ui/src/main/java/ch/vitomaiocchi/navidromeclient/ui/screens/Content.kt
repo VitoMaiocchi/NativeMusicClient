@@ -59,6 +59,7 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
+import ch.vitomaiocchi.navidromeclient.ui.util.ReactionIndicators
 import ch.vitomaiocchi.navidromeclient.ui.util.TrackListItem
 import kotlin.time.Duration
 import kotlinx.coroutines.CoroutineScope
@@ -303,6 +304,7 @@ private fun ListRow(
     artSize: Dp = AppSizes.trackAlbumArt,
     corner: Dp = AppSizes.trackArtCorner,
     trailing: (@Composable () -> Unit)? = null,
+    below: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
     Row(
@@ -341,6 +343,7 @@ private fun ListRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (below != null) below()
             }
         }
         if (trailing != null) {
@@ -375,6 +378,7 @@ private fun ArtistRow(artist: Artist?, library: MediaLibrary, onClick: (Artist) 
         artSize = AppSizes.artistAlbumArt,
         corner = AppSizes.artistArtCorner,
         onClick = if (artist == null) null else { { onClick(artist) } },
+        below = artist?.let { { ReactionIndicators(it.starred, it.userRating, Modifier.padding(top = 2.dp)) } },
     )
 }
 
@@ -410,6 +414,7 @@ private fun AlbumCell(album: Album?, library: MediaLibrary, onClick: (Album) -> 
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            ReactionIndicators(album.starred, album.userRating, Modifier.padding(top = 2.dp))
         }
     }
 }

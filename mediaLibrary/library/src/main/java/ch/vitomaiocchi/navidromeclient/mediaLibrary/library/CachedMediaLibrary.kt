@@ -382,6 +382,7 @@ class CachedMediaLibrary(
             artist = lib.artist,
             artistId = lib.artistId,
             userRating = lib.userRating,
+            starred = lib.starredAt != null,
         ),
     )
 
@@ -391,6 +392,8 @@ class CachedMediaLibrary(
             id = lib.id,
             coverArt = lib.coverArt,
             name = lib.name,
+            userRating = lib.userRating,
+            starred = lib.starredAt != null,
         ),
     )
 

@@ -107,6 +107,7 @@ private const val CoverPixels = 600
 private const val BackdropAlpha = 0.35f
 private const val BarFadeStart = 0.7f
 private const val RestoreTimeoutMillis = 3_000L
+private const val GridColumns = 3
 private const val LoadingKey = "loading"
 
 private class HeaderCollapse(initialProgress: Float) : NestedScrollConnection {
@@ -213,7 +214,7 @@ private fun PageContent(
         }
 
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(160.dp),
+            columns = GridCells.Fixed(GridColumns),
             state = gridState,
             modifier = Modifier.fillMaxSize(),
         ) {

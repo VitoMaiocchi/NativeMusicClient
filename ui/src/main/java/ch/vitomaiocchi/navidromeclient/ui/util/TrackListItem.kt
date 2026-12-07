@@ -3,7 +3,6 @@ package ch.vitomaiocchi.navidromeclient.ui.util
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -40,9 +38,7 @@ import kotlin.time.Duration
 private val HandleBox = 48.dp
 private val HandleIcon = 24.dp
 private val PlayingIcon = 18.dp
-private val ReactionIcon = 10.dp
-private val ReactionSpacing = 1.dp
-private const val MaxRating = 5
+private val IndicatorGap = 3.dp
 private val OfflineIcon = 16.dp
 private val SkeletonCorner = 4.dp
 private val DurationSkeletonWidth = 32.dp
@@ -116,17 +112,7 @@ private fun TrackRow(
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(track.duration.shortLabel(), style = AppTextStyles.listSubtitle)
-                if (track.starred || track.userRating > 0) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(ReactionSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (track.starred) ReactionIndicator(AppIcons.Favorite, "Favourite")
-                        repeat(track.userRating.coerceIn(0, MaxRating)) {
-                            ReactionIndicator(AppIcons.Star, null)
-                        }
-                    }
-                }
+                ReactionIndicators(track.starred, track.userRating, Modifier.padding(top = IndicatorGap))
             }
         }
         if (dragHandle != null) {
@@ -149,11 +135,6 @@ private fun TrackRow(
             }
         }
     }
-}
-
-@Composable
-private fun ReactionIndicator(icon: ImageVector, description: String?) {
-    Icon(icon, contentDescription = description, tint = AppColors.secondary, modifier = Modifier.size(ReactionIcon))
 }
 
 @Composable
