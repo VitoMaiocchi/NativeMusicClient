@@ -14,4 +14,5 @@ data class Queue(
     val active: List<QueueItem>, //user queue. Played before passive. Survives play(trackList)
     val passive: List<QueueItem>, //next tracks of the context. Replaced by play(trackList)
     val passiveHasMore: Boolean, //context continues after passive
+    val passiveRemaining: Int = 0, //context tracks after passive that are not loaded yet
 )

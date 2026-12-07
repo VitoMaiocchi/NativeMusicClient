@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.QueueItem
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
@@ -121,10 +122,10 @@ internal fun Queue(
     LaunchedEffect(listState) {
         snapshotFlow {
             val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            last >= listState.layoutInfo.totalItemsCount - ExtendThreshold
+            (last >= rows.size - ExtendThreshold) to rows.size
         }
             .distinctUntilChanged()
-            .filter { it }
+            .filter { (nearEnd, _) -> nearEnd }
             .collect { if (player.queue.value.passiveHasMore) player.extendQueue() }
     }
 
@@ -182,6 +183,10 @@ internal fun Queue(
                     }
                 }
             }
+
+            items(queue.passiveRemaining, key = { "pending-$it" }, contentType = { "pending" }) {
+                TrackListItem(track = null, cover = CoverArt.Loading)
+            }
         }
     }
 }
@@ -218,7 +223,7 @@ private fun MutableList<QueueRow>.sync(queue: Queue) {
         }
         add(Heading(QueueSection.Active))
         queue.active.forEach { add(Entry(it, current = false)) }
-        if (queue.passive.isNotEmpty()) {
+        if (queue.passive.isNotEmpty() || queue.passiveRemaining > 0) {
             add(Heading(QueueSection.Passive))
             queue.passive.forEach { add(Entry(it, current = false)) }
         }

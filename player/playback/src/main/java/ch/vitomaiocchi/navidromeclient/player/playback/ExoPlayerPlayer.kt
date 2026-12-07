@@ -179,6 +179,7 @@ class ExoPlayerPlayer(
     private val _progress = MutableStateFlow(
         Progress(Duration.ZERO, Duration.ZERO, Duration.ZERO, false),
     )
+    private var contextSize: Int? = null
     private val _queue = MutableStateFlow(Queue(TrackList.Empty, null, emptyList(), emptyList(), false))
 
     override val state: StateFlow<PlayerState> get() = _state.asStateFlow()
@@ -249,6 +250,13 @@ class ExoPlayerPlayer(
         val persisted = runBlocking { playerStore.load() }
         persisted.queue?.let { playerQueue.restore(it) }
         sync()
+        val restored = playerQueue.queue
+        if (restored.passiveHasMore) {
+            scope.launch {
+                contextSize = mediaLibrary.getList(restored.context).first().size
+                publishQueue()
+            }
+        }
         val playback = persisted.playback
         val savedUid = playback?.currentUid
         if (savedUid != null && savedUid == playerQueue.queue.current?.uid) {
@@ -426,7 +434,14 @@ class ExoPlayerPlayer(
     }
 
     private fun publishQueue() {
-        val snapshot = playerQueue.queue
+        val queue = playerQueue.queue
+        val size = contextSize
+        val remaining = if (queue.passiveHasMore && size != null) {
+            (size - playerQueue.contextNext).coerceAtLeast(0)
+        } else {
+            0
+        }
+        val snapshot = queue.copy(passiveRemaining = remaining)
         _queue.value = snapshot
         _currentTrack.value = snapshot.current?.track
     }
@@ -629,6 +644,8 @@ class ExoPlayerPlayer(
         val anchor = playerQueue.contextAnchor
         extensionJob = scope.launch {
             val snapshot = mediaLibrary.getList(context).first()
+            contextSize = snapshot.size
+            publishQueue()
             val start = resolveContinueIndex(snapshot, expected, anchor)
             val toExclusive = minOf(start + LOAD_SIZE, snapshot.size)
             if (start >= snapshot.size) {
@@ -647,6 +664,8 @@ class ExoPlayerPlayer(
         extensionJob?.cancel()
         windowJob = scope.launch {
             val snapshot = mediaLibrary.getList(trackList).first()
+            contextSize = snapshot.size
+            publishQueue()
             val start = resolveStartIndex(snapshot, index, track.id)
             val toExclusive = minOf(start + LOAD_SIZE, snapshot.size)
             if (start >= snapshot.size) {
@@ -717,6 +736,7 @@ class ExoPlayerPlayer(
             accumulatedPlayMs = 0
             playStartElapsed = null
             scrobbledUid = null
+            contextSize = null
             playerQueue.play(trackList, index, track, emptyList(), hasMore = true)
             loadWindowForPlay(trackList, index, track)
             sync()

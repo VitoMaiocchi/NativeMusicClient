@@ -17,14 +17,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
@@ -32,11 +36,20 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlin.time.Duration
 
 private val HandleBox = 48.dp
 private val HandleIcon = 24.dp
 private val OfflineIcon = 16.dp
+private val SkeletonCorner = 4.dp
+private val DurationSkeletonWidth = 32.dp
+private const val SkeletonLineHeight = 0.7f
+private const val TitleSkeletonWidth = 0.55f
+private const val SubtitleSkeletonWidth = 0.35f
+private const val PulseMin = 0.45f
+private const val PulseMillis = 1400.0
 
 @Composable
 internal fun TrackListItem(
@@ -74,19 +87,21 @@ private fun TrackRow(
             .padding(start = 16.dp, end = if (dragHandle == null) 16.dp else 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TrackCover(cover, Modifier.size(AppSizes.trackAlbumArt))
+        TrackCover(if (track == null) CoverArt.Loading else cover, Modifier.size(AppSizes.trackAlbumArt))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             if (track == null) {
-                Placeholder(Modifier.fillMaxWidth(0.45f), 12.dp)
-                Spacer(Modifier.height(6.dp))
-                Placeholder(Modifier.fillMaxWidth(0.3f), 10.dp)
+                SkeletonLine(AppTextStyles.listTitle, Modifier.fillMaxWidth(TitleSkeletonWidth))
+                SkeletonLine(AppTextStyles.listSubtitle, Modifier.fillMaxWidth(SubtitleSkeletonWidth))
             } else {
                 Text(track.title, style = AppTextStyles.listTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(track.artist, style = AppTextStyles.listSubtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (track != null) {
+        if (track == null) {
+            Spacer(Modifier.width(8.dp))
+            SkeletonLine(AppTextStyles.listSubtitle, Modifier.width(DurationSkeletonWidth))
+        } else {
             Spacer(Modifier.width(8.dp))
             if (offline) {
                 Icon(
@@ -133,14 +148,37 @@ private fun TrackCover(cover: CoverArt, modifier: Modifier) {
                 modifier = Modifier.fillMaxSize(0.4f),
             )
 
-            CoverArt.Loading -> Unit
+            CoverArt.Loading -> {
+                val pulse = rememberPulse()
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = pulse() }.background(AppColors.placeholder))
+            }
         }
     }
 }
 
 @Composable
-private fun Placeholder(modifier: Modifier, height: Dp) {
-    Box(modifier.height(height).clip(RoundedCornerShape(6.dp)).background(AppColors.placeholder))
+private fun SkeletonLine(style: TextStyle, modifier: Modifier) {
+    val pulse = rememberPulse()
+    Box(contentAlignment = Alignment.CenterStart) {
+        Text(" ", style = style)
+        Box(
+            modifier
+                .height(with(LocalDensity.current) { style.fontSize.toDp() } * SkeletonLineHeight)
+                .graphicsLayer { alpha = pulse() }
+                .clip(RoundedCornerShape(SkeletonCorner))
+                .background(AppColors.placeholder),
+        )
+    }
+}
+
+@Composable
+private fun rememberPulse(): () -> Float {
+    val time = produceState(0L) {
+        while (true) withFrameMillis { value = it }
+    }
+    return remember(time) {
+        { PulseMin + (1f - PulseMin) * (0.5f + 0.5f * sin(2.0 * PI * time.value / PulseMillis).toFloat()) }
+    }
 }
 
 private fun Duration.shortLabel(): String {
