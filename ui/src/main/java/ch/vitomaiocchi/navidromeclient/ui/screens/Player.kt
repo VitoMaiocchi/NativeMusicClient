@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -250,6 +249,7 @@ internal fun PlayerFull(
                 track,
                 library,
                 settled,
+                { nav.changePlayerState(PlayerSheet.Queue) },
                 Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
@@ -287,7 +287,13 @@ private fun PlayPauseIcon(state: PlayerState, tint: Color, size: Dp) {
 }
 
 @Composable
-private fun Reactions(track: Track?, library: MediaLibrary, load: Boolean, modifier: Modifier) {
+private fun Reactions(
+    track: Track?,
+    library: MediaLibrary,
+    load: Boolean,
+    onOpenQueue: () -> Unit,
+    modifier: Modifier,
+) {
     val scope = rememberCoroutineScope()
     val loadable = track?.takeIf { load }
     val fresh by remember(loadable?.id, library) {
@@ -299,23 +305,24 @@ private fun Reactions(track: Track?, library: MediaLibrary, load: Boolean, modif
     val starred = starredLocally ?: starredOnServer ?: false
     val rating = ratedLocally ?: (fresh ?: track)?.userRating ?: 0
 
-    Row(
-        modifier.alpha(if (track == null) 0.4f else 1f),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         ReactionButton(
             if (starred) AppIcons.Favorite else AppIcons.FavoriteBorder,
             if (starred) "Remove from favourites" else "Add to favourites",
             if (starred) AppColors.primary else AppColors.secondary,
             ReactionIcon,
             ReactionPadding,
+            Modifier.alpha(if (track == null) 0.4f else 1f),
         ) {
             val item = track ?: return@ReactionButton
             starredLocally = !starred
             scope.launch { library.setStarred(item, !starred) }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f))
+        Row(
+            Modifier.alpha(if (track == null) 0.4f else 1f),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             for (star in 1..MaxRating) {
                 val filled = star <= rating
                 ReactionButton(
@@ -332,6 +339,15 @@ private fun Reactions(track: Track?, library: MediaLibrary, load: Boolean, modif
                 }
             }
         }
+        Box(Modifier.weight(1f))
+        ReactionButton(
+            AppIcons.QueueMusic,
+            "Open queue",
+            AppColors.primary,
+            ReactionIcon,
+            ReactionPadding,
+            onClick = onOpenQueue,
+        )
     }
 }
 
@@ -342,10 +358,11 @@ private fun ReactionButton(
     tint: Color,
     size: Dp,
     padding: PaddingValues,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     Box(
-        Modifier
+        modifier
             .clip(CircleShape)
             .clickable(onClick = onClick)
             .padding(padding),
