@@ -215,7 +215,10 @@ private fun PageContent(
         LazyVerticalGrid(
             columns = GridCells.Fixed(GridColumns),
             state = gridState,
-            modifier = Modifier.fillMaxSize().verticalScrollbar(gridState),
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = if (restoring) 0f else 1f }
+                .verticalScrollbar(gridState),
         ) {
             content(page, nav, library, player, offline)
         }
