@@ -89,6 +89,7 @@ private data class Entry(val item: QueueItem, val current: Boolean) : QueueRow {
 internal fun Queue(
     library: MediaLibrary,
     player: Player,
+    open: Boolean,
 ) {
     val queue by player.queue.collectAsState()
     val listState = rememberLazyListState()
@@ -117,6 +118,10 @@ internal fun Queue(
             rows.sync(queue)
             synced = queue
         }
+    }
+
+    LaunchedEffect(open, queue) {
+        if (!open) listState.scrollToItem(0)
     }
 
     LaunchedEffect(listState) {

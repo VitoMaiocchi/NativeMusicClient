@@ -17,14 +17,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -36,8 +33,6 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
-import kotlin.math.PI
-import kotlin.math.sin
 import kotlin.time.Duration
 
 private val HandleBox = 48.dp
@@ -48,8 +43,6 @@ private val DurationSkeletonWidth = 32.dp
 private const val SkeletonLineHeight = 0.7f
 private const val TitleSkeletonWidth = 0.55f
 private const val SubtitleSkeletonWidth = 0.35f
-private const val PulseMin = 0.45f
-private const val PulseMillis = 1400.0
 
 @Composable
 internal fun TrackListItem(
@@ -148,36 +141,21 @@ private fun TrackCover(cover: CoverArt, modifier: Modifier) {
                 modifier = Modifier.fillMaxSize(0.4f),
             )
 
-            CoverArt.Loading -> {
-                val pulse = rememberPulse()
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = pulse() }.background(AppColors.placeholder))
-            }
+            CoverArt.Loading -> Unit
         }
     }
 }
 
 @Composable
 private fun SkeletonLine(style: TextStyle, modifier: Modifier) {
-    val pulse = rememberPulse()
     Box(contentAlignment = Alignment.CenterStart) {
         Text(" ", style = style)
         Box(
             modifier
                 .height(with(LocalDensity.current) { style.fontSize.toDp() } * SkeletonLineHeight)
-                .graphicsLayer { alpha = pulse() }
                 .clip(RoundedCornerShape(SkeletonCorner))
                 .background(AppColors.placeholder),
         )
-    }
-}
-
-@Composable
-private fun rememberPulse(): () -> Float {
-    val time = produceState(0L) {
-        while (true) withFrameMillis { value = it }
-    }
-    return remember(time) {
-        { PulseMin + (1f - PulseMin) * (0.5f + 0.5f * sin(2.0 * PI * time.value / PulseMillis).toFloat()) }
     }
 }
 

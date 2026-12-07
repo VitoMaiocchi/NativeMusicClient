@@ -201,7 +201,7 @@ internal fun HomeScreen(
                 .graphicsLayer { translationY = size.height + offset() }
                 .nestedScroll(queueConnection)
         ) {
-            Queue(library, player)
+            Queue(library, player, nav.playerState == PlayerSheet.Queue)
         }
 
         // Bottom navigation
