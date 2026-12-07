@@ -71,7 +71,9 @@ private const val CellCoverPixels = 300
 
 private const val QueryDelayMillis = 250L
 
-private const val CachedPages = 8
+private const val CachedDetailPages = 3
+
+private val BasePages = setOf("playlists", "albums", "artists", "tracks")
 
 private val loaderScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -81,7 +83,7 @@ private class PageLoad {
     var result by mutableStateOf<Pair<AbstractList<*>, LazyList<*>>?>(null)
 }
 
-private val pageLoads = LinkedHashMap<String, PageLoad>(CachedPages, 0.75f, true)
+private val pageLoads = LinkedHashMap<String, PageLoad>(BasePages.size + CachedDetailPages, 0.75f, true)
 
 private class PageSource(val scope: String, val list: AbstractList<*>)
 
@@ -164,7 +166,8 @@ private fun activate(scope: String?) {
 }
 
 private fun trim() {
-    while (pageLoads.size > CachedPages) pageLoads.remove(pageLoads.keys.first())
+    val details = pageLoads.keys.filter { it !in BasePages }
+    details.take((details.size - CachedDetailPages).coerceAtLeast(0)).forEach { pageLoads.remove(it) }
 }
 
 private fun LazyGridScope.loading() {
