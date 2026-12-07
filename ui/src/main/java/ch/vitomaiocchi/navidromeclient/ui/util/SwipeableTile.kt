@@ -37,20 +37,27 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @Composable
 internal fun SwipeableTile(
-    onSwipe: () -> Unit,
+    onSwipe: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onSwipeBack: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val thresholdPx = with(LocalDensity.current) { AppSizes.control.toPx() }
     val maxDragPx = with(LocalDensity.current) { (AppSizes.control * 2).toPx() }
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val minOffset = if (onSwipeBack != null) -maxDragPx else 0f
+    val maxOffset = if (onSwipe != null) maxDragPx else 0f
 
     var offset by remember { mutableFloatStateOf(0f) }
     var snapBack by remember { mutableStateOf<Job?>(null) }
@@ -61,15 +68,16 @@ internal fun SwipeableTile(
             .draggable(
                 orientation = Orientation.Horizontal,
                 state = rememberDraggableState { delta ->
-                    val before = offset
-                    offset = (before + delta).coerceIn(0f, maxDragPx)
-                    if ((before < thresholdPx) != (offset < thresholdPx)) {
+                    val before = abs(offset)
+                    offset = (offset + delta).coerceIn(minOffset, maxOffset)
+                    if ((before < thresholdPx) != (abs(offset) < thresholdPx)) {
                         haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
                     }
                 },
                 onDragStarted = { snapBack?.cancel() },
                 onDragStopped = {
-                    if (offset > thresholdPx) onSwipe()
+                    if (offset > thresholdPx) onSwipe?.invoke()
+                    if (offset < -thresholdPx) onSwipeBack?.invoke()
                     snapBack = scope.launch {
                         animate(
                             offset,
@@ -83,32 +91,45 @@ internal fun SwipeableTile(
             ),
     ) {
         Box(Modifier.matchParentSize()) {
-            Box(
-                Modifier
-                    .fillMaxHeight()
-                    .layout { measurable, constraints ->
-                        val width = offset.roundToInt().coerceIn(0, constraints.maxWidth)
-                        val placeable = measurable.measure(
-                            constraints.copy(minWidth = width, maxWidth = width),
-                        )
-                        layout(width, placeable.height) { placeable.place(0, 0) }
-                    }
-                    .clipToBounds()
-                    .background(AppColors.primary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    AppIcons.Queue,
-                    contentDescription = null,
-                    tint = AppColors.background,
-                    modifier = Modifier
-                        .requiredSize(AppSizes.xl)
-                        .graphicsLayer { alpha = (offset / thresholdPx).coerceIn(0f, 1f) },
-                )
-            }
+            SwipeReveal(AppIcons.Queue, AppColors.primary, Alignment.CenterStart, thresholdPx) { offset }
+            SwipeReveal(AppIcons.Delete, AppColors.destructive, Alignment.CenterEnd, thresholdPx) { -offset }
         }
         Box(Modifier.graphicsLayer { translationX = offset }) {
             content()
         }
+    }
+}
+
+@Composable
+private fun BoxScope.SwipeReveal(
+    icon: ImageVector,
+    color: Color,
+    alignment: Alignment,
+    thresholdPx: Float,
+    revealed: () -> Float,
+) {
+    Box(
+        Modifier
+            .align(alignment)
+            .fillMaxHeight()
+            .layout { measurable, constraints ->
+                val width = revealed().roundToInt().coerceIn(0, constraints.maxWidth)
+                val placeable = measurable.measure(
+                    constraints.copy(minWidth = width, maxWidth = width),
+                )
+                layout(width, placeable.height) { placeable.place(0, 0) }
+            }
+            .clipToBounds()
+            .background(color),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = AppColors.background,
+            modifier = Modifier
+                .requiredSize(AppSizes.xl)
+                .graphicsLayer { alpha = (revealed() / thresholdPx).coerceIn(0f, 1f) },
+        )
     }
 }

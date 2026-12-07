@@ -17,6 +17,7 @@ private val gray = Color(0xFF6C6C6C)
 private val midGray = Color(0xFF353535)
 private val darkGray = Color(0xFF1E1E1E)
 private val green = Color(0xFF4CAF50)
+private val red = Color(0xFFE53935)
 
 internal object AppColors {
     val background = black
@@ -27,6 +28,7 @@ internal object AppColors {
     val muted = gray
     val ripple = lightGray
     val offlineAvailable = green
+    val destructive = red
 
     fun surfaceFrom(hsl: FloatArray): Color = tinted(hsl, 0.14f)
 

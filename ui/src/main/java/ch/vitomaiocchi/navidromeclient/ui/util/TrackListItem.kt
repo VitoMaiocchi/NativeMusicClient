@@ -31,11 +31,12 @@ internal fun TrackListItem(
     offline: Boolean = false,
     onClick: (() -> Unit)? = null,
     onSwipe: (() -> Unit)? = null,
+    onRemove: (() -> Unit)? = null,
     dragHandle: Modifier? = null,
     playing: Boolean = false,
 ) {
-    if (onSwipe != null && track != null) {
-        SwipeableTile(onSwipe = onSwipe, modifier = modifier) {
+    if ((onSwipe != null || onRemove != null) && track != null) {
+        SwipeableTile(onSwipe = onSwipe, modifier = modifier, onSwipeBack = onRemove) {
             TrackRow(track, cover, Modifier, offline, onClick, dragHandle, playing)
         }
     } else {

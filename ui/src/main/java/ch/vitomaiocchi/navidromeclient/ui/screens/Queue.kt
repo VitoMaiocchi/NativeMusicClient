@@ -165,6 +165,7 @@ internal fun Queue(
                                 .background(if (dragged) AppColors.surface else AppColors.background),
                             onClick = if (row.current) null else { { player.skipTo(row.item.uid) } },
                             onSwipe = if (row.current) null else { { swipe(row, player) } },
+                            onRemove = if (row.current) null else { { player.queueRemove(row.item.uid) } },
                             playing = row.current,
                             dragHandle = if (row.current) null else Modifier.pointerInput(row.key) {
                                 detectDragGestures(
