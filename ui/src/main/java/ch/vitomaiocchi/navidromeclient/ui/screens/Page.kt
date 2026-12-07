@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.ui.util.Cover
+import ch.vitomaiocchi.navidromeclient.ui.util.verticalScrollbar
 import ch.vitomaiocchi.navidromeclient.ui.util.LargeArtShape
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
@@ -214,7 +215,7 @@ private fun PageContent(
         LazyVerticalGrid(
             columns = GridCells.Fixed(GridColumns),
             state = gridState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().verticalScrollbar(gridState),
         ) {
             content(page, nav, library, player, offline)
         }

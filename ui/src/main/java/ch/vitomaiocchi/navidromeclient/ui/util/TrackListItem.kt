@@ -84,9 +84,14 @@ private fun TrackRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (offline) {
+                    if (!offline) {
                         Spacer(Modifier.width(AppSizes.xs))
-                        OfflineBadge(AppSizes.m)
+                        Icon(
+                            AppIcons.Cloud,
+                            contentDescription = "Not downloaded",
+                            tint = AppColors.muted,
+                            modifier = Modifier.size(AppSizes.m),
+                        )
                     }
                 }
             }
