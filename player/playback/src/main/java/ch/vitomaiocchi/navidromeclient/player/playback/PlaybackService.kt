@@ -11,9 +11,19 @@ Foreground MediaSessionService that exposes the MediaSession of the running ExoP
 
 package ch.vitomaiocchi.navidromeclient.player.playback
 
+import android.content.Intent
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
 class PlaybackService : MediaSessionService() {
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = TODO()
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
+        PlaybackSessionHolder.session
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val player = PlaybackSessionHolder.session?.player
+        if (player == null || !player.isPlaying) {
+            stopSelf()
+        }
+        super.onTaskRemoved(rootIntent)
+    }
 }
