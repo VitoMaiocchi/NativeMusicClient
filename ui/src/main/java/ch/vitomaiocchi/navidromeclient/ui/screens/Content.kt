@@ -71,6 +71,8 @@ private const val CellCoverPixels = 300
 
 private const val QueryDelayMillis = 250L
 
+private const val CachedPages = 8
+
 private val loaderScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
 private class PageLoad {
@@ -79,7 +81,25 @@ private class PageLoad {
     var result by mutableStateOf<Pair<AbstractList<*>, LazyList<*>>?>(null)
 }
 
-private val pageLoads = mutableMapOf<String, PageLoad>()
+private val pageLoads = LinkedHashMap<String, PageLoad>(CachedPages, 0.75f, true)
+
+private class PageSource(val scope: String, val list: AbstractList<*>)
+
+private fun AppPage.source(): PageSource? = when (this) {
+    AppPage.Playlists -> PageSource("playlists", PlaylistList)
+    is AppPage.Albums -> PageSource("albums", AlbumList.Library(sortType, SortOrder.DESCENDING, query.trim()))
+    is AppPage.Artists -> PageSource("artists", ArtistList.Library(sortType, SortOrder.DESCENDING, query.trim()))
+    is AppPage.Tracks -> PageSource("tracks", TrackList.Library(sortType, SortOrder.DESCENDING, query.trim()))
+    AppPage.Settings -> null
+    is AppPage.Album -> PageSource("album_$albumId", TrackList.Album(albumId))
+    is AppPage.Playlist -> PageSource("playlist_$playlistId", TrackList.Playlist(playlistId))
+    is AppPage.Artist -> PageSource("artist_$artistId", AlbumList.Artist(artistId))
+}
+
+internal fun AppPage.isLoaded(): Boolean {
+    val source = source() ?: return true
+    return pageLoads[source.scope]?.result?.first == source.list
+}
 
 internal fun LazyGridScope.content(
     page: AppPage,
@@ -88,93 +108,63 @@ internal fun LazyGridScope.content(
     player: Player,
     offline: State<Set<String>>,
 ) {
+    val source = page.source()
+    if (source == null) {
+        activate(null)
+        settings(library)
+        return
+    }
+    val list = loaded(source, library) ?: return loading()
+    @Suppress("UNCHECKED_CAST")
     when (page) {
-        AppPage.Playlists -> {
-            val playlists = loaded("playlists", PlaylistList, library) ?: return loading()
-            rows(playlists, "playlist") { playlist, _ ->
-                PlaylistRow(playlist, library) { nav.pushPage(AppPage.Playlist(it.id)) }
-            }
+        AppPage.Playlists -> rows(list as LazyList<Playlist>, "playlist") { playlist, _ ->
+            PlaylistRow(playlist, library) { nav.pushPage(AppPage.Playlist(it.id)) }
         }
 
-        is AppPage.Albums -> {
-            val albums = loaded("albums", page.libraryList(), library) ?: return loading()
-            albumGrid(albums, nav, library)
+        is AppPage.Artists -> rows(list as LazyList<Artist>, "artist") { artist, _ ->
+            ArtistRow(artist, library) { nav.pushPage(AppPage.Artist(it.id)) }
         }
 
-        is AppPage.Artists -> {
-            val artists = loaded("artists", page.artistList(), library) ?: return loading()
-            rows(artists, "artist") { artist, _ ->
-                ArtistRow(artist, library) { nav.pushPage(AppPage.Artist(it.id)) }
-            }
-        }
+        is AppPage.Albums, is AppPage.Artist -> albumGrid(list as LazyList<Album>, nav, library)
 
-        is AppPage.Tracks -> {
-            val list = page.trackList()
-            val tracks = loaded("tracks", list, library) ?: return loading()
-            trackRows(tracks, list, library, player, nav, offline)
-        }
+        is AppPage.Tracks, is AppPage.Album, is AppPage.Playlist ->
+            trackRows(list as LazyList<Track>, source.list as TrackList, library, player, nav, offline)
 
-        AppPage.Settings -> {
-            retain("settings")
-            settings(library)
-        }
-
-        is AppPage.Album -> {
-            val list = TrackList.Album(page.albumId)
-            val tracks = loaded("album_${page.albumId}", list, library) ?: return loading()
-            trackRows(tracks, list, library, player, nav, offline)
-        }
-
-        is AppPage.Playlist -> {
-            val list = TrackList.Playlist(page.playlistId)
-            val tracks = loaded("playlist_${page.playlistId}", list, library) ?: return loading()
-            trackRows(tracks, list, library, player, nav, offline)
-        }
-
-        is AppPage.Artist -> {
-            val albums = loaded("artist_${page.artistId}", AlbumList.Artist(page.artistId), library)
-                ?: return loading()
-            albumGrid(albums, nav, library)
-        }
+        AppPage.Settings -> Unit
     }
 }
 
-private fun AppPage.SortableList.libraryList(): AlbumList.Library =
-    AlbumList.Library(sortType, SortOrder.DESCENDING, query.trim())
-
-private fun AppPage.SortableList.artistList(): ArtistList.Library =
-    ArtistList.Library(sortType, SortOrder.DESCENDING, query.trim())
-
-private fun AppPage.SortableList.trackList(): TrackList.Library =
-    TrackList.Library(sortType, SortOrder.DESCENDING, query.trim())
-
-@Suppress("UNCHECKED_CAST")
-private fun <T : MediaItem> loaded(
-    scope: String,
-    source: AbstractList<T>,
-    library: MediaLibrary,
-): LazyList<T>? {
-    retain(scope)
-    val load = pageLoads.getOrPut(scope) { PageLoad() }
-    val result = load.result
-    if (result != null && result.first == source) return result.second as LazyList<T>
-    if (load.source != source) {
-        val settling = load.source != null
-        load.source = source
+private fun loaded(source: PageSource, library: MediaLibrary): LazyList<*>? {
+    activate(source.scope)
+    val load = pageLoads.getOrPut(source.scope) { PageLoad() }
+    trim()
+    if (load.source != source.list || load.job == null) {
+        val settling = load.source != null && load.source != source.list
+        load.source = source.list
         load.job?.cancel()
         load.job = loaderScope.launch {
-            if (settling) delay(QueryDelayMillis)
-            load.result = null
-            library.getList(source).collect { load.result = source to it }
+            if (settling) {
+                delay(QueryDelayMillis)
+                load.result = null
+            }
+            library.getList(source.list).collect { load.result = source.list to it }
         }
     }
-    return null
+    val result = load.result
+    return if (result != null && result.first == source.list) result.second else null
 }
 
-private fun retain(scope: String) {
-    pageLoads.keys.filter { it != scope }.forEach { key ->
-        pageLoads.remove(key)?.job?.cancel()
+private fun activate(scope: String?) {
+    pageLoads.forEach { (key, load) ->
+        if (key != scope && load.job != null) {
+            load.job?.cancel()
+            load.job = null
+        }
     }
+}
+
+private fun trim() {
+    while (pageLoads.size > CachedPages) pageLoads.remove(pageLoads.keys.first())
 }
 
 private fun LazyGridScope.loading() {
@@ -240,8 +230,10 @@ private fun LazyGridScope.trackRows(
 @Composable
 internal fun <T> rememberEntry(entry: Entry<T>): T? {
     var value by remember(entry) { mutableStateOf(entry.peek()) }
-    LaunchedEffect(entry) {
-        if (value == null) entry.observe().collect { if (it != null) value = it }
+    if (value == null) {
+        LaunchedEffect(entry) {
+            entry.observe().collect { if (it != null) value = it }
+        }
     }
     return value
 }

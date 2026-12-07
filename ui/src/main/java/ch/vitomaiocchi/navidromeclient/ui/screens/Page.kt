@@ -153,11 +153,11 @@ private fun PageContent(
     library: MediaLibrary,
     player: Player,
 ) {
-    val gridState = rememberLazyGridState()
-    val offline = library.offlineTracks.collectAsState()
     val savedIndex = remember { page.scrollIndex }
     val savedOffset = remember { page.scrollOffset }
-    var restoring by remember { mutableStateOf(savedIndex > 0 || savedOffset > 0) }
+    val gridState = rememberLazyGridState(savedIndex, savedOffset)
+    val offline = library.offlineTracks.collectAsState()
+    var restoring by remember { mutableStateOf((savedIndex > 0 || savedOffset > 0) && !page.isLoaded()) }
 
     LaunchedEffect(gridState) {
         if (!restoring) return@LaunchedEffect
@@ -166,7 +166,9 @@ private fun PageContent(
                 info.totalItemsCount > savedIndex && info.visibleItemsInfo.none { it.key == LoadingKey }
             }
         }
-        if (loaded != null) gridState.scrollToItem(savedIndex, savedOffset)
+        val misplaced = gridState.firstVisibleItemIndex != savedIndex ||
+            gridState.firstVisibleItemScrollOffset != savedOffset
+        if (loaded != null && misplaced) gridState.scrollToItem(savedIndex, savedOffset)
         restoring = false
     }
 

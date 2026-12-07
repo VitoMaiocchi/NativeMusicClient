@@ -21,7 +21,6 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
-import kotlin.time.Duration
 
 @Composable
 internal fun TrackListItem(
@@ -102,7 +101,7 @@ private fun TrackRow(
         } else {
             Spacer(Modifier.width(AppSizes.s))
             Column(horizontalAlignment = Alignment.End) {
-                Text(track.duration.shortLabel(), style = AppTextStyles.detail.copy(color = AppColors.primary))
+                Text(track.duration.label(), style = AppTextStyles.detail.copy(color = AppColors.primary))
                 ReactionIndicators(track.starred, track.userRating, Modifier.padding(top = AppSizes.xs))
             }
         }
@@ -127,13 +126,3 @@ private fun TrackRow(
         }
     }
 }
-
-private fun Duration.shortLabel(): String {
-    val seconds = inWholeSeconds.coerceAtLeast(0)
-    val hours = seconds / 3600
-    val minutes = (seconds % 3600) / 60
-    val rest = seconds % 60
-    return if (hours > 0) "$hours:${minutes.pad()}:${rest.pad()}" else "$minutes:${rest.pad()}"
-}
-
-private fun Long.pad(): String = toString().padStart(2, '0')

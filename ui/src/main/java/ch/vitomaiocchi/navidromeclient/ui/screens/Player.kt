@@ -78,6 +78,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.ui.util.Cover
+import ch.vitomaiocchi.navidromeclient.ui.util.label
 import ch.vitomaiocchi.navidromeclient.ui.util.LargeArtShape
 import androidx.palette.graphics.Palette
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
@@ -204,7 +205,7 @@ internal fun PlayerFull(
             Row(Modifier.fillMaxWidth().padding(horizontal = AppSizes.l, vertical = AppSizes.xs)) {
                 ElapsedText(shownPosition, AppTextStyles.detail, Modifier.weight(1f))
                 Text(
-                    formatDuration(duration),
+                    duration.label(),
                     style = AppTextStyles.detail,
                     modifier = Modifier.weight(1f),
                     textAlign = TextAlign.End,
@@ -497,7 +498,7 @@ private fun ElapsedText(
     modifier: Modifier = Modifier,
 ) {
     val seconds by remember(position) { derivedStateOf { position.value.inWholeSeconds } }
-    Text(formatDuration(seconds.seconds), style = style, modifier = modifier)
+    Text(seconds.seconds.label(), style = style, modifier = modifier)
 }
 
 private fun Progress.currentPosition(): Duration {
@@ -512,15 +513,6 @@ private fun progressOf(position: Duration, duration: Duration): Float =
 
 private fun fractionAt(x: Float, width: Int): Float =
     if (width <= 0) 0f else (x / width).coerceIn(0f, 1f)
-
-internal fun formatDuration(duration: Duration): String {
-    val totalSeconds = duration.inWholeSeconds.coerceAtLeast(0)
-    val hours = totalSeconds / 3600
-    val minutes = (totalSeconds % 3600) / 60
-    val seconds = totalSeconds % 60
-    val tail = "${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}"
-    return if (hours > 0) "$hours:$tail" else tail
-}
 
 private class CoverTint(val background: Color, val progress: Color)
 
