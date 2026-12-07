@@ -1,5 +1,6 @@
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
+import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.LruCache
 import androidx.activity.compose.BackHandler
@@ -612,13 +613,21 @@ private fun rememberCoverTint(item: MediaItem?, art: CoverArt): CoverTint? {
     LaunchedEffect(key, bitmap) {
         if (key == null || bitmap == null || tint != null) return@LaunchedEffect
         val computed = withContext(Dispatchers.Default) {
-            val palette = Palette.from(bitmap).maximumColorCount(PaletteColors).generate()
-            val swatch = palette.darkMutedSwatch
-                ?: palette.mutedSwatch
-                ?: palette.darkVibrantSwatch
-                ?: palette.dominantSwatch
-                ?: return@withContext null
-            CoverTint(AppColors.miniPlayerFrom(swatch.hsl), AppColors.miniPlayerProgressFrom(swatch.hsl))
+            runCatching {
+                val readable = if (bitmap.config == Bitmap.Config.HARDWARE) {
+                    bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                } else {
+                    bitmap
+                }
+                val palette = Palette.from(readable).maximumColorCount(PaletteColors).generate()
+                if (readable !== bitmap) readable.recycle()
+                val swatch = palette.darkMutedSwatch
+                    ?: palette.mutedSwatch
+                    ?: palette.darkVibrantSwatch
+                    ?: palette.dominantSwatch
+                    ?: return@runCatching null
+                CoverTint(AppColors.miniPlayerFrom(swatch.hsl), AppColors.miniPlayerProgressFrom(swatch.hsl))
+            }.getOrNull()
         } ?: return@LaunchedEffect
         coverTints.put(key, computed)
         tint = computed
