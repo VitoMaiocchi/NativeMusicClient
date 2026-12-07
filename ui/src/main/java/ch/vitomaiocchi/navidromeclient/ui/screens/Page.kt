@@ -9,6 +9,7 @@ must be written in a way where it is understandable without comments.
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,11 +40,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +88,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
+import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
@@ -90,6 +96,9 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
 import ch.vitomaiocchi.navidromeclient.ui.util.SortRow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private val BarHeight = 56.dp
 private val TitleSlack = 16.dp
@@ -97,6 +106,8 @@ private val CoverSize = 220.dp
 private const val CoverPixels = 600
 private const val BackdropAlpha = 0.35f
 private const val BarFadeStart = 0.7f
+private const val RestoreTimeoutMillis = 3_000L
+private const val LoadingKey = "loading"
 
 private class HeaderCollapse(initialProgress: Float) : NestedScrollConnection {
     var distance by mutableFloatStateOf(0f)
@@ -142,12 +153,28 @@ private fun PageContent(
     library: MediaLibrary,
     player: Player,
 ) {
-    val gridState = rememberLazyGridState(page.scrollIndex, page.scrollOffset)
+    val gridState = rememberLazyGridState()
+    val savedIndex = remember { page.scrollIndex }
+    val savedOffset = remember { page.scrollOffset }
+    var restoring by remember { mutableStateOf(savedIndex > 0 || savedOffset > 0) }
+
+    LaunchedEffect(gridState) {
+        if (!restoring) return@LaunchedEffect
+        val loaded = withTimeoutOrNull(RestoreTimeoutMillis) {
+            snapshotFlow { gridState.layoutInfo }.first { info ->
+                info.totalItemsCount > savedIndex && info.visibleItemsInfo.none { it.key == LoadingKey }
+            }
+        }
+        if (loaded != null) gridState.scrollToItem(savedIndex, savedOffset)
+        restoring = false
+    }
 
     DisposableEffect(gridState) {
         onDispose {
-            page.scrollIndex = gridState.firstVisibleItemIndex
-            page.scrollOffset = gridState.firstVisibleItemScrollOffset
+            if (!restoring) {
+                page.scrollIndex = gridState.firstVisibleItemIndex
+                page.scrollOffset = gridState.firstVisibleItemScrollOffset
+            }
         }
     }
 
@@ -156,6 +183,26 @@ private fun PageContent(
     val wasScrolled = page.scrollIndex > 0 || page.scrollOffset > 0
     val collapse = remember {
         HeaderCollapse(if (wasScrolled) 1f else 0f).apply { if (detail == null) distance = slack }
+    }
+
+    val scope = rememberCoroutineScope()
+    val atTop by remember {
+        derivedStateOf {
+            gridState.firstVisibleItemIndex == 0 &&
+                gridState.firstVisibleItemScrollOffset == 0 &&
+                collapse.progress == 0f
+        }
+    }
+    val canPop = nav.pageStack.size > 1
+    BackHandler(enabled = nav.playerState == PlayerSheet.Collapsed && (canPop || !atTop)) {
+        if (canPop) {
+            nav.popPage()
+        } else {
+            scope.launch {
+                launch { animate(collapse.progress, 0f) { value, _ -> collapse.progress = value } }
+                gridState.animateScrollToItem(0)
+            }
+        }
     }
 
     Column(Modifier.fillMaxSize().nestedScroll(collapse)) {
@@ -212,7 +259,9 @@ private fun Header(
             }
         }
 
-        if (searchable != null && searchable.editingQuery) SearchField(searchable, title)
+        if (searchable != null && searchable.editingQuery) {
+            SearchField(searchable, title, nav.playerState == PlayerSheet.Collapsed)
+        }
 
         if (searchable != null) SortRow(searchable)
     }
@@ -408,7 +457,7 @@ private fun AppPage.label(): String =
     }
 
 @Composable
-private fun SearchField(page: AppPage.SortableList, title: String) {
+private fun SearchField(page: AppPage.SortableList, title: String, backEnabled: Boolean) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
 
@@ -417,7 +466,7 @@ private fun SearchField(page: AppPage.SortableList, title: String) {
         page.editingQuery = false
     }
 
-    BackHandler(onBack = ::close)
+    BackHandler(enabled = backEnabled, onBack = ::close)
 
     val shape = RoundedCornerShape(50)
     val textStyle = AppTextStyles.listTitle.copy(color = AppColors.primary)

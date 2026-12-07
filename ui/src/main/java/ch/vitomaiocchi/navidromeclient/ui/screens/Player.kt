@@ -1,6 +1,7 @@
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
 import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -147,6 +148,11 @@ internal fun PlayerFull(
     val shownPosition = remember(duration) {
         derivedStateOf { scrub.value?.let { duration * it.toDouble() } ?: position.value }
     }
+    BackHandler(enabled = nav.playerState != PlayerSheet.Collapsed) {
+        val previous = if (nav.playerState == PlayerSheet.Queue) PlayerSheet.Expanded else PlayerSheet.Collapsed
+        nav.changePlayerState(previous)
+    }
+
     val settled by produceState(false) {
         delay(LoadDelayMillis)
         value = true
