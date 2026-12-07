@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -220,10 +221,13 @@ private fun LazyGridScope.trackRows(
     offline: State<Set<String>>,
 ) {
     rows(tracks, "track") { track, index ->
+        val available by remember(track?.id, offline) {
+            derivedStateOf { track != null && track.id in offline.value }
+        }
         TrackListItem(
             track = track,
             cover = rememberCover(track, library, RowCoverPixels),
-            offline = track != null && track.id in offline.value,
+            offline = available,
             onClick = {
                 if (track != null) player.play(list, index, track)
                 nav.changePlayerState(PlayerSheet.Expanded)

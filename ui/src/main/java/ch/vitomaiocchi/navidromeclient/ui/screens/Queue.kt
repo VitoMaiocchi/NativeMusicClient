@@ -39,6 +39,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
@@ -91,7 +92,7 @@ internal fun Queue(
     player: Player,
 ) {
     val queue by player.queue.collectAsState()
-    val offline by library.offlineTracks.collectAsState()
+    val offline = library.offlineTracks.collectAsState()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -153,11 +154,14 @@ internal fun Queue(
                     is Entry -> {
                         val dragged = reorder.key == row.key
                         val cover = rememberCover(row.item.track, library, QueueCoverPixels)
+                        val available by remember(row.item.track.id, offline) {
+                            derivedStateOf { row.item.track.id in offline.value }
+                        }
 
                         TrackListItem(
                             track = row.item.track,
                             cover = cover,
-                            offline = row.item.track.id in offline,
+                            offline = available,
                             // The dragged row is positioned manually; the others animate into place.
                             modifier = (if (dragged) Modifier.zIndex(1f) else Modifier.animateItem())
                                 .graphicsLayer {

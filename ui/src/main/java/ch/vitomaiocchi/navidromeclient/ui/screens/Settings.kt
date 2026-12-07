@@ -27,7 +27,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -150,7 +152,7 @@ private class OfflinePreferences(context: Context) {
     }
 }
 
-private class Usage(val items: Int, val megabytes: Int)
+private data class Usage(val items: Int, val megabytes: Int)
 
 internal fun LazyGridScope.settings(library: MediaLibrary) {
     item(key = "status", span = { GridItemSpan(maxLineSpan) }, contentType = "status") {
@@ -165,8 +167,10 @@ internal fun LazyGridScope.settings(library: MediaLibrary) {
 private fun OfflineSettings(library: MediaLibrary) {
     val context = LocalContext.current.applicationContext
     val prefs = remember(context) { OfflinePreferences(context) }
-    val sizes by remember(library) { library.getOfflineCacheSize() }.collectAsState(emptyList())
-    val usage = remember(sizes) { sizes.associate { (list, items, megabytes) -> list to Usage(items, megabytes) } }
+    val sizes = remember(library) { library.getOfflineCacheSize() }.collectAsState(emptyList())
+    val usage = remember(sizes) {
+        derivedStateOf { sizes.value.associate { (list, items, megabytes) -> list to Usage(items, megabytes) } }
+    }
 
     Column(Modifier.fillMaxWidth()) {
         SectionHeading("Storage")
@@ -174,7 +178,7 @@ private fun OfflineSettings(library: MediaLibrary) {
         SourceKind.entries.forEach { kind ->
             SectionHeading(kind.title)
             OfflineSources.filter { it.kind == kind }.forEach { source ->
-                SourceRow(source, prefs, usage[source.list], library)
+                SourceRow(source, prefs, usage, library)
             }
         }
         SectionHeading("Playlists")
@@ -195,7 +199,8 @@ private fun SectionHeading(title: String) {
 @Composable
 private fun DownloadStatus(library: MediaLibrary) {
     val connection by library.connection.collectAsState()
-    val offline by library.offlineTracks.collectAsState()
+    val offlineTracks = library.offlineTracks.collectAsState()
+    val offlineCount by remember(offlineTracks) { derivedStateOf { offlineTracks.value.size } }
     val download by remember(library) { library.currentlyDownloading() }.collectAsState(Triple(null, 0, 0))
     val (track, done, total) = download
     val fraction = if (total > 0) done.toFloat() / total else 0f
@@ -223,7 +228,7 @@ private fun DownloadStatus(library: MediaLibrary) {
             Text(connection.label(), style = AppTextStyles.detail, modifier = Modifier.weight(1f))
             OfflineBadge(AppSizes.m)
             Spacer(Modifier.width(AppSizes.xs))
-            Text("${offline.size} offline", style = AppTextStyles.detail)
+            Text("$offlineCount offline", style = AppTextStyles.detail)
         }
         Spacer(Modifier.height(AppSizes.m))
         when {
@@ -267,8 +272,8 @@ private fun StatusLine(text: String, icon: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Storage(prefs: OfflinePreferences, usage: Map<AbstractList<*>, Usage>, library: MediaLibrary) {
-    val used = usage.values.sumOf { it.megabytes }
+private fun Storage(prefs: OfflinePreferences, usage: State<Map<AbstractList<*>, Usage>>, library: MediaLibrary) {
+    val used by remember(usage) { derivedStateOf { usage.value.values.sumOf { it.megabytes } } }
     val fraction = (used.toFloat() / prefs.storage).coerceIn(0f, 1f)
 
     Column(Modifier.fillMaxWidth()) {
@@ -305,7 +310,14 @@ private fun Storage(prefs: OfflinePreferences, usage: Map<AbstractList<*>, Usage
 }
 
 @Composable
-private fun SourceRow(source: OfflineSource, prefs: OfflinePreferences, usage: Usage?, library: MediaLibrary) {
+private fun SourceRow(
+    source: OfflineSource,
+    prefs: OfflinePreferences,
+    usages: State<Map<AbstractList<*>, Usage>>,
+    library: MediaLibrary,
+) {
+    val usageState = remember(source, usages) { derivedStateOf { usages.value[source.list] } }
+    val usage = usageState.value
     val count = prefs.counts.getValue(source)
     val steps = source.kind.steps
     val index = steps.indexOfLast { it <= count }.coerceAtLeast(0)
@@ -372,7 +384,7 @@ private fun StepButton(icon: ImageVector, description: String, enabled: Boolean,
 }
 
 @Composable
-private fun PlaylistRows(prefs: OfflinePreferences, usage: Map<AbstractList<*>, Usage>, library: MediaLibrary) {
+private fun PlaylistRows(prefs: OfflinePreferences, usage: State<Map<AbstractList<*>, Usage>>, library: MediaLibrary) {
     val playlists by remember(library) { library.getList(PlaylistList) }.collectAsState(null)
     val list = playlists
     Column(Modifier.fillMaxWidth()) {
@@ -395,11 +407,14 @@ private fun PlaylistRows(prefs: OfflinePreferences, usage: Map<AbstractList<*>, 
 private fun PlaylistToggle(
     playlist: Playlist?,
     prefs: OfflinePreferences,
-    usage: Map<AbstractList<*>, Usage>,
+    usages: State<Map<AbstractList<*>, Usage>>,
     library: MediaLibrary,
 ) {
     val enabled = playlist != null && playlist.id in prefs.playlists
-    val downloaded = playlist?.let { usage[TrackList.Playlist(it.id)] }
+    val downloadedState = remember(playlist?.id, usages) {
+        derivedStateOf { playlist?.let { usages.value[TrackList.Playlist(it.id)] } }
+    }
+    val downloaded = downloadedState.value
 
     Row(
         Modifier
