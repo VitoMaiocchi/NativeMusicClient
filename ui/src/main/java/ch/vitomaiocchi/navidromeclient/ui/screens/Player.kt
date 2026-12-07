@@ -5,8 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -41,6 +41,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -95,6 +97,7 @@ import ch.vitomaiocchi.navidromeclient.ui.util.FavouriteButton
 import ch.vitomaiocchi.navidromeclient.ui.util.RatingStars
 import ch.vitomaiocchi.navidromeclient.ui.util.WaveformBars
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberWaveform
+import kotlin.math.abs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -122,6 +125,8 @@ private val ReactionPadding = PaddingValues(8.dp)
 private const val LoadDelayMillis = 400L
 private const val FullTickMillis = 100L
 private const val MiniTickMillis = 250L
+private const val SeekSettleMillis = 1_000L
+private const val SeekSettleTolerance = 0.01f
 private val MiniCover = 44.dp
 private val MiniIcon = 28.dp
 private const val WaveformBarFill = 0.6f
@@ -144,8 +149,25 @@ internal fun PlayerFull(
     val duration = progress.duration
     val position = rememberPosition(progress, FullTickMillis)
     val scrub = remember { mutableStateOf<Float?>(null) }
+    val pendingSeek = remember { mutableStateOf<Float?>(null) }
     val shownPosition = remember(duration) {
-        derivedStateOf { scrub.value?.let { duration * it.toDouble() } ?: position.value }
+        derivedStateOf {
+            (scrub.value ?: pendingSeek.value)?.let { duration * it.toDouble() } ?: position.value
+        }
+    }
+
+    LaunchedEffect(pendingSeek.value) {
+        if (pendingSeek.value != null) {
+            delay(SeekSettleMillis)
+            pendingSeek.value = null
+        }
+    }
+
+    LaunchedEffect(progress) {
+        val target = pendingSeek.value ?: return@LaunchedEffect
+        if (abs(progressOf(progress.currentPosition(), duration) - target) < SeekSettleTolerance) {
+            pendingSeek.value = null
+        }
     }
     BackHandler(enabled = nav.playerState != PlayerSheet.Collapsed) {
         val previous = if (nav.playerState == PlayerSheet.Queue) PlayerSheet.Expanded else PlayerSheet.Collapsed
@@ -209,9 +231,12 @@ internal fun PlayerFull(
             Spacer(Modifier.height(20.dp))
             WaveformSeekBar(
                 levels = waveform,
-                progress = { progressOf(position.value, duration) },
+                progress = { pendingSeek.value ?: progressOf(position.value, duration) },
                 scrub = scrub,
-                onSeek = { player.seekTo(duration * it.toDouble()) },
+                onSeek = {
+                    pendingSeek.value = it
+                    player.seekTo(duration * it.toDouble())
+                },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = SheetEdgeInset),
             )
             Row(Modifier.fillMaxWidth().padding(horizontal = SheetEdgeInset, vertical = 4.dp)) {
@@ -460,6 +485,7 @@ private fun WaveformSeekBar(
     onSeek: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val currentOnSeek by rememberUpdatedState(onSeek)
     val loudest = remember(levels) {
         levels?.filter { !it.isNaN() }?.maxOrNull()?.takeIf { it > 0f } ?: 1f
     }
@@ -469,18 +495,23 @@ private fun WaveformSeekBar(
             .fillMaxWidth()
             .height(WaveformHeight)
             .pointerInput(Unit) {
-                detectTapGestures(onTap = { offset -> onSeek(fractionAt(offset.x, size.width)) })
-            }
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = { offset -> scrub.value = fractionAt(offset.x, size.width) },
-                    onDragEnd = {
-                        scrub.value?.let(onSeek)
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    down.consume()
+                    scrub.value = fractionAt(down.position.x, size.width)
+                    try {
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            change.consume()
+                            if (change.changedToUp()) {
+                                currentOnSeek(fractionAt(change.position.x, size.width))
+                                break
+                            }
+                            scrub.value = fractionAt(change.position.x, size.width)
+                        }
+                    } finally {
                         scrub.value = null
-                    },
-                    onDragCancel = { scrub.value = null },
-                ) { change, _ ->
-                    scrub.value = fractionAt(change.position.x, size.width)
+                    }
                 }
             }
             .drawWithCache {
