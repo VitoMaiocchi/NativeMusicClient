@@ -1,14 +1,13 @@
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,26 +15,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.foundation.shape.CircleShape
+import ch.vitomaiocchi.navidromeclient.ui.util.ArtShape
+import ch.vitomaiocchi.navidromeclient.ui.util.Cover
+import ch.vitomaiocchi.navidromeclient.ui.util.SkeletonLine
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
@@ -61,7 +56,6 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
 import ch.vitomaiocchi.navidromeclient.ui.util.ReactionIndicators
 import ch.vitomaiocchi.navidromeclient.ui.util.TrackListItem
-import kotlin.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -123,8 +117,8 @@ internal fun LazyGridScope.content(
             item(span = { GridItemSpan(maxLineSpan) }, contentType = "settings") {
                 Text(
                     "placeholder settings page",
-                    Modifier.padding(16.dp),
-                    style = AppTextStyles.listSubtitle,
+                    Modifier.padding(AppSizes.l),
+                    style = AppTextStyles.detail,
                 )
             }
         }
@@ -189,8 +183,8 @@ private fun retain(scope: String) {
 
 private fun LazyGridScope.loading() {
     item(key = "loading", span = { GridItemSpan(maxLineSpan) }, contentType = "loading") {
-        Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = AppColors.progressIndicators)
+        Box(Modifier.fillMaxWidth().padding(AppSizes.item), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = AppColors.muted)
         }
     }
 }
@@ -254,37 +248,15 @@ private fun <T> rememberEntry(entry: Entry<T>): T? {
 }
 
 @Composable
-private fun Cover(
+private fun ItemCover(
     item: MediaItem?,
     library: MediaLibrary,
-    modifier: Modifier,
-    corner: Dp,
     icon: ImageVector,
     pixels: Int,
+    modifier: Modifier,
+    shape: Shape = ArtShape,
 ) {
-    val art = rememberCover(item, library, pixels)
-    Box(
-        modifier.clip(RoundedCornerShape(corner)).background(AppColors.placeholder),
-        contentAlignment = Alignment.Center,
-    ) {
-        when (art) {
-            is CoverArt.Ready -> Image(
-                bitmap = remember(art.bitmap) { art.bitmap.asImageBitmap() },
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
-
-            CoverArt.Missing -> Icon(
-                icon,
-                contentDescription = null,
-                tint = AppColors.secondary,
-                modifier = Modifier.fillMaxSize(0.4f),
-            )
-
-            CoverArt.Loading -> Unit
-        }
-    }
+    Cover(rememberCover(item, library, pixels), icon, modifier, shape)
 }
 
 @Composable
@@ -302,8 +274,7 @@ private fun ListRow(
     icon: ImageVector,
     library: MediaLibrary,
     modifier: Modifier = Modifier,
-    artSize: Dp = AppSizes.trackAlbumArt,
-    corner: Dp = AppSizes.trackArtCorner,
+    shape: Shape = ArtShape,
     trailing: (@Composable () -> Unit)? = null,
     below: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
@@ -312,34 +283,26 @@ private fun ListRow(
         modifier
             .fillMaxWidth()
             .then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick))
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = AppSizes.m, vertical = AppSizes.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Cover(
-            cover,
-            library,
-            Modifier.size(artSize),
-            corner,
-            icon,
-            RowCoverPixels,
-        )
-        Spacer(Modifier.width(12.dp))
+        ItemCover(cover, library, icon, RowCoverPixels, Modifier.size(AppSizes.item), shape)
+        Spacer(Modifier.width(AppSizes.m))
         Column(Modifier.weight(1f)) {
             if (title == null) {
-                Skeleton(Modifier.fillMaxWidth(0.45f))
-                Spacer(Modifier.height(6.dp))
-                Skeleton(Modifier.fillMaxWidth(0.3f), 10.dp)
+                SkeletonLine(AppTextStyles.body, Modifier.fillMaxWidth(AppSizes.PROMINENT))
+                SkeletonLine(AppTextStyles.detail, Modifier.fillMaxWidth(AppSizes.FADED))
             } else {
                 Text(
                     title,
-                    style = AppTextStyles.listTitle,
+                    style = AppTextStyles.body,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (subtitle != null) {
                     Text(
                         subtitle,
-                        style = AppTextStyles.listSubtitle,
+                        style = AppTextStyles.detail,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -348,7 +311,7 @@ private fun ListRow(
             }
         }
         if (trailing != null) {
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(AppSizes.s))
             trailing()
         }
     }
@@ -362,8 +325,6 @@ private fun PlaylistRow(playlist: Playlist?, library: MediaLibrary, onClick: (Pl
         cover = playlist,
         icon = AppIcons.QueueMusic,
         library = library,
-        artSize = AppSizes.playlistAlbumArt,
-        corner = AppSizes.playlistArtCorner,
         onClick = if (playlist == null) null else { { onClick(playlist) } },
     )
 }
@@ -376,10 +337,9 @@ private fun ArtistRow(artist: Artist?, library: MediaLibrary, onClick: (Artist) 
         cover = artist,
         icon = AppIcons.Artist,
         library = library,
-        artSize = AppSizes.artistAlbumArt,
-        corner = AppSizes.artistArtCorner,
+        shape = CircleShape,
         onClick = if (artist == null) null else { { onClick(artist) } },
-        below = artist?.let { { ReactionIndicators(it.starred, it.userRating, Modifier.padding(top = 2.dp)) } },
+        below = artist?.let { { ReactionIndicators(it.starred, it.userRating, Modifier.padding(top = AppSizes.xs)) } },
     )
 }
 
@@ -389,38 +349,26 @@ private fun AlbumCell(album: Album?, library: MediaLibrary, onClick: (Album) -> 
         Modifier
             .fillMaxWidth()
             .then(if (album == null) Modifier else Modifier.clickable { onClick(album) })
-            .padding(4.dp),
+            .padding(AppSizes.xs),
     ) {
-        Cover(
-            album,
-            library,
-            Modifier.fillMaxWidth().aspectRatio(1f),
-            AppSizes.albumArtCorner,
-            AppIcons.Album,
-            CellCoverPixels,
-        )
-        Spacer(Modifier.height(8.dp))
+        ItemCover(album, library, AppIcons.Album, CellCoverPixels, Modifier.fillMaxWidth().aspectRatio(1f))
+        Spacer(Modifier.height(AppSizes.s))
         if (album == null) {
-            Skeleton(Modifier.fillMaxWidth(0.7f))
+            SkeletonLine(AppTextStyles.body, Modifier.fillMaxWidth(AppSizes.PROMINENT))
         } else {
             Text(
                 album.name,
-                style = AppTextStyles.listTitle,
+                style = AppTextStyles.body,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 album.artist,
-                style = AppTextStyles.listSubtitle,
+                style = AppTextStyles.detail,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            ReactionIndicators(album.starred, album.userRating, Modifier.padding(top = 2.dp))
+            ReactionIndicators(album.starred, album.userRating, Modifier.padding(top = AppSizes.xs))
         }
     }
-}
-
-@Composable
-private fun Skeleton(modifier: Modifier, height: Dp = 12.dp) {
-    Box(modifier.height(height).clip(RoundedCornerShape(6.dp)).background(AppColors.placeholder))
 }

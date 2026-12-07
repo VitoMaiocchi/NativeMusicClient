@@ -1,5 +1,7 @@
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.LruCache
@@ -13,7 +15,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -40,13 +41,11 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -78,6 +77,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import ch.vitomaiocchi.navidromeclient.ui.util.Cover
+import ch.vitomaiocchi.navidromeclient.ui.util.LargeArtShape
 import androidx.palette.graphics.Palette
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
@@ -87,9 +88,6 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.AudioSource
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlayerState
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.Progress
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
-import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.TrackList
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
@@ -107,41 +105,20 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
-private val FullCoverInset = 24.dp
-private val SheetEdgeInset = 16.dp
-private val TransportIcon = 56.dp
-private val PlayButtonSize = 76.dp
-private val PlayIcon = 56.dp
-private val LoadingStroke = 3.dp
-private val WaveformHeight = 64.dp
-private val WaveformMinBar = 2.dp
-private val WaveformCursor = 2.dp
-private val ReactionIcon = 24.dp
-private val ReactionPadding = PaddingValues(8.dp)
 private const val LoadDelayMillis = 400L
 private const val FullTickMillis = 100L
 private const val MiniTickMillis = 250L
 private const val SeekSettleMillis = 1_000L
-private const val TintFadeMillis = 300
 private const val PaletteColors = 16
 private const val CachedTints = 64
 private const val SeekSettleTolerance = 0.01f
-private val MiniIcon = 28.dp
-private const val WaveformBarFill = 0.6f
-private const val WaveformBaseline = 0.7f
-private const val WaveformReflectionAlpha = 0.3f
 private const val BackdropPixels = 128
 private const val MiniCoverPixels = 128
-private const val BackdropAlpha = 0.42f
-private const val BackdropScale = 1.25f
 
 @Composable
 internal fun PlayerFull(
@@ -199,42 +176,21 @@ internal fun PlayerFull(
             FullCover(
                 track,
                 library,
-                Modifier.fillMaxWidth().padding(FullCoverInset).aspectRatio(1f),
+                Modifier.fillMaxWidth().padding(AppSizes.xl).aspectRatio(1f),
             )
-            Text(
-                track?.title.orEmpty(),
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = track != null) {
-                        track?.albumId?.let { albumId ->
-                            nav.pushPage(AppPage.Album(albumId))
-                            nav.changePlayerState(PlayerSheet.Collapsed)
-                        }
-                    }
-                    .padding(horizontal = 16.dp),
-                style = AppTextStyles.fullTitle,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                track?.artist.orEmpty(),
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = track != null) {
-                        track?.artistId?.let { artistId ->
-                            nav.pushPage(AppPage.Artist(artistId))
-                            nav.changePlayerState(PlayerSheet.Collapsed)
-                        }
-                    }
-                    .padding(horizontal = 16.dp),
-                style = AppTextStyles.fullSubtitle,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(20.dp))
+            LinkText(track?.title.orEmpty(), AppTextStyles.title, enabled = track != null) {
+                track?.albumId?.let { albumId ->
+                    nav.pushPage(AppPage.Album(albumId))
+                    nav.changePlayerState(PlayerSheet.Collapsed)
+                }
+            }
+            LinkText(track?.artist.orEmpty(), AppTextStyles.detail, enabled = track != null) {
+                track?.artistId?.let { artistId ->
+                    nav.pushPage(AppPage.Artist(artistId))
+                    nav.changePlayerState(PlayerSheet.Collapsed)
+                }
+            }
+            Spacer(Modifier.height(AppSizes.l))
             WaveformSeekBar(
                 levels = waveform,
                 progress = { pendingSeek.value ?: progressOf(position.value, duration) },
@@ -243,40 +199,40 @@ internal fun PlayerFull(
                     pendingSeek.value = it
                     player.seekTo(duration * it.toDouble())
                 },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = SheetEdgeInset),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = AppSizes.l),
             )
-            Row(Modifier.fillMaxWidth().padding(horizontal = SheetEdgeInset, vertical = 4.dp)) {
-                ElapsedText(shownPosition, AppTextStyles.listSubtitle, Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().padding(horizontal = AppSizes.l, vertical = AppSizes.xs)) {
+                ElapsedText(shownPosition, AppTextStyles.detail, Modifier.weight(1f))
                 Text(
                     formatDuration(duration),
-                    style = AppTextStyles.listSubtitle,
+                    style = AppTextStyles.detail,
                     modifier = Modifier.weight(1f),
                     textAlign = TextAlign.End,
                 )
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(AppSizes.l))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TransportButton(AppIcons.SkipPrevious, "Previous", TransportIcon, AppColors.primary) {
+                TransportButton(AppIcons.SkipPrevious, "Previous") {
                     player.previous()
                 }
                 Box(
                     Modifier
-                        .size(PlayButtonSize)
+                        .size(AppSizes.bar + AppSizes.l)
                         .clip(CircleShape)
                         .background(AppColors.primary)
                         .clickable { player.toggle(playback) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    PlayPauseIcon(playback, AppColors.background, PlayIcon)
+                    PlayPauseIcon(playback, AppColors.background, AppSizes.bar)
                     if (playback == PlayerState.BUFFERING) {
                         CircularProgressIndicator(
-                            Modifier.fillMaxSize().padding(LoadingStroke),
+                            Modifier.fillMaxSize().padding(AppSizes.xxs),
                             color = AppColors.background,
-                            strokeWidth = LoadingStroke,
+                            strokeWidth = AppSizes.xxs,
                         )
                     }
                 }
-                TransportButton(AppIcons.SkipNext, "Next", TransportIcon, AppColors.primary) {
+                TransportButton(AppIcons.SkipNext, "Next") {
                     player.next()
                 }
             }
@@ -289,7 +245,7 @@ internal fun PlayerFull(
                 Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = SheetEdgeInset, vertical = 12.dp),
+                    .padding(horizontal = AppSizes.l, vertical = AppSizes.m),
             )
         }
     }
@@ -351,14 +307,14 @@ private fun Reactions(
             scope.launch { runCatching { library.setRating(item, next) } }
         })
         Box(Modifier.weight(1f))
-        ReactionButton(
-            AppIcons.Queue,
-            "Open queue",
-            AppColors.primary,
-            ReactionIcon,
-            ReactionPadding,
-            onClick = onOpenQueue,
-        )
+        Box(
+            Modifier
+                .clip(CircleShape)
+                .clickable(onClick = onOpenQueue)
+                .padding(AppSizes.s),
+        ) {
+            Icon(AppIcons.Queue, contentDescription = "Open queue", Modifier.size(AppSizes.xl), tint = AppColors.primary)
+        }
     }
 }
 
@@ -372,40 +328,19 @@ private fun rememberLatestTrack(track: Track?, library: MediaLibrary, load: Bool
 }
 
 @Composable
-private fun ReactionButton(
-    icon: ImageVector,
-    description: String,
-    tint: Color,
-    size: Dp,
-    padding: PaddingValues,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
-            .padding(padding),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = description, Modifier.size(size), tint = tint)
-    }
-}
-
-@Composable
 private fun Backdrop(item: MediaItem?, library: MediaLibrary) {
     val image = rememberImage(rememberCover(item, library, BackdropPixels)) ?: return
-    val width = LocalConfiguration.current.screenWidthDp.dp * BackdropScale
+    val width = LocalConfiguration.current.screenWidthDp.dp * AppSizes.BACKDROP_SCALE
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Box(
             Modifier
                 .requiredWidth(width)
                 .aspectRatio(1f)
-                .graphicsLayer { alpha = BackdropAlpha }
+                .graphicsLayer { alpha = AppSizes.FADED }
                 .drawWithContent {
                     drawContent()
                     drawRect(
-                        Brush.verticalGradient(listOf(Color.White, Color.Transparent)),
+                        Brush.verticalGradient(listOf(AppColors.background, AppColors.background.copy(alpha = 0f))),
                         blendMode = BlendMode.DstIn,
                     )
                 },
@@ -435,51 +370,39 @@ private fun FullCover(track: MediaItem?, library: MediaLibrary, modifier: Modifi
     val pixels = with(LocalDensity.current) {
         LocalConfiguration.current.screenWidthDp.dp.roundToPx()
     }
-    CoverBox(track, library, pixels, AppSizes.fullArtCorner, modifier)
+    Cover(rememberCover(track, library, pixels), AppIcons.Album, modifier, LargeArtShape)
 }
 
 @Composable
-private fun CoverBox(item: MediaItem?, library: MediaLibrary, pixels: Int, corner: Dp, modifier: Modifier) {
-    val art = rememberCover(item, library, pixels)
-    val image = rememberImage(art)
-    Box(
-        modifier.clip(RoundedCornerShape(corner)).background(AppColors.placeholder),
-        contentAlignment = Alignment.Center,
-    ) {
-        when {
-            image != null -> Image(
-                bitmap = image,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
-
-            art is CoverArt.Missing -> Icon(
-                AppIcons.Album,
-                contentDescription = null,
-                tint = AppColors.secondary,
-                modifier = Modifier.fillMaxSize(0.4f),
-            )
-        }
-    }
+private fun LinkText(text: String, style: TextStyle, enabled: Boolean, onClick: () -> Unit) {
+    Text(
+        text,
+        Modifier
+            .padding(horizontal = AppSizes.l)
+            .clip(RoundedCornerShape(AppSizes.xs))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = AppSizes.s, vertical = AppSizes.xxs),
+        style = style,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable
 private fun TransportButton(
     icon: ImageVector,
     description: String,
-    size: Dp,
-    tint: Color,
     onClick: () -> Unit,
 ) {
     Box(
         Modifier
-            .padding(horizontal = 36.dp, vertical = 8.dp)
+            .padding(horizontal = AppSizes.xl, vertical = AppSizes.s)
             .clip(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = description, Modifier.size(size), tint = tint)
+        Icon(icon, contentDescription = description, Modifier.size(AppSizes.bar), tint = AppColors.primary)
     }
 }
 
@@ -499,7 +422,7 @@ private fun WaveformSeekBar(
     Spacer(
         modifier
             .fillMaxWidth()
-            .height(WaveformHeight)
+            .height(AppSizes.bar)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
@@ -522,11 +445,11 @@ private fun WaveformSeekBar(
             }
             .drawWithCache {
                 val slot = size.width / WaveformBars
-                val barWidth = slot * WaveformBarFill
-                val baseline = size.height * WaveformBaseline
-                val gap = 2.dp.toPx()
+                val barWidth = slot * AppSizes.PROMINENT
+                val baseline = size.height * AppSizes.PROMINENT
+                val gap = AppSizes.xxs.toPx()
                 val reflection = size.height - baseline - gap
-                val minBar = WaveformMinBar.toPx()
+                val minBar = AppSizes.xxs.toPx()
                 val corner = CornerRadius(barWidth / 2f)
                 val bars = Path()
                 val reflections = Path()
@@ -540,22 +463,22 @@ private fun WaveformSeekBar(
                         RoundRect(left, baseline + gap, left + barWidth, baseline + gap + mirrored, corner),
                     )
                 }
-                val cursorWidth = WaveformCursor.toPx()
+                val cursorWidth = AppSizes.xxs.toPx()
 
                 onDrawBehind {
                     val held = scrub.value
                     val split = size.width * (held ?: progress())
 
-                    drawPath(bars, AppColors.waveformRemaining)
-                    drawPath(reflections, AppColors.waveformRemaining, alpha = WaveformReflectionAlpha)
+                    drawPath(bars, AppColors.muted)
+                    drawPath(reflections, AppColors.muted, alpha = AppSizes.FADED)
                     clipRect(right = split) {
-                        drawPath(bars, AppColors.waveformPlayed)
-                        drawPath(reflections, AppColors.waveformPlayed, alpha = WaveformReflectionAlpha)
+                        drawPath(bars, AppColors.primary)
+                        drawPath(reflections, AppColors.primary, alpha = AppSizes.FADED)
                     }
 
                     if (held != null) {
                         drawLine(
-                            AppColors.waveformPlayed,
+                            AppColors.primary,
                             Offset(split, 0f),
                             Offset(split, size.height),
                             strokeWidth = cursorWidth,
@@ -624,7 +547,7 @@ private fun rememberCoverTint(item: MediaItem?, art: CoverArt): CoverTint? {
                     ?: palette.lightVibrantSwatch
                     ?: palette.dominantSwatch
                     ?: return@runCatching null
-                CoverTint(AppColors.miniPlayerFrom(swatch.hsl), AppColors.miniPlayerProgressFrom(swatch.hsl))
+                CoverTint(AppColors.surfaceFrom(swatch.hsl), AppColors.surfaceBrightFrom(swatch.hsl))
             }.getOrNull()
         } ?: return@LaunchedEffect
         coverTints.put(key, computed)
@@ -647,8 +570,8 @@ internal fun PlayerCompact(
     var starredLocally by remember(latest) { mutableStateOf<Boolean?>(null) }
     val starred = starredLocally ?: latest?.starred ?: false
     val tint = rememberCoverTint(track, rememberCover(track, library, MiniCoverPixels))
-    val background = animateColorAsState(tint?.background ?: AppColors.miniPlayer, tween(TintFadeMillis))
-    val fill = animateColorAsState(tint?.progress ?: AppColors.miniPlayerProgress, tween(TintFadeMillis))
+    val background = animateColorAsState(tint?.background ?: AppColors.surface, tween(AppSizes.ANIMATION_MILLIS))
+    val fill = animateColorAsState(tint?.progress ?: AppColors.surfaceBright, tween(AppSizes.ANIMATION_MILLIS))
 
     Row(
         Modifier
@@ -660,20 +583,20 @@ internal fun PlayerCompact(
                     size = size.copy(width = size.width * progressOf(position.value, progress.duration)),
                 )
             }
-            .padding(start = AppSizes.trackRowStart, end = 4.dp),
+            .padding(start = AppSizes.m, end = AppSizes.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CoverBox(track, library, MiniCoverPixels, AppSizes.trackArtCorner, Modifier.size(AppSizes.trackAlbumArt))
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+        Cover(rememberCover(track, library, MiniCoverPixels), AppIcons.Album, Modifier.size(AppSizes.item))
+        Column(Modifier.weight(1f).padding(horizontal = AppSizes.m)) {
             Text(
                 track?.title.orEmpty(),
-                style = AppTextStyles.listTitle,
+                style = AppTextStyles.body,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 track?.artist.orEmpty(),
-                style = AppTextStyles.listSubtitle,
+                style = AppTextStyles.detail,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -686,12 +609,12 @@ internal fun PlayerCompact(
             })
         }
         IconButton(onClick = { player.toggle(playback) }, enabled = track != null) {
-            PlayPauseIcon(playback, AppColors.primary, MiniIcon)
+            PlayPauseIcon(playback, AppColors.primary, AppSizes.xl)
             if (playback == PlayerState.BUFFERING) {
                 CircularProgressIndicator(
-                    Modifier.fillMaxSize().padding(4.dp),
+                    Modifier.fillMaxSize().padding(AppSizes.xs),
                     color = AppColors.primary,
-                    strokeWidth = 2.dp,
+                    strokeWidth = AppSizes.xxs,
                 )
             }
         }

@@ -8,6 +8,8 @@ must be written in a way where it is understandable without comments.
 
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -34,13 +36,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -59,6 +59,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.Queue
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.QueueItem
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
 import ch.vitomaiocchi.navidromeclient.ui.util.TrackListItem
 import kotlinx.coroutines.CoroutineScope
@@ -69,7 +70,6 @@ import kotlinx.coroutines.launch
 
 private const val QueueCoverPixels = 128
 private const val ExtendThreshold = 10
-private val SectionIcon = 13.dp
 
 private enum class QueueSection { Playing, Active, Passive }
 
@@ -106,7 +106,7 @@ internal fun Queue(
     val density = LocalDensity.current
     val edgeSize = with(density) { 72.dp.toPx() }
     val maxScrollSpeed = with(density) { 900.dp.toPx() }
-    val dragElevation = with(density) { 8.dp.toPx() }
+    val dragElevation = with(density) { AppSizes.s.toPx() }
 
     LaunchedEffect(reorder.active) {
         if (reorder.active) reorder.run(edgeSize, maxScrollSpeed)
@@ -131,7 +131,7 @@ internal fun Queue(
 
     Box(Modifier.fillMaxSize().background(AppColors.background)) {
         if (queue.current == null && queue.active.isEmpty() && queue.passive.isEmpty()) {
-            Text("Queue is empty", Modifier.align(Alignment.Center), style = AppTextStyles.listSubtitle)
+            Text("Queue is empty", Modifier.align(Alignment.Center), style = AppTextStyles.detail)
         }
 
         LazyColumn(
@@ -162,7 +162,7 @@ internal fun Queue(
                                     translationY = reorder.offsetOf(row.key)
                                     shadowElevation = if (dragged) dragElevation else 0f
                                 }
-                                .background(if (dragged) AppColors.placeholder else AppColors.background),
+                                .background(if (dragged) AppColors.surface else AppColors.background),
                             onClick = if (row.current) null else { { player.skipTo(row.item.uid) } },
                             onSwipe = if (row.current) null else { { swipe(row, player) } },
                             playing = row.current,
@@ -195,7 +195,7 @@ internal fun Queue(
 @Composable
 private fun SectionHeading(section: QueueSection) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().padding(start = AppSizes.m, end = AppSizes.m, top = AppSizes.xl, bottom = AppSizes.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val title = when (section) {
@@ -203,13 +203,13 @@ private fun SectionHeading(section: QueueSection) {
             QueueSection.Active -> "Next Up"
             QueueSection.Passive -> "Autoplay"
         }
-        Text(title.uppercase(), style = AppTextStyles.sectionLabel)
+        Text(title.uppercase(), style = AppTextStyles.overline)
         if (section == QueueSection.Passive) {
-            Spacer(Modifier.size(6.dp))
+            Spacer(Modifier.size(AppSizes.xs))
             Icon(
                 AppIcons.AllInclusive,
                 contentDescription = null,
-                modifier = Modifier.size(SectionIcon),
+                modifier = Modifier.size(AppSizes.m),
                 tint = AppColors.secondary,
             )
         }

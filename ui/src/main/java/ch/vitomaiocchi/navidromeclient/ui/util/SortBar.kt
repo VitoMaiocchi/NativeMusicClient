@@ -14,12 +14,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortType
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
 
 private val SortOrder = listOf(
     SortType.STARRED_DATE,
@@ -51,8 +50,8 @@ internal fun SortRow(page: AppPage.SortableList) {
         Modifier
             .fillMaxWidth()
             .horizontalScroll(scroll)
-            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(start = AppSizes.l, end = AppSizes.l, bottom = AppSizes.s),
+        horizontalArrangement = Arrangement.spacedBy(AppSizes.s),
     ) {
         SortOrder.forEach { type ->
             SortChip(
@@ -72,12 +71,12 @@ private fun SortChip(
     Text(
         text = label,
         maxLines = 1,
-        fontSize = 12.sp,
+        style = AppTextStyles.label,
         color = if (selected) AppColors.background else AppColors.primary,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (selected) AppColors.primary else AppColors.control)
+            .background(if (selected) AppColors.primary else AppColors.surface)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 5.dp),
+            .padding(horizontal = AppSizes.m, vertical = AppSizes.xs),
     )
 }

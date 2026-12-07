@@ -13,52 +13,39 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 internal object AppTextStyles {
-    val listTitle = TextStyle(
-        fontSize = 16.sp,
-        fontWeight = FontWeight.Normal,
-        color = AppColors.primary,
-    )
-
-    val listSubtitle = TextStyle(
-        fontSize = 14.sp,
-        fontWeight = FontWeight.Normal,
-        color = AppColors.secondary,
-    )
-
-    val pageTitle = TextStyle(
-        fontSize = 18.sp,
-        fontWeight = FontWeight.Medium,
-        color = AppColors.primary,
-    )
-
-    val pageTitleBig = TextStyle(
+    val display = TextStyle(
         fontSize = 32.sp,
         fontWeight = FontWeight.SemiBold,
         color = AppColors.primary,
     )
 
-    val fullTitle = TextStyle(
+    val title = TextStyle(
         fontSize = 20.sp,
         fontWeight = FontWeight.Medium,
         color = AppColors.primary,
     )
 
-    val fullSubtitle = TextStyle(
+    val body = TextStyle(
+        fontSize = 16.sp,
+        fontWeight = FontWeight.Normal,
+        color = AppColors.primary,
+    )
+
+    val detail = TextStyle(
         fontSize = 14.sp,
         fontWeight = FontWeight.Normal,
         color = AppColors.secondary,
     )
 
-    val sectionLabel = TextStyle(
-        fontSize = 11.sp,
+    val label = TextStyle(
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Normal,
+        color = AppColors.primary,
+    )
+
+    val overline = label.copy(
         fontWeight = FontWeight.Bold,
         letterSpacing = 1.2.sp,
         color = AppColors.secondary,
-    )
-
-    val sectionTitle = TextStyle(
-        fontSize = 20.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = AppColors.primary,
     )
 }

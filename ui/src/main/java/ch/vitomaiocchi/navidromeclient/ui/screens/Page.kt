@@ -8,6 +8,8 @@ must be written in a way where it is understandable without comments.
 
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.Image
@@ -40,13 +42,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,7 +58,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TileMode
@@ -77,6 +76,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import ch.vitomaiocchi.navidromeclient.ui.util.Cover
+import ch.vitomaiocchi.navidromeclient.ui.util.LargeArtShape
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Album
@@ -101,14 +102,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-private val BarHeight = 56.dp
-private val TitleSlack = 16.dp
-private val SearchHeight = 40.dp
-private val SearchIcon = 18.dp
-private val CoverSize = 220.dp
 private const val CoverPixels = 600
-private const val BackdropAlpha = 0.35f
-private const val BarFadeStart = 0.7f
 private const val RestoreTimeoutMillis = 3_000L
 private const val GridColumns = 3
 private const val LoadingKey = "loading"
@@ -117,7 +111,7 @@ private class HeaderCollapse(initialProgress: Float) : NestedScrollConnection {
     var distance by mutableFloatStateOf(0f)
     var progress by mutableFloatStateOf(initialProgress)
     val offset get() = progress * distance
-    val barAlpha get() = ((progress - BarFadeStart) / (1f - BarFadeStart)).coerceIn(0f, 1f)
+    val barAlpha get() = ((progress - AppSizes.PROMINENT) / (1f - AppSizes.PROMINENT)).coerceIn(0f, 1f)
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         if (distance == 0f) return Offset.Zero
@@ -184,7 +178,7 @@ private fun PageContent(
     }
 
     val detail = remember(page, library) { page.detail(library) }
-    val slack = with(LocalDensity.current) { TitleSlack.toPx() }
+    val slack = with(LocalDensity.current) { AppSizes.l.toPx() }
     val wasScrolled = page.scrollIndex > 0 || page.scrollOffset > 0
     val collapse = remember {
         HeaderCollapse(if (wasScrolled) 1f else 0f).apply { if (detail == null) distance = slack }
@@ -236,7 +230,7 @@ private fun Header(
     val title = page.label()
     val searchable = page as? AppPage.SortableList
     val expanded = 1f - collapse.progress
-    val titleStyle = lerp(AppTextStyles.pageTitle, AppTextStyles.pageTitleBig, expanded)
+    val titleStyle = lerp(AppTextStyles.title, AppTextStyles.display, expanded)
 
     Column(
         Modifier
@@ -248,8 +242,8 @@ private fun Header(
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(BarHeight + TitleSlack * expanded)
-                .padding(start = if (canPop) 0.dp else 16.dp, end = 4.dp),
+                .height(AppSizes.bar + AppSizes.l * expanded)
+                .padding(start = if (canPop) 0.dp else AppSizes.l, end = AppSizes.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (canPop) BackButton(nav)
@@ -259,14 +253,14 @@ private fun Header(
                     searchable,
                     title,
                     nav.playerState == PlayerSheet.Collapsed,
-                    Modifier.weight(1f).padding(end = 12.dp),
+                    Modifier.weight(1f).padding(end = AppSizes.m),
                 )
             } else {
                 Text(
                     title,
                     style = titleStyle,
                     maxLines = 1,
-                    modifier = Modifier.weight(1f).padding(start = if (canPop) 4.dp else 0.dp),
+                    modifier = Modifier.weight(1f).padding(start = if (canPop) AppSizes.xs else 0.dp),
                 )
 
                 if (searchable != null) {
@@ -295,7 +289,7 @@ private fun CoverHeader(
     val title = item?.title ?: page.label()
     val album = item as? Album
     val density = LocalDensity.current
-    val collapsedHeight = WindowInsets.statusBars.getTop(density) + with(density) { BarHeight.roundToPx() }
+    val collapsedHeight = WindowInsets.statusBars.getTop(density) + with(density) { AppSizes.bar.roundToPx() }
 
     Box(Modifier.fillMaxWidth().background(AppColors.background)) {
         Box(
@@ -318,7 +312,7 @@ private fun CoverHeader(
                         bitmap = bitmap,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        alpha = BackdropAlpha,
+                        alpha = AppSizes.FADED,
                         modifier = Modifier
                             .matchParentSize()
                             .graphicsLayer {
@@ -328,7 +322,7 @@ private fun CoverHeader(
                     Box(
                         Modifier
                             .matchParentSize()
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, AppColors.background))),
+                            .background(Brush.verticalGradient(listOf(AppColors.background.copy(alpha = 0f), AppColors.background))),
                     )
                 }
 
@@ -336,57 +330,35 @@ private fun CoverHeader(
                     Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(top = BarHeight)
+                        .padding(top = AppSizes.bar)
                         .graphicsLayer { alpha = 1f - collapse.barAlpha },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(
-                        Modifier
-                            .size(CoverSize)
-                            .clip(page.coverShape())
-                            .background(AppColors.placeholder),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (bitmap != null) {
-                            Image(
-                                bitmap = bitmap,
-                                contentDescription = title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else if (art == CoverArt.Missing) {
-                            Icon(
-                                page.coverIcon(),
-                                contentDescription = null,
-                                tint = AppColors.secondary,
-                                modifier = Modifier.fillMaxSize(0.4f),
-                            )
-                        }
-                    }
+                    Cover(art, page.coverIcon(), Modifier.size(AppSizes.headerArt), page.coverShape(), title)
 
                     Text(
                         title,
-                        style = AppTextStyles.fullTitle,
+                        style = AppTextStyles.title,
                         textAlign = TextAlign.Center,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp),
+                        modifier = Modifier.padding(start = AppSizes.xl, end = AppSizes.xl, top = AppSizes.l),
                     )
 
                     if (album != null) {
                         Text(
                             album.artist,
-                            style = AppTextStyles.fullSubtitle,
+                            style = AppTextStyles.detail,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
-                                .padding(top = 4.dp)
-                                .clip(RoundedCornerShape(4.dp))
+                                .padding(top = AppSizes.xs)
+                                .clip(RoundedCornerShape(AppSizes.xs))
                                 .clickable(enabled = album.artistId.isNotBlank()) {
                                     nav.pushPage(AppPage.Artist(album.artistId))
                                 }
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                                .padding(horizontal = AppSizes.s, vertical = AppSizes.xxs),
                         )
                     }
 
@@ -396,7 +368,7 @@ private fun CoverHeader(
                         else -> Unit
                     }
 
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(AppSizes.l))
                 }
             }
         }
@@ -406,19 +378,19 @@ private fun CoverHeader(
                 .fillMaxWidth()
                 .drawBehind { drawRect(AppColors.background.copy(alpha = collapse.barAlpha)) }
                 .statusBarsPadding()
-                .height(BarHeight),
+                .height(AppSizes.bar),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (nav.pageStack.size > 1) BackButton(nav) else Spacer(Modifier.width(4.dp))
+            if (nav.pageStack.size > 1) BackButton(nav) else Spacer(Modifier.width(AppSizes.xs))
 
             Text(
                 title,
-                style = AppTextStyles.pageTitle,
+                style = AppTextStyles.title,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = AppSizes.m)
                     .graphicsLayer { alpha = collapse.barAlpha },
             )
         }
@@ -433,7 +405,7 @@ private fun HeaderReactions(item: MediaItem, starred: Boolean, rating: Int, libr
     val shownStarred = starredLocally ?: starred
     val shownRating = ratedLocally ?: rating
 
-    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(top = AppSizes.xs), verticalAlignment = Alignment.CenterVertically) {
         FavouriteButton(shownStarred, onToggle = {
             starredLocally = !shownStarred
             scope.launch { runCatching { library.setStarred(item, !shownStarred) } }
@@ -468,7 +440,7 @@ private fun AppPage.detail(library: MediaLibrary): Flow<MediaItem?>? = when (thi
 }
 
 private fun AppPage.coverShape(): Shape =
-    if (this is AppPage.Artist) CircleShape else RoundedCornerShape(AppSizes.fullArtCorner)
+    if (this is AppPage.Artist) CircleShape else LargeArtShape
 
 private fun AppPage.coverIcon(): ImageVector = when (this) {
     is AppPage.Artist -> AppIcons.Artist
@@ -508,21 +480,21 @@ private fun SearchField(page: AppPage.SortableList, title: String, backEnabled: 
 
     BackHandler(enabled = backEnabled, onBack = ::close)
 
-    val textStyle = AppTextStyles.listTitle.copy(color = AppColors.primary)
+    val textStyle = AppTextStyles.body
 
     Row(
         modifier
-            .height(SearchHeight)
+            .height(AppSizes.control)
             .clip(RoundedCornerShape(50))
-            .background(AppColors.control)
-            .padding(start = 12.dp),
+            .background(AppColors.surface)
+            .padding(start = AppSizes.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             AppIcons.Search,
             contentDescription = null,
             tint = AppColors.secondary,
-            modifier = Modifier.size(SearchIcon),
+            modifier = Modifier.size(AppSizes.l),
         )
 
         BasicTextField(
@@ -531,7 +503,7 @@ private fun SearchField(page: AppPage.SortableList, title: String, backEnabled: 
             singleLine = true,
             textStyle = textStyle,
             cursorBrush = SolidColor(AppColors.primary),
-            modifier = Modifier.weight(1f).padding(horizontal = 8.dp).focusRequester(focus),
+            modifier = Modifier.weight(1f).padding(horizontal = AppSizes.s).focusRequester(focus),
             decorationBox = { field ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (page.query.isEmpty()) {
@@ -547,14 +519,14 @@ private fun SearchField(page: AppPage.SortableList, title: String, backEnabled: 
         )
 
         Box(
-            Modifier.size(SearchHeight).clip(CircleShape).clickable(onClick = ::close),
+            Modifier.size(AppSizes.control).clip(CircleShape).clickable(onClick = ::close),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 AppIcons.Close,
                 contentDescription = "Close search",
                 tint = AppColors.secondary,
-                modifier = Modifier.size(SearchIcon),
+                modifier = Modifier.size(AppSizes.l),
             )
         }
     }

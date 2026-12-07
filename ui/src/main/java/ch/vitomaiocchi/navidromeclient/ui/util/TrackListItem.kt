@@ -1,32 +1,20 @@
 package ch.vitomaiocchi.navidromeclient.ui.util
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
@@ -34,17 +22,6 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
 import kotlin.time.Duration
-
-private val HandleBox = 48.dp
-private val HandleIcon = 24.dp
-private val PlayingIcon = 18.dp
-private val IndicatorGap = 3.dp
-private val OfflineIcon = 16.dp
-private val SkeletonCorner = 4.dp
-private val DurationSkeletonWidth = 32.dp
-private const val SkeletonLineHeight = 0.7f
-private const val TitleSkeletonWidth = 0.55f
-private const val SubtitleSkeletonWidth = 0.35f
 
 @Composable
 internal fun TrackListItem(
@@ -83,101 +60,62 @@ private fun TrackRow(
             .fillMaxWidth()
             .then(if (clickable) Modifier.clickable(onClick = onClick!!) else Modifier)
             .padding(
-                start = AppSizes.trackRowStart,
-                end = if (trailingBox) 4.dp else AppSizes.trackRowStart,
-                top = AppSizes.trackRowVertical,
-                bottom = AppSizes.trackRowVertical,
+                start = AppSizes.m,
+                end = if (trailingBox) AppSizes.xs else AppSizes.m,
+                top = AppSizes.xs,
+                bottom = AppSizes.xs,
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TrackCover(if (track == null) CoverArt.Loading else cover, Modifier.size(AppSizes.trackAlbumArt))
-        Spacer(Modifier.width(12.dp))
+        Cover(if (track == null) CoverArt.Loading else cover, AppIcons.MusicNote, Modifier.size(AppSizes.item))
+        Spacer(Modifier.width(AppSizes.m))
         Column(Modifier.weight(1f)) {
             if (track == null) {
-                SkeletonLine(AppTextStyles.listTitle, Modifier.fillMaxWidth(TitleSkeletonWidth))
-                SkeletonLine(AppTextStyles.listSubtitle, Modifier.fillMaxWidth(SubtitleSkeletonWidth))
+                SkeletonLine(AppTextStyles.body, Modifier.fillMaxWidth(AppSizes.PROMINENT))
+                SkeletonLine(AppTextStyles.detail, Modifier.fillMaxWidth(AppSizes.FADED))
             } else {
-                Text(track.title, style = AppTextStyles.listTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(track.artist, style = AppTextStyles.listSubtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.title, style = AppTextStyles.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.artist, style = AppTextStyles.detail, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (track == null) {
-            Spacer(Modifier.width(8.dp))
-            SkeletonLine(AppTextStyles.listSubtitle, Modifier.width(DurationSkeletonWidth))
+            Spacer(Modifier.width(AppSizes.s))
+            SkeletonLine(AppTextStyles.detail, Modifier.width(AppSizes.control))
         } else {
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(AppSizes.s))
             if (offline) {
                 Icon(
                     AppIcons.DownloadArrow,
                     contentDescription = "Available offline",
                     tint = AppColors.offlineAvailable,
-                    modifier = Modifier.size(OfflineIcon),
+                    modifier = Modifier.size(AppSizes.l),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(AppSizes.s))
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text(track.duration.shortLabel(), style = AppTextStyles.listSubtitle)
-                ReactionIndicators(track.starred, track.userRating, Modifier.padding(top = IndicatorGap))
+                Text(track.duration.shortLabel(), style = AppTextStyles.detail)
+                ReactionIndicators(track.starred, track.userRating, Modifier.padding(top = AppSizes.xs))
             }
         }
         if (dragHandle != null) {
-            Box(dragHandle.size(HandleBox), contentAlignment = Alignment.Center) {
+            Box(dragHandle.size(AppSizes.item), contentAlignment = Alignment.Center) {
                 Icon(
                     AppIcons.DragHandle,
                     contentDescription = "Reorder",
                     tint = AppColors.secondary,
-                    modifier = Modifier.size(HandleIcon),
+                    modifier = Modifier.size(AppSizes.xl),
                 )
             }
         } else if (playing) {
-            Box(Modifier.size(HandleBox), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(AppSizes.item), contentAlignment = Alignment.Center) {
                 Icon(
                     AppIcons.NowPlaying,
                     contentDescription = "Now playing",
                     tint = AppColors.primary,
-                    modifier = Modifier.size(PlayingIcon),
+                    modifier = Modifier.size(AppSizes.l),
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun TrackCover(cover: CoverArt, modifier: Modifier) {
-    Box(
-        modifier.clip(RoundedCornerShape(AppSizes.trackArtCorner)).background(AppColors.placeholder),
-        contentAlignment = Alignment.Center,
-    ) {
-        when (cover) {
-            is CoverArt.Ready -> Image(
-                bitmap = remember(cover.bitmap) { cover.bitmap.asImageBitmap() },
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
-
-            CoverArt.Missing -> Icon(
-                AppIcons.MusicNote,
-                contentDescription = null,
-                tint = AppColors.secondary,
-                modifier = Modifier.fillMaxSize(0.4f),
-            )
-
-            CoverArt.Loading -> Unit
-        }
-    }
-}
-
-@Composable
-private fun SkeletonLine(style: TextStyle, modifier: Modifier) {
-    Box(contentAlignment = Alignment.CenterStart) {
-        Text(" ", style = style)
-        Box(
-            modifier
-                .height(with(LocalDensity.current) { style.fontSize.toDp() } * SkeletonLineHeight)
-                .clip(RoundedCornerShape(SkeletonCorner))
-                .background(AppColors.placeholder),
-        )
     }
 }
 

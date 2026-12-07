@@ -8,6 +8,7 @@ must be written in a way where it is understandable without comments.
 
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.AnchoredDraggableState
@@ -25,12 +26,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
@@ -39,7 +38,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -51,11 +49,15 @@ import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.ui.AppNavigationViewModel
 import ch.vitomaiocchi.navidromeclient.ui.AppPage
 import ch.vitomaiocchi.navidromeclient.ui.PlayerSheet
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import kotlinx.coroutines.launch
 
 private const val FLING_VELOCITY_THRESHOLD = 1000f
+
+private val MiniPlayerHeight = AppSizes.bar
+private val NavigationHeight = AppSizes.bar + AppSizes.xl
 
 private val NavigationItems = listOf(
     AppPage.Playlists to AppIcons.QueueMusic,
@@ -70,7 +72,7 @@ private fun Navigation(nav: AppNavigationViewModel) {
     Row(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(AppColors.background)
             .navigationBarsPadding(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -84,7 +86,7 @@ private fun Navigation(nav: AppNavigationViewModel) {
                     modifier = Modifier
                         .clip(CircleShape),
                 ) {
-                    Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+                    Icon(icon, null, tint = AppColors.primary)
                 }
             }
         }
@@ -103,12 +105,12 @@ internal fun HomeScreen(
         Modifier
             .fillMaxSize()
             .clipToBounds()
-            .background(Color.DarkGray)
+            .background(AppColors.background)
     ) {
         val density = LocalDensity.current
         val height = constraints.maxHeight.toFloat()
         val collapsed = height - with(density) {
-            (AppSizes.miniPlayerHeight + AppSizes.navigationHeight).toPx()
+            (MiniPlayerHeight + NavigationHeight).toPx()
         }
 
         val anchors = remember(height, collapsed) {
@@ -164,7 +166,7 @@ internal fun HomeScreen(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer { translationY = offset().coerceAtLeast(0f) }
-                .background(Color.Black)
+                .background(AppColors.background)
                 .anchoredDraggable(state, Orientation.Vertical)
         ) {
             if (showFull) {
@@ -181,7 +183,7 @@ internal fun HomeScreen(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(AppSizes.miniPlayerHeight)
+                        .height(MiniPlayerHeight)
                         .align(Alignment.TopCenter)
                         .graphicsLayer { alpha = 1f - fullPlayerAlpha() }
                         .clickable {
@@ -209,7 +211,7 @@ internal fun HomeScreen(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(AppSizes.navigationHeight)
+                .height(NavigationHeight)
                 .align(Alignment.BottomCenter)
                 .graphicsLayer {
                     translationY = size.height *

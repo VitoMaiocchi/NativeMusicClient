@@ -16,16 +16,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 
-private val HeartIcon = 24.dp
-private val StarIcon = 20.dp
-private val HeartPadding = PaddingValues(8.dp)
-private val StarPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp)
+private val HeartPadding = PaddingValues(AppSizes.s)
+private val StarPadding = PaddingValues(horizontal = AppSizes.xxs, vertical = AppSizes.s)
 private const val MaxRating = 5
-private const val DisabledAlpha = 0.4f
 
 @Composable
 internal fun FavouriteButton(
@@ -38,7 +35,7 @@ internal fun FavouriteButton(
         icon = if (starred) AppIcons.Favorite else AppIcons.FavoriteBorder,
         description = if (starred) "Remove from favourites" else "Add to favourites",
         tint = AppColors.primary,
-        size = HeartIcon,
+        size = AppSizes.xl,
         padding = HeartPadding,
         enabled = enabled,
         modifier = modifier,
@@ -60,7 +57,7 @@ internal fun RatingStars(
                 icon = if (filled) AppIcons.Star else AppIcons.StarBorder,
                 description = "Rate $star",
                 tint = if (filled) AppColors.primary else AppColors.secondary,
-                size = StarIcon,
+                size = AppSizes.xl,
                 padding = StarPadding,
                 enabled = enabled,
             ) {
@@ -83,7 +80,7 @@ private fun ControlIcon(
 ) {
     Box(
         modifier
-            .alpha(if (enabled) 1f else DisabledAlpha)
+            .alpha(if (enabled) 1f else AppSizes.FADED)
             .clip(CircleShape)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(padding),
