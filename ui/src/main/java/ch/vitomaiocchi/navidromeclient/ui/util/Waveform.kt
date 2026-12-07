@@ -20,6 +20,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 
 internal const val WaveformBars = 72
 
@@ -41,7 +42,7 @@ internal fun rememberWaveform(
     var levels by remember(id) { mutableStateOf(id?.let { waveformCache[it] }) }
     LaunchedEffect(id) {
         if (id == null || waveformCache.containsKey(id)) return@LaunchedEffect
-        val audio = runCatching { source() }.getOrNull() ?: return@LaunchedEffect
+        val audio = runCatching { withContext(Dispatchers.IO) { source() } }.getOrNull() ?: return@LaunchedEffect
         var latest: FloatArray? = null
         waveformLevels(audio, duration.inWholeMicroseconds).collect {
             latest = it

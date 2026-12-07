@@ -7,8 +7,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
@@ -93,10 +96,14 @@ import ch.vitomaiocchi.navidromeclient.ui.util.rememberWaveform
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 private val FullCoverInset = 24.dp
@@ -110,6 +117,9 @@ private val WaveformMinBar = 2.dp
 private val WaveformCursor = 2.dp
 private val ReactionIcon = 24.dp
 private val RatingIcon = 20.dp
+private val ReactionPadding = PaddingValues(8.dp)
+private val StarPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp)
+private const val LoadDelayMillis = 400L
 private val MiniCover = 44.dp
 private val MiniIcon = 28.dp
 private const val WaveformBarFill = 0.6f
@@ -138,7 +148,11 @@ internal fun PlayerFull(
     val shownPosition = remember(duration) {
         derivedStateOf { scrub.value?.let { duration * it.toDouble() } ?: position.value }
     }
-    val waveform = rememberWaveform(track?.id, track?.duration ?: Duration.ZERO) {
+    val settled by produceState(false) {
+        delay(LoadDelayMillis)
+        value = true
+    }
+    val waveform = rememberWaveform(track?.id?.takeIf { settled }, track?.duration ?: Duration.ZERO) {
         library.audioSource(track ?: return@rememberWaveform AudioSource.Failed)
     }
 
@@ -231,9 +245,16 @@ internal fun PlayerFull(
                     player.next()
                 }
             }
-            Spacer(Modifier.height(16.dp))
-            Reactions(track, library)
             Box(Modifier.weight(1f))
+            Reactions(
+                track,
+                library,
+                settled,
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = SheetEdgeInset, vertical = 12.dp),
+            )
         }
     }
 }
@@ -266,19 +287,21 @@ private fun PlayPauseIcon(state: PlayerState, tint: Color, size: Dp) {
 }
 
 @Composable
-private fun Reactions(track: Track?, library: MediaLibrary) {
+private fun Reactions(track: Track?, library: MediaLibrary, load: Boolean, modifier: Modifier) {
     val scope = rememberCoroutineScope()
-    val fresh by remember(track?.id, library) {
-        track?.let { library.getTrack(it.id) } ?: flowOf(null)
+    val loadable = track?.takeIf { load }
+    val fresh by remember(loadable?.id, library) {
+        loadable?.let { library.getTrack(it.id).flowOn(Dispatchers.Default) } ?: flowOf(null)
     }.collectAsState(null)
-    val starredOnServer = rememberStarred(track, library)
+    val starredOnServer = rememberStarred(loadable, library)
     var starredLocally by remember(track?.id) { mutableStateOf<Boolean?>(null) }
     var ratedLocally by remember(track?.id) { mutableStateOf<Int?>(null) }
     val starred = starredLocally ?: starredOnServer ?: false
     val rating = ratedLocally ?: (fresh ?: track)?.userRating ?: 0
 
     Row(
-        Modifier.alpha(if (track == null) 0.4f else 1f),
+        modifier.alpha(if (track == null) 0.4f else 1f),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ReactionButton(
@@ -286,24 +309,27 @@ private fun Reactions(track: Track?, library: MediaLibrary) {
             if (starred) "Remove from favourites" else "Add to favourites",
             if (starred) AppColors.primary else AppColors.secondary,
             ReactionIcon,
+            ReactionPadding,
         ) {
             val item = track ?: return@ReactionButton
             starredLocally = !starred
             scope.launch { library.setStarred(item, !starred) }
         }
-        Spacer(Modifier.width(16.dp))
-        for (star in 1..MaxRating) {
-            val filled = star <= rating
-            ReactionButton(
-                if (filled) AppIcons.Star else AppIcons.StarBorder,
-                "Rate $star",
-                if (filled) AppColors.primary else AppColors.secondary,
-                RatingIcon,
-            ) {
-                val item = track ?: return@ReactionButton
-                val next = if (star == rating) 0 else star
-                ratedLocally = next
-                scope.launch { library.setRating(item, next) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            for (star in 1..MaxRating) {
+                val filled = star <= rating
+                ReactionButton(
+                    if (filled) AppIcons.Star else AppIcons.StarBorder,
+                    "Rate $star",
+                    if (filled) AppColors.primary else AppColors.secondary,
+                    RatingIcon,
+                    StarPadding,
+                ) {
+                    val item = track ?: return@ReactionButton
+                    val next = if (star == rating) 0 else star
+                    ratedLocally = next
+                    scope.launch { library.setRating(item, next) }
+                }
             }
         }
     }
@@ -315,13 +341,14 @@ private fun ReactionButton(
     description: String,
     tint: Color,
     size: Dp,
+    padding: PaddingValues,
     onClick: () -> Unit,
 ) {
     Box(
         Modifier
             .clip(CircleShape)
             .clickable(onClick = onClick)
-            .padding(6.dp),
+            .padding(padding),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = description, Modifier.size(size), tint = tint)
@@ -334,11 +361,13 @@ private fun rememberStarred(track: Track?, library: MediaLibrary): Boolean? {
         value = null
         if (track == null) return@produceState
         val starredMatches = TrackList.Library(SortType.STARRED_DATE, SortOrder.DESCENDING, track.title)
-        library.getList(starredMatches).collectLatest { list ->
-            value = (0 until minOf(list.size, StarredLookupLimit)).any { index ->
-                withTimeoutOrNull(StarredLookupMillis) {
-                    list[index].observe().first { it != null }
-                }?.id == track.id
+        library.getList(starredMatches).flowOn(Dispatchers.Default).collectLatest { list ->
+            value = withContext(Dispatchers.Default) {
+                (0 until minOf(list.size, StarredLookupLimit)).any { index ->
+                    withTimeoutOrNull(StarredLookupMillis) {
+                        list[index].observe().first { it != null }
+                    }?.id == track.id
+                }
             }
         }
     }
