@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.shape.CircleShape
 import ch.vitomaiocchi.navidromeclient.ui.util.ArtShape
 import ch.vitomaiocchi.navidromeclient.ui.util.Cover
@@ -274,6 +275,7 @@ private fun ListRow(
     icon: ImageVector,
     library: MediaLibrary,
     modifier: Modifier = Modifier,
+    artSize: Dp = AppSizes.item,
     shape: Shape = ArtShape,
     trailing: (@Composable () -> Unit)? = null,
     below: (@Composable () -> Unit)? = null,
@@ -286,7 +288,7 @@ private fun ListRow(
             .padding(horizontal = AppSizes.m, vertical = AppSizes.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ItemCover(cover, library, icon, RowCoverPixels, Modifier.size(AppSizes.item), shape)
+        ItemCover(cover, library, icon, RowCoverPixels, Modifier.size(artSize), shape)
         Spacer(Modifier.width(AppSizes.m))
         Column(Modifier.weight(1f)) {
             if (title == null) {
@@ -325,6 +327,7 @@ private fun PlaylistRow(playlist: Playlist?, library: MediaLibrary, onClick: (Pl
         cover = playlist,
         icon = AppIcons.QueueMusic,
         library = library,
+        artSize = AppSizes.bar,
         onClick = if (playlist == null) null else { { onClick(playlist) } },
     )
 }

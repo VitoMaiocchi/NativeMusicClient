@@ -93,7 +93,7 @@ private fun TrackRow(
                 Spacer(Modifier.width(AppSizes.s))
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text(track.duration.shortLabel(), style = AppTextStyles.detail)
+                Text(track.duration.shortLabel(), style = AppTextStyles.detail.copy(color = AppColors.primary))
                 ReactionIndicators(track.starred, track.userRating, Modifier.padding(top = AppSizes.xs))
             }
         }

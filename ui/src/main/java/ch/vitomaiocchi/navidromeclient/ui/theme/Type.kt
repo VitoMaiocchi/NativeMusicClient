@@ -37,13 +37,8 @@ internal object AppTextStyles {
         color = AppColors.secondary,
     )
 
-    val label = TextStyle(
+    val overline = TextStyle(
         fontSize = 12.sp,
-        fontWeight = FontWeight.Normal,
-        color = AppColors.primary,
-    )
-
-    val overline = label.copy(
         fontWeight = FontWeight.Bold,
         letterSpacing = 1.2.sp,
         color = AppColors.secondary,

@@ -25,11 +25,11 @@ internal fun ReactionIndicators(starred: Boolean, rating: Int, modifier: Modifie
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (starred) {
-            Icon(AppIcons.Favorite, "Favourite", Modifier.size(AppSizes.m), tint = AppColors.secondary)
+            Icon(AppIcons.Favorite, "Favourite", Modifier.size(AppSizes.indicator), tint = AppColors.secondary)
             if (stars > 0) Spacer(Modifier.width(AppSizes.xxs))
         }
         repeat(stars) {
-            Icon(AppIcons.Star, null, Modifier.size(AppSizes.m), tint = AppColors.secondary)
+            Icon(AppIcons.Star, null, Modifier.size(AppSizes.indicator), tint = AppColors.secondary)
         }
     }
 }

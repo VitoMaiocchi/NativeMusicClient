@@ -71,12 +71,12 @@ private fun SortChip(
     Text(
         text = label,
         maxLines = 1,
-        style = AppTextStyles.label,
+        style = AppTextStyles.detail,
         color = if (selected) AppColors.background else AppColors.primary,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(if (selected) AppColors.primary else AppColors.surface)
             .clickable(onClick = onClick)
-            .padding(horizontal = AppSizes.m, vertical = AppSizes.xs),
+            .padding(horizontal = AppSizes.m, vertical = AppSizes.s),
     )
 }

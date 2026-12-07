@@ -596,7 +596,7 @@ internal fun PlayerCompact(
             )
             Text(
                 track?.artist.orEmpty(),
-                style = AppTextStyles.detail,
+                style = AppTextStyles.detail.copy(color = AppColors.primary),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

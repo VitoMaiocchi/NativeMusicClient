@@ -19,6 +19,7 @@ internal object AppSizes {
     val l: Dp = 16.dp
     val xl: Dp = 24.dp
 
+    val indicator: Dp = 10.dp
     val control: Dp = 40.dp
     val item: Dp = 48.dp
     val bar: Dp = 56.dp
