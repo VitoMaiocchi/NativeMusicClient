@@ -260,7 +260,8 @@ private fun ItemCover(
 
 @Composable
 internal fun rememberCover(item: MediaItem?, library: MediaLibrary, pixels: Int): CoverArt {
-    if (item == null || item.coverArt.isBlank()) return CoverArt.Missing
+    if (item == null) return CoverArt.Loading
+    if (item.coverArt.isBlank()) return CoverArt.Missing
     val entry = remember(item.coverArt, library, pixels) { library.coverArt(item.coverArt, pixels) }
     return rememberEntry(entry) ?: CoverArt.Loading
 }

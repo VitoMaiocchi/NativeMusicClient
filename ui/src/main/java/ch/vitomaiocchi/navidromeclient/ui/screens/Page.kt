@@ -436,7 +436,8 @@ private fun BackButton(nav: AppNavigationViewModel) {
 
 @Composable
 private fun rememberHeaderArt(item: MediaItem?, library: MediaLibrary): CoverArt {
-    val coverArt = item?.coverArt?.takeIf { it.isNotBlank() } ?: return CoverArt.Missing
+    if (item == null) return CoverArt.Loading
+    val coverArt = item.coverArt.takeIf { it.isNotBlank() } ?: return CoverArt.Missing
     val entry = remember(coverArt, library) { library.coverArt(coverArt, CoverPixels) }
     val art by remember(entry) { entry.observe() }.collectAsState(entry.peek())
     return art ?: CoverArt.Loading
