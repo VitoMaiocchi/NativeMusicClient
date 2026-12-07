@@ -2,7 +2,6 @@ package ch.vitomaiocchi.navidromeclient.ui.screens
 
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,21 +42,22 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
@@ -120,6 +120,8 @@ private val WaveformCursor = 2.dp
 private val ReactionIcon = 24.dp
 private val ReactionPadding = PaddingValues(8.dp)
 private const val LoadDelayMillis = 400L
+private const val FullTickMillis = 100L
+private const val MiniTickMillis = 250L
 private val MiniCover = 44.dp
 private val MiniIcon = 28.dp
 private const val WaveformBarFill = 0.6f
@@ -140,7 +142,7 @@ internal fun PlayerFull(
     val playback by player.state.collectAsState()
     val progress by player.progress.collectAsState()
     val duration = progress.duration
-    val position = rememberPosition(progress)
+    val position = rememberPosition(progress, FullTickMillis)
     val scrub = remember { mutableStateOf<Float?>(null) }
     val shownPosition = remember(duration) {
         derivedStateOf { scrub.value?.let { duration * it.toDouble() } ?: position.value }
@@ -263,13 +265,14 @@ internal fun PlayerFull(
 }
 
 @Composable
-private fun rememberPosition(progress: Progress): State<Duration> {
+private fun rememberPosition(progress: Progress, tickMillis: Long): State<Duration> {
     val position = remember { mutableStateOf(progress.currentPosition()) }
-    LaunchedEffect(progress) {
-        do {
+    LaunchedEffect(progress, tickMillis) {
+        position.value = progress.currentPosition()
+        while (progress.playing) {
+            delay(tickMillis)
             position.value = progress.currentPosition()
-            if (progress.playing) withFrameMillis { }
-        } while (progress.playing)
+        }
     }
     return position
 }
@@ -461,7 +464,7 @@ private fun WaveformSeekBar(
         levels?.filter { !it.isNaN() }?.maxOrNull()?.takeIf { it > 0f } ?: 1f
     }
 
-    Canvas(
+    Spacer(
         modifier
             .fillMaxWidth()
             .height(WaveformHeight)
@@ -479,47 +482,52 @@ private fun WaveformSeekBar(
                 ) { change, _ ->
                     scrub.value = fractionAt(change.position.x, size.width)
                 }
-            },
-    ) {
-        val held = scrub.value
-        val shown = held ?: progress()
-        val slot = size.width / WaveformBars
-        val barWidth = slot * WaveformBarFill
-        val baseline = size.height * WaveformBaseline
-        val gap = 2.dp.toPx()
-        val reflection = size.height - baseline - gap
-        val minBar = WaveformMinBar.toPx()
-        val corner = CornerRadius(barWidth / 2f)
-
-        fun bars(color: Color) {
-            for (bar in 0 until WaveformBars) {
-                val level = levels?.getOrNull(bar)?.takeIf { !it.isNaN() } ?: 0f
-                val height = (baseline * level / loudest).coerceAtLeast(minBar)
-                val left = bar * slot + (slot - barWidth) / 2f
-                drawRoundRect(color, Offset(left, baseline - height), Size(barWidth, height), corner)
-                drawRoundRect(
-                    color.copy(alpha = color.alpha * WaveformReflectionAlpha),
-                    Offset(left, baseline + gap),
-                    Size(barWidth, (height / baseline * reflection).coerceAtLeast(minBar)),
-                    corner,
-                )
             }
-        }
+            .drawWithCache {
+                val slot = size.width / WaveformBars
+                val barWidth = slot * WaveformBarFill
+                val baseline = size.height * WaveformBaseline
+                val gap = 2.dp.toPx()
+                val reflection = size.height - baseline - gap
+                val minBar = WaveformMinBar.toPx()
+                val corner = CornerRadius(barWidth / 2f)
+                val bars = Path()
+                val reflections = Path()
+                for (bar in 0 until WaveformBars) {
+                    val level = levels?.getOrNull(bar)?.takeIf { !it.isNaN() } ?: 0f
+                    val height = (baseline * level / loudest).coerceAtLeast(minBar)
+                    val left = bar * slot + (slot - barWidth) / 2f
+                    bars.addRoundRect(RoundRect(left, baseline - height, left + barWidth, baseline, corner))
+                    val mirrored = (height / baseline * reflection).coerceAtLeast(minBar)
+                    reflections.addRoundRect(
+                        RoundRect(left, baseline + gap, left + barWidth, baseline + gap + mirrored, corner),
+                    )
+                }
+                val cursorWidth = WaveformCursor.toPx()
 
-        bars(AppColors.waveformRemaining)
-        clipRect(right = size.width * shown) { bars(AppColors.waveformPlayed) }
+                onDrawBehind {
+                    val held = scrub.value
+                    val split = size.width * (held ?: progress())
 
-        if (held != null) {
-            val x = size.width * held
-            drawLine(
-                AppColors.waveformPlayed,
-                Offset(x, 0f),
-                Offset(x, size.height),
-                strokeWidth = WaveformCursor.toPx(),
-                cap = StrokeCap.Round,
-            )
-        }
-    }
+                    drawPath(bars, AppColors.waveformRemaining)
+                    drawPath(reflections, AppColors.waveformRemaining, alpha = WaveformReflectionAlpha)
+                    clipRect(right = split) {
+                        drawPath(bars, AppColors.waveformPlayed)
+                        drawPath(reflections, AppColors.waveformPlayed, alpha = WaveformReflectionAlpha)
+                    }
+
+                    if (held != null) {
+                        drawLine(
+                            AppColors.waveformPlayed,
+                            Offset(split, 0f),
+                            Offset(split, size.height),
+                            strokeWidth = cursorWidth,
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                }
+            },
+    )
 }
 
 @Composable
@@ -562,7 +570,7 @@ internal fun PlayerCompact(
     val track by player.currentTrack.collectAsState()
     val playback by player.state.collectAsState()
     val progress by player.progress.collectAsState()
-    val position = rememberPosition(progress)
+    val position = rememberPosition(progress, MiniTickMillis)
     val scope = rememberCoroutineScope()
     val latest = rememberLatestTrack(track, library, load = true)
     var starredLocally by remember(latest) { mutableStateOf<Boolean?>(null) }

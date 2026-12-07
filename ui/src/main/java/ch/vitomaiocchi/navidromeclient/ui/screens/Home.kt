@@ -135,6 +135,7 @@ internal fun HomeScreen(
         }
 
         val showFull by remember(expanded) { derivedStateOf { expanded() > 0f } }
+        val showQueue by remember(offset) { derivedStateOf { offset() < 0f } }
         val showCompact by remember(fullPlayerAlpha) {
             derivedStateOf { fullPlayerAlpha() < 1f }
         }
@@ -201,7 +202,7 @@ internal fun HomeScreen(
                 .graphicsLayer { translationY = size.height + offset() }
                 .nestedScroll(queueConnection)
         ) {
-            Queue(library, player, nav.playerState == PlayerSheet.Queue)
+            if (showQueue) Queue(library, player)
         }
 
         // Bottom navigation

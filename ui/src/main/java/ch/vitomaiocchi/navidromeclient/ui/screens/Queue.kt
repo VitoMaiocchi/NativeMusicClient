@@ -89,14 +89,13 @@ private data class Entry(val item: QueueItem, val current: Boolean) : QueueRow {
 internal fun Queue(
     library: MediaLibrary,
     player: Player,
-    open: Boolean,
 ) {
     val queue by player.queue.collectAsState()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    val rows = remember { mutableStateListOf<QueueRow>() }
-    var synced by remember { mutableStateOf<Queue?>(null) }
+    val rows = remember { mutableStateListOf<QueueRow>().apply { sync(player.queue.value) } }
+    var synced by remember { mutableStateOf<Queue?>(player.queue.value) }
     val reorder = remember(listState, scope) {
         ReorderState(listState, rows, scope) { key ->
             haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
@@ -118,10 +117,6 @@ internal fun Queue(
             rows.sync(queue)
             synced = queue
         }
-    }
-
-    LaunchedEffect(open, queue) {
-        if (!open) listState.scrollToItem(0)
     }
 
     LaunchedEffect(listState) {

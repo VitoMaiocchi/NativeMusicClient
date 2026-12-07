@@ -16,10 +16,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -63,35 +60,34 @@ internal fun SwipeableTile(
     var offset by remember { mutableFloatStateOf(0f) }
     var snapBack by remember { mutableStateOf<Job?>(null) }
 
-    Box(modifier) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .draggable(
-                    orientation = Orientation.Horizontal,
-                    state = rememberDraggableState { delta ->
-                        val before = offset
-                        offset = (before + delta).coerceIn(0f, maxDragPx)
-                        if ((before < thresholdPx) != (offset < thresholdPx)) {
-                            haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+    Box(
+        modifier
+            .clipToBounds()
+            .draggable(
+                orientation = Orientation.Horizontal,
+                state = rememberDraggableState { delta ->
+                    val before = offset
+                    offset = (before + delta).coerceIn(0f, maxDragPx)
+                    if ((before < thresholdPx) != (offset < thresholdPx)) {
+                        haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                    }
+                },
+                onDragStarted = { snapBack?.cancel() },
+                onDragStopped = {
+                    if (offset > thresholdPx) onSwipe()
+                    snapBack = scope.launch {
+                        animate(
+                            offset,
+                            0f,
+                            animationSpec = tween(SwipeSnapBackMillis, easing = LinearOutSlowInEasing),
+                        ) { value, _ ->
+                            offset = value
                         }
-                    },
-                    onDragStarted = { snapBack?.cancel() },
-                    onDragStopped = {
-                        if (offset > thresholdPx) onSwipe()
-                        snapBack = scope.launch {
-                            animate(
-                                offset,
-                                0f,
-                                animationSpec = tween(SwipeSnapBackMillis, easing = LinearOutSlowInEasing),
-                            ) { value, _ ->
-                                offset = value
-                            }
-                        }
-                    },
-                )
-                .height(IntrinsicSize.Min),
-        ) {
+                    }
+                },
+            ),
+    ) {
+        Box(Modifier.matchParentSize()) {
             Box(
                 Modifier
                     .fillMaxHeight()
@@ -115,6 +111,8 @@ internal fun SwipeableTile(
                         .graphicsLayer { alpha = (offset / thresholdPx).coerceIn(0f, 1f) },
                 )
             }
+        }
+        Box(Modifier.graphicsLayer { translationX = offset }) {
             content()
         }
     }

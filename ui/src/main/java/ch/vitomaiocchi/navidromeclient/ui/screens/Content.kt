@@ -22,7 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,6 +90,7 @@ internal fun LazyGridScope.content(
     nav: AppNavigationViewModel,
     library: MediaLibrary,
     player: Player,
+    offline: State<Set<String>>,
 ) {
     when (page) {
         AppPage.Playlists -> {
@@ -114,7 +115,7 @@ internal fun LazyGridScope.content(
         is AppPage.Tracks -> {
             val list = page.trackList()
             val tracks = loaded("tracks", list, library) ?: return loading()
-            trackRows(tracks, list, library, player, nav)
+            trackRows(tracks, list, library, player, nav, offline)
         }
 
         AppPage.Settings -> {
@@ -131,13 +132,13 @@ internal fun LazyGridScope.content(
         is AppPage.Album -> {
             val list = TrackList.Album(page.albumId)
             val tracks = loaded("album_${page.albumId}", list, library) ?: return loading()
-            trackRows(tracks, list, library, player, nav)
+            trackRows(tracks, list, library, player, nav, offline)
         }
 
         is AppPage.Playlist -> {
             val list = TrackList.Playlist(page.playlistId)
             val tracks = loaded("playlist_${page.playlistId}", list, library) ?: return loading()
-            trackRows(tracks, list, library, player, nav)
+            trackRows(tracks, list, library, player, nav, offline)
         }
 
         is AppPage.Artist -> {
@@ -227,13 +228,13 @@ private fun LazyGridScope.trackRows(
     library: MediaLibrary,
     player: Player,
     nav: AppNavigationViewModel,
+    offline: State<Set<String>>,
 ) {
     rows(tracks, "track") { track, index ->
-        val offlineTracks by library.offlineTracks.collectAsState()
         TrackListItem(
             track = track,
             cover = rememberCover(track, library, RowCoverPixels),
-            offline = track != null && track.id in offlineTracks,
+            offline = track != null && track.id in offline.value,
             onClick = {
                 if (track != null) player.play(list, index, track)
                 nav.changePlayerState(PlayerSheet.Expanded)

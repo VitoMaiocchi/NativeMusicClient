@@ -158,6 +158,7 @@ private fun PageContent(
     player: Player,
 ) {
     val gridState = rememberLazyGridState()
+    val offline = library.offlineTracks.collectAsState()
     val savedIndex = remember { page.scrollIndex }
     val savedOffset = remember { page.scrollOffset }
     var restoring by remember { mutableStateOf(savedIndex > 0 || savedOffset > 0) }
@@ -221,7 +222,7 @@ private fun PageContent(
             state = gridState,
             modifier = Modifier.fillMaxSize(),
         ) {
-            content(page, nav, library, player)
+            content(page, nav, library, player, offline)
         }
     }
 }
