@@ -347,7 +347,7 @@ private fun Reactions(
         }
         Box(Modifier.weight(1f))
         ReactionButton(
-            AppIcons.QueueMusic,
+            AppIcons.Queue,
             "Open queue",
             AppColors.primary,
             ReactionIcon,
@@ -467,17 +467,6 @@ private fun CoverBox(item: MediaItem?, library: MediaLibrary, pixels: Int, corne
             )
         }
     }
-}
-
-@Composable
-private fun rememberCover(item: MediaItem?, library: MediaLibrary, pixels: Int): CoverArt {
-    if (item == null || item.coverArt.isBlank()) return CoverArt.Missing
-    val entry = remember(item.coverArt, library, pixels) { library.coverArt(item.coverArt, pixels) }
-    var art by remember(entry) { mutableStateOf(entry.peek() ?: CoverArt.Loading) }
-    LaunchedEffect(entry) {
-        entry.observe().collect { if (it != null) art = it }
-    }
-    return art
 }
 
 @Composable

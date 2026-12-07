@@ -17,7 +17,6 @@ private val darkGray = Color(0xFF1E1E1E)
 private val midGray = Color(0xFF353535)
 private val gray = Color(0xFF6C6C6C)
 private val green = Color(0xFF4CAF50)
-private val pink = Color(0xFFB046C4)
 
 
 internal object AppColors {
@@ -28,7 +27,8 @@ internal object AppColors {
     val placeholder = darkGray
     val progressIndicators = gray
     val offlineAvailable = green
-    val swipeAction = pink
+    val swipeAction = white
+    val swipeIcon = black
     val miniPlayer = darkGray
     val miniPlayerProgress = midGray
     val waveformRemaining = gray

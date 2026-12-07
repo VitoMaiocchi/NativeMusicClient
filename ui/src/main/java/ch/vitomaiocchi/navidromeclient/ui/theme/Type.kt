@@ -49,6 +49,13 @@ internal object AppTextStyles {
         color = AppColors.secondary,
     )
 
+    val sectionLabel = TextStyle(
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.2.sp,
+        color = AppColors.secondary,
+    )
+
     val sectionTitle = TextStyle(
         fontSize = 20.sp,
         fontWeight = FontWeight.SemiBold,

@@ -59,6 +59,7 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
+import ch.vitomaiocchi.navidromeclient.ui.util.TrackListItem
 import kotlin.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -228,10 +229,16 @@ private fun LazyGridScope.trackRows(
 ) {
     rows(tracks, "track") { track, index ->
         val offlineTracks by library.offlineTracks.collectAsState()
-        TrackRow(track, track != null && track.id in offlineTracks, library) {
-            if (track != null) player.play(list, index, track)
-            nav.changePlayerState(PlayerSheet.Expanded)
-        }
+        TrackListItem(
+            track = track,
+            cover = rememberCover(track, library, RowCoverPixels),
+            offline = track != null && track.id in offlineTracks,
+            onClick = {
+                if (track != null) player.play(list, index, track)
+                nav.changePlayerState(PlayerSheet.Expanded)
+            },
+            onSwipe = { if (track != null) player.queueAdd(track) },
+        )
     }
 }
 
@@ -279,7 +286,7 @@ private fun Cover(
 }
 
 @Composable
-private fun rememberCover(item: MediaItem?, library: MediaLibrary, pixels: Int): CoverArt {
+internal fun rememberCover(item: MediaItem?, library: MediaLibrary, pixels: Int): CoverArt {
     if (item == null || item.coverArt.isBlank()) return CoverArt.Missing
     val entry = remember(item.coverArt, library, pixels) { library.coverArt(item.coverArt, pixels) }
     return rememberEntry(entry) ?: CoverArt.Loading
@@ -341,34 +348,6 @@ private fun ListRow(
             trailing()
         }
     }
-}
-
-@Composable
-private fun TrackRow(track: Track?, offline: Boolean, library: MediaLibrary, onClick: () -> Unit) {
-    ListRow(
-        title = track?.title,
-        subtitle = track?.artist,
-        cover = track,
-        icon = AppIcons.MusicNote,
-        library = library,
-        onClick = if (track == null) null else onClick,
-        trailing = if (track == null) null else {
-            {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (offline) {
-                        Icon(
-                            AppIcons.DownloadArrow,
-                            contentDescription = "Available offline",
-                            tint = AppColors.offlineAvailable,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(track.duration.shortLabel(), style = AppTextStyles.listSubtitle)
-                }
-            }
-        },
-    )
 }
 
 @Composable
@@ -439,13 +418,3 @@ private fun AlbumCell(album: Album?, library: MediaLibrary, onClick: (Album) -> 
 private fun Skeleton(modifier: Modifier, height: Dp = 12.dp) {
     Box(modifier.height(height).clip(RoundedCornerShape(6.dp)).background(AppColors.placeholder))
 }
-
-private fun Duration.shortLabel(): String {
-    val seconds = inWholeSeconds.coerceAtLeast(0)
-    val hours = seconds / 3600
-    val minutes = (seconds % 3600) / 60
-    val rest = seconds % 60
-    return if (hours > 0) "$hours:${minutes.pad()}:${rest.pad()}" else "$minutes:${rest.pad()}"
-}
-
-private fun Long.pad(): String = toString().padStart(2, '0')

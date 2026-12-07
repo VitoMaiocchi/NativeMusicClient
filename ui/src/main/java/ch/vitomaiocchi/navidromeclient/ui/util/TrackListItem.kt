@@ -1,0 +1,154 @@
+package ch.vitomaiocchi.navidromeclient.ui.util
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
+import ch.vitomaiocchi.navidromeclient.interfaces.types.opaque.CoverArt
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
+import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
+import kotlin.time.Duration
+
+private val HandleBox = 48.dp
+private val HandleIcon = 24.dp
+private val OfflineIcon = 16.dp
+
+@Composable
+internal fun TrackListItem(
+    track: Track?,
+    cover: CoverArt,
+    modifier: Modifier = Modifier,
+    offline: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    onSwipe: (() -> Unit)? = null,
+    dragHandle: Modifier? = null,
+) {
+    if (onSwipe != null && track != null) {
+        SwipeableTile(onSwipe = onSwipe, modifier = modifier) {
+            TrackRow(track, cover, Modifier, offline, onClick, dragHandle)
+        }
+    } else {
+        TrackRow(track, cover, modifier, offline, onClick, dragHandle)
+    }
+}
+
+@Composable
+private fun TrackRow(
+    track: Track?,
+    cover: CoverArt,
+    modifier: Modifier,
+    offline: Boolean,
+    onClick: (() -> Unit)?,
+    dragHandle: Modifier?,
+) {
+    val clickable = onClick != null && track != null
+    Row(
+        modifier
+            .fillMaxWidth()
+            .then(if (clickable) Modifier.clickable(onClick = onClick!!) else Modifier)
+            .padding(start = 16.dp, end = if (dragHandle == null) 16.dp else 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TrackCover(cover, Modifier.size(AppSizes.trackAlbumArt))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            if (track == null) {
+                Placeholder(Modifier.fillMaxWidth(0.45f), 12.dp)
+                Spacer(Modifier.height(6.dp))
+                Placeholder(Modifier.fillMaxWidth(0.3f), 10.dp)
+            } else {
+                Text(track.title, style = AppTextStyles.listTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(track.artist, style = AppTextStyles.listSubtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (track != null) {
+            Spacer(Modifier.width(8.dp))
+            if (offline) {
+                Icon(
+                    AppIcons.DownloadArrow,
+                    contentDescription = "Available offline",
+                    tint = AppColors.offlineAvailable,
+                    modifier = Modifier.size(OfflineIcon),
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(track.duration.shortLabel(), style = AppTextStyles.listSubtitle)
+        }
+        if (dragHandle != null) {
+            Box(dragHandle.size(HandleBox), contentAlignment = Alignment.Center) {
+                Icon(
+                    AppIcons.DragHandle,
+                    contentDescription = "Reorder",
+                    tint = AppColors.secondary,
+                    modifier = Modifier.size(HandleIcon),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackCover(cover: CoverArt, modifier: Modifier) {
+    Box(
+        modifier.clip(RoundedCornerShape(AppSizes.trackArtCorner)).background(AppColors.placeholder),
+        contentAlignment = Alignment.Center,
+    ) {
+        when (cover) {
+            is CoverArt.Ready -> Image(
+                bitmap = remember(cover.bitmap) { cover.bitmap.asImageBitmap() },
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+
+            CoverArt.Missing -> Icon(
+                AppIcons.MusicNote,
+                contentDescription = null,
+                tint = AppColors.secondary,
+                modifier = Modifier.fillMaxSize(0.4f),
+            )
+
+            CoverArt.Loading -> Unit
+        }
+    }
+}
+
+@Composable
+private fun Placeholder(modifier: Modifier, height: Dp) {
+    Box(modifier.height(height).clip(RoundedCornerShape(6.dp)).background(AppColors.placeholder))
+}
+
+private fun Duration.shortLabel(): String {
+    val seconds = inWholeSeconds.coerceAtLeast(0)
+    val hours = seconds / 3600
+    val minutes = (seconds % 3600) / 60
+    val rest = seconds % 60
+    return if (hours > 0) "$hours:${minutes.pad()}:${rest.pad()}" else "$minutes:${rest.pad()}"
+}
+
+private fun Long.pad(): String = toString().padStart(2, '0')
