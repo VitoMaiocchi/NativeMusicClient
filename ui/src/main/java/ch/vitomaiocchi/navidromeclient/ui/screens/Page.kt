@@ -93,6 +93,8 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
+import ch.vitomaiocchi.navidromeclient.ui.util.FavouriteButton
+import ch.vitomaiocchi.navidromeclient.ui.util.RatingStars
 import ch.vitomaiocchi.navidromeclient.ui.util.SortRow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.Flow
@@ -377,6 +379,12 @@ private fun CoverHeader(
                         )
                     }
 
+                    when (val rated = item) {
+                        is Album -> HeaderReactions(rated, rated.starred, rated.userRating, library)
+                        is Artist -> HeaderReactions(rated, rated.starred, rated.userRating, library)
+                        else -> Unit
+                    }
+
                     Spacer(Modifier.height(16.dp))
                 }
             }
@@ -403,6 +411,26 @@ private fun CoverHeader(
                     .graphicsLayer { alpha = collapse.barAlpha },
             )
         }
+    }
+}
+
+@Composable
+private fun HeaderReactions(item: MediaItem, starred: Boolean, rating: Int, library: MediaLibrary) {
+    val scope = rememberCoroutineScope()
+    var starredLocally by remember(item) { mutableStateOf<Boolean?>(null) }
+    var ratedLocally by remember(item) { mutableStateOf<Int?>(null) }
+    val shownStarred = starredLocally ?: starred
+    val shownRating = ratedLocally ?: rating
+
+    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        FavouriteButton(shownStarred, onToggle = {
+            starredLocally = !shownStarred
+            scope.launch { runCatching { library.setStarred(item, !shownStarred) } }
+        })
+        RatingStars(shownRating, onRate = { next ->
+            ratedLocally = next
+            scope.launch { runCatching { library.setRating(item, next) } }
+        })
     }
 }
 

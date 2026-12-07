@@ -91,6 +91,8 @@ import ch.vitomaiocchi.navidromeclient.ui.theme.AppColors
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppIcons
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppSizes
 import ch.vitomaiocchi.navidromeclient.ui.theme.AppTextStyles
+import ch.vitomaiocchi.navidromeclient.ui.util.FavouriteButton
+import ch.vitomaiocchi.navidromeclient.ui.util.RatingStars
 import ch.vitomaiocchi.navidromeclient.ui.util.WaveformBars
 import ch.vitomaiocchi.navidromeclient.ui.util.rememberWaveform
 import kotlin.time.Duration
@@ -116,16 +118,13 @@ private val WaveformHeight = 64.dp
 private val WaveformMinBar = 2.dp
 private val WaveformCursor = 2.dp
 private val ReactionIcon = 24.dp
-private val RatingIcon = 20.dp
 private val ReactionPadding = PaddingValues(8.dp)
-private val StarPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp)
 private const val LoadDelayMillis = 400L
 private val MiniCover = 44.dp
 private val MiniIcon = 28.dp
 private const val WaveformBarFill = 0.6f
 private const val WaveformBaseline = 0.7f
 private const val WaveformReflectionAlpha = 0.3f
-private const val MaxRating = 5
 private const val BackdropPixels = 128
 private const val MiniCoverPixels = 128
 private const val BackdropAlpha = 0.42f
@@ -299,49 +298,24 @@ private fun Reactions(
     modifier: Modifier,
 ) {
     val scope = rememberCoroutineScope()
-    val loadable = track?.takeIf { load }
-    val fresh by remember(loadable?.id, library) {
-        loadable?.let { library.getTrack(it.id).flowOn(Dispatchers.Default) } ?: flowOf(null)
-    }.collectAsState(null)
-    var starredLocally by remember(track?.id) { mutableStateOf<Boolean?>(null) }
-    var ratedLocally by remember(track?.id) { mutableStateOf<Int?>(null) }
-    val starred = starredLocally ?: (fresh ?: track)?.starred ?: false
-    val rating = ratedLocally ?: (fresh ?: track)?.userRating ?: 0
+    val latest = rememberLatestTrack(track, library, load)
+    var starredLocally by remember(latest) { mutableStateOf<Boolean?>(null) }
+    var ratedLocally by remember(latest) { mutableStateOf<Int?>(null) }
+    val starred = starredLocally ?: latest?.starred ?: false
+    val rating = ratedLocally ?: latest?.userRating ?: 0
 
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        ReactionButton(
-            if (starred) AppIcons.Favorite else AppIcons.FavoriteBorder,
-            if (starred) "Remove from favourites" else "Add to favourites",
-            if (starred) AppColors.primary else AppColors.secondary,
-            ReactionIcon,
-            ReactionPadding,
-            Modifier.alpha(if (track == null) 0.4f else 1f),
-        ) {
-            val item = track ?: return@ReactionButton
+        FavouriteButton(starred, enabled = track != null, onToggle = {
+            val item = track ?: return@FavouriteButton
             starredLocally = !starred
-            scope.launch { library.setStarred(item, !starred) }
-        }
+            scope.launch { runCatching { library.setStarred(item, !starred) } }
+        })
         Box(Modifier.weight(1f))
-        Row(
-            Modifier.alpha(if (track == null) 0.4f else 1f),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            for (star in 1..MaxRating) {
-                val filled = star <= rating
-                ReactionButton(
-                    if (filled) AppIcons.Star else AppIcons.StarBorder,
-                    "Rate $star",
-                    if (filled) AppColors.primary else AppColors.secondary,
-                    RatingIcon,
-                    StarPadding,
-                ) {
-                    val item = track ?: return@ReactionButton
-                    val next = if (star == rating) 0 else star
-                    ratedLocally = next
-                    scope.launch { library.setRating(item, next) }
-                }
-            }
-        }
+        RatingStars(rating, enabled = track != null, onRate = { next ->
+            val item = track ?: return@RatingStars
+            ratedLocally = next
+            scope.launch { runCatching { library.setRating(item, next) } }
+        })
         Box(Modifier.weight(1f))
         ReactionButton(
             AppIcons.Queue,
@@ -352,6 +326,15 @@ private fun Reactions(
             onClick = onOpenQueue,
         )
     }
+}
+
+@Composable
+private fun rememberLatestTrack(track: Track?, library: MediaLibrary, load: Boolean): Track? {
+    val loadable = track?.takeIf { load }
+    val fresh by remember(loadable?.id, library) {
+        loadable?.let { library.getTrack(it.id).flowOn(Dispatchers.Default) } ?: flowOf(null)
+    }.collectAsState(null)
+    return fresh?.takeIf { it.id == track?.id } ?: track
 }
 
 @Composable
@@ -580,6 +563,10 @@ internal fun PlayerCompact(
     val playback by player.state.collectAsState()
     val progress by player.progress.collectAsState()
     val position = rememberPosition(progress)
+    val scope = rememberCoroutineScope()
+    val latest = rememberLatestTrack(track, library, load = true)
+    var starredLocally by remember(latest) { mutableStateOf<Boolean?>(null) }
+    val starred = starredLocally ?: latest?.starred ?: false
 
     Row(
         Modifier
@@ -602,6 +589,13 @@ internal fun PlayerCompact(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (track != null) {
+            FavouriteButton(starred, onToggle = {
+                val item = latest ?: return@FavouriteButton
+                starredLocally = !starred
+                scope.launch { runCatching { library.setStarred(item, !starred) } }
+            })
+        }
         IconButton(onClick = { player.toggle(playback) }, enabled = track != null) {
             PlayPauseIcon(playback, AppColors.primary, MiniIcon)
             if (playback == PlayerState.BUFFERING) {
