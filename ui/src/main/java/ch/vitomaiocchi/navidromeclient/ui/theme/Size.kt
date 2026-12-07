@@ -29,4 +29,6 @@ internal object AppSizes {
 
     const val NAVIGATION_HIDE_FACTOR: Float = 0.3F
     const val PLAYER_HIDE_FACTOR: Float = 0.1F
+
+    const val BACKDROP_BLUR: Float = 15f
 }

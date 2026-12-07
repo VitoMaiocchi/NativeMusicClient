@@ -86,7 +86,6 @@ private val SeekThumbRadius = 6.dp
 private val SeekOverlayRadius = 14.dp
 private val SeekTouchHeight = 40.dp
 private const val BackdropPixels = 128
-private const val BackdropSigma = 15f
 private const val BackdropAlpha = 0.42f
 private const val BackdropScale = 1.25f
 
@@ -225,7 +224,7 @@ private fun Backdrop(item: MediaItem?, library: MediaLibrary) {
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        renderEffect = BlurEffect(BackdropSigma, BackdropSigma, TileMode.Mirror)
+                        renderEffect = BlurEffect(AppSizes.BACKDROP_BLUR, AppSizes.BACKDROP_BLUR, TileMode.Mirror)
                     },
                 contentScale = ContentScale.Crop,
             )
