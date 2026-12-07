@@ -34,4 +34,6 @@ android {
 dependencies {
     implementation(project(":mediaLibrary:interfaces"))
     implementation(libs.okhttp)
+
+    testImplementation(libs.junit)
 }
