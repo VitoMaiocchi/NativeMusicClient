@@ -16,6 +16,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -77,7 +78,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import ch.vitomaiocchi.navidromeclient.ui.util.Cover
-import ch.vitomaiocchi.navidromeclient.ui.util.verticalScrollbar
+import ch.vitomaiocchi.navidromeclient.ui.util.ScrollbarBox
 import ch.vitomaiocchi.navidromeclient.ui.util.LargeArtShape
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
@@ -212,15 +213,20 @@ private fun PageContent(
             Header(page, nav, collapse)
         }
 
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(GridColumns),
-            state = gridState,
-            modifier = Modifier
+        ScrollbarBox(
+            gridState,
+            Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = if (restoring) 0f else 1f }
-                .verticalScrollbar(gridState),
-        ) {
-            content(page, nav, library, player, offline)
+                .graphicsLayer { alpha = if (restoring) 0f else 1f },
+        ) { drag ->
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(GridColumns),
+                state = gridState,
+                contentPadding = PaddingValues(end = AppSizes.xs),
+                modifier = Modifier.fillMaxSize().then(drag),
+            ) {
+                content(page, nav, library, player, offline)
+            }
         }
     }
 }

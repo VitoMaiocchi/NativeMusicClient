@@ -14,7 +14,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -48,11 +51,15 @@ private fun LazyGridState.thumb(viewport: Float, minHeight: Float): Thumb? {
 }
 
 @Composable
-internal fun Modifier.verticalScrollbar(state: LazyGridState): Modifier {
+internal fun ScrollbarBox(
+    state: LazyGridState,
+    modifier: Modifier = Modifier,
+    content: @Composable (Modifier) -> Unit,
+) {
     val density = LocalDensity.current
-    val width = with(density) { AppSizes.xs.toPx() }
+    val width = with(density) { AppSizes.xxs.toPx() }
     val margin = with(density) { AppSizes.xxs.toPx() }
-    val touchWidth = with(density) { AppSizes.xl.toPx() }
+    val touchWidth = with(density) { AppSizes.l.toPx() }
     val minHeight = with(density) { AppSizes.control.toPx() }
     val alpha = remember { Animatable(0f) }
     var dragging by remember { mutableStateOf(false) }
@@ -69,47 +76,50 @@ internal fun Modifier.verticalScrollbar(state: LazyGridState): Modifier {
         }
     }
 
-    return this
-        .pointerInput(state) {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                val thumb = state.thumb(size.height.toFloat(), minHeight) ?: return@awaitEachGesture
-                val onThumb = alpha.value > 0f &&
-                    down.position.x >= size.width - touchWidth &&
-                    down.position.y in thumb.top..thumb.top + thumb.height
-                if (!onThumb) return@awaitEachGesture
+    val drag = Modifier.pointerInput(state) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (alpha.value == 0f || down.position.x < size.width - touchWidth) return@awaitEachGesture
+            val thumb = state.thumb(size.height.toFloat(), minHeight) ?: return@awaitEachGesture
+            if (down.position.y !in thumb.top..thumb.top + thumb.height) return@awaitEachGesture
 
-                down.consume()
-                dragging = true
-                val grab = down.position.y - thumb.top
-                var seek: Job? = null
-                try {
-                    while (true) {
-                        val change = awaitPointerEvent(PointerEventPass.Initial).changes
-                            .firstOrNull { it.id == down.id } ?: break
-                        change.consume()
-                        if (!change.pressed) break
-                        val fraction = ((change.position.y - grab) / thumb.range).coerceIn(0f, 1f)
-                        val target = (fraction * thumb.scrollable).toInt()
-                        seek?.cancel()
-                        seek = scope.launch { state.scrollToItem(target) }
-                    }
-                } finally {
-                    dragging = false
+            down.consume()
+            dragging = true
+            val grab = down.position.y - thumb.top
+            var seek: Job? = null
+            try {
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes
+                        .firstOrNull { it.id == down.id } ?: break
+                    change.consume()
+                    if (!change.pressed) break
+                    val fraction = ((change.position.y - grab) / thumb.range).coerceIn(0f, 1f)
+                    val target = (fraction * thumb.scrollable).toInt()
+                    seek?.cancel()
+                    seek = scope.launch { state.scrollToItem(target) }
                 }
+            } finally {
+                dragging = false
             }
         }
-        .drawWithContent {
-            drawContent()
-            val visibility = alpha.value
-            if (visibility == 0f) return@drawWithContent
-            val thumb = state.thumb(size.height, minHeight) ?: return@drawWithContent
-            drawRoundRect(
-                color = if (dragging) AppColors.secondary else AppColors.muted,
-                topLeft = Offset(size.width - width - margin, thumb.top),
-                size = Size(width, thumb.height),
-                cornerRadius = CornerRadius(width / 2f),
-                alpha = visibility,
-            )
-        }
+    }
+
+    Box(modifier) {
+        content(drag)
+        Spacer(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer { this.alpha = alpha.value }
+                .drawBehind {
+                    if (alpha.value == 0f) return@drawBehind
+                    val thumb = state.thumb(size.height, minHeight) ?: return@drawBehind
+                    drawRoundRect(
+                        color = if (dragging) AppColors.secondary else AppColors.muted,
+                        topLeft = Offset(size.width - width - margin, thumb.top),
+                        size = Size(width, thumb.height),
+                        cornerRadius = CornerRadius(width / 2f),
+                    )
+                },
+        )
+    }
 }
