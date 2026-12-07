@@ -170,6 +170,7 @@ internal fun Queue(
                                 .background(if (dragged) AppColors.placeholder else AppColors.background),
                             onClick = if (row.current) null else { { player.skipTo(row.item.uid) } },
                             onSwipe = if (row.current) null else { { swipe(row, player) } },
+                            playing = row.current,
                             dragHandle = if (row.current) null else Modifier.pointerInput(row.key) {
                                 detectDragGestures(
                                     onDragStart = {

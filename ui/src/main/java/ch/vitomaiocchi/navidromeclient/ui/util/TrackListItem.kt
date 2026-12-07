@@ -37,6 +37,7 @@ import kotlin.time.Duration
 
 private val HandleBox = 48.dp
 private val HandleIcon = 24.dp
+private val PlayingIcon = 18.dp
 private val OfflineIcon = 16.dp
 private val SkeletonCorner = 4.dp
 private val DurationSkeletonWidth = 32.dp
@@ -53,13 +54,14 @@ internal fun TrackListItem(
     onClick: (() -> Unit)? = null,
     onSwipe: (() -> Unit)? = null,
     dragHandle: Modifier? = null,
+    playing: Boolean = false,
 ) {
     if (onSwipe != null && track != null) {
         SwipeableTile(onSwipe = onSwipe, modifier = modifier) {
-            TrackRow(track, cover, Modifier, offline, onClick, dragHandle)
+            TrackRow(track, cover, Modifier, offline, onClick, dragHandle, playing)
         }
     } else {
-        TrackRow(track, cover, modifier, offline, onClick, dragHandle)
+        TrackRow(track, cover, modifier, offline, onClick, dragHandle, playing)
     }
 }
 
@@ -71,13 +73,15 @@ private fun TrackRow(
     offline: Boolean,
     onClick: (() -> Unit)?,
     dragHandle: Modifier?,
+    playing: Boolean,
 ) {
+    val trailingBox = dragHandle != null || playing
     val clickable = onClick != null && track != null
     Row(
         modifier
             .fillMaxWidth()
             .then(if (clickable) Modifier.clickable(onClick = onClick!!) else Modifier)
-            .padding(start = 16.dp, end = if (dragHandle == null) 16.dp else 4.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = 16.dp, end = if (trailingBox) 4.dp else 16.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TrackCover(if (track == null) CoverArt.Loading else cover, Modifier.size(AppSizes.trackAlbumArt))
@@ -114,6 +118,15 @@ private fun TrackRow(
                     contentDescription = "Reorder",
                     tint = AppColors.secondary,
                     modifier = Modifier.size(HandleIcon),
+                )
+            }
+        } else if (playing) {
+            Box(Modifier.size(HandleBox), contentAlignment = Alignment.Center) {
+                Icon(
+                    AppIcons.NowPlaying,
+                    contentDescription = "Now playing",
+                    tint = AppColors.primary,
+                    modifier = Modifier.size(PlayingIcon),
                 )
             }
         }

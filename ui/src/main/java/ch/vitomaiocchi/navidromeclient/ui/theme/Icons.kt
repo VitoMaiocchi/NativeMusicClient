@@ -61,6 +61,8 @@ internal object AppIcons {
             "c-1.66,0-3,1.34-3,3s1.34,3,3,3 s3-1.34,3-3V8h3V6H17z",
     )
 
+    val NowPlaying = icon("NowPlaying", "M10 20h4V4h-4v16zm-6 0h4v-8H4v8zM16 9v11h4V9h-4z")
+
     val Queue = icon(
         "Queue",
         "M19 9H2v2h17V9zm0-4H2v2h17V5zM2 15h13v-2H2v2zm15-2v6l5-3-5-3z",
