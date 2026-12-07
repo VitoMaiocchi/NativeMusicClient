@@ -34,4 +34,10 @@ internal object AppColors {
     val miniPlayerProgress = midGray
     val waveformRemaining = gray
     val waveformPlayed = white
+
+    fun miniPlayerFrom(hsl: FloatArray): Color =
+        Color.hsl(hsl[0], minOf(hsl[1], 0.45f), hsl[2].coerceIn(0.10f, 0.20f))
+
+    fun miniPlayerProgressFrom(hsl: FloatArray): Color =
+        Color.hsl(hsl[0], minOf(hsl[1], 0.50f), hsl[2].coerceIn(0.10f, 0.20f) + 0.10f)
 }

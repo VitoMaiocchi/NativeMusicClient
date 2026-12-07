@@ -1,7 +1,10 @@
 package ch.vitomaiocchi.navidromeclient.ui.screens
 
 import android.os.SystemClock
+import android.util.LruCache
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -75,6 +78,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.palette.graphics.Palette
 import ch.vitomaiocchi.navidromeclient.interfaces.MediaLibrary
 import ch.vitomaiocchi.navidromeclient.interfaces.Player
 import ch.vitomaiocchi.navidromeclient.interfaces.types.MediaItem
@@ -126,6 +130,9 @@ private const val LoadDelayMillis = 400L
 private const val FullTickMillis = 100L
 private const val MiniTickMillis = 250L
 private const val SeekSettleMillis = 1_000L
+private const val TintFadeMillis = 300
+private const val PaletteColors = 16
+private const val CachedTints = 64
 private const val SeekSettleTolerance = 0.01f
 private val MiniCover = 44.dp
 private val MiniIcon = 28.dp
@@ -593,6 +600,32 @@ internal fun formatDuration(duration: Duration): String {
     return if (hours > 0) "$hours:$tail" else tail
 }
 
+private class CoverTint(val background: Color, val progress: Color)
+
+private val coverTints = LruCache<String, CoverTint>(CachedTints)
+
+@Composable
+private fun rememberCoverTint(item: MediaItem?, art: CoverArt): CoverTint? {
+    val key = item?.coverArt?.takeIf { it.isNotBlank() }
+    var tint by remember(key) { mutableStateOf(key?.let { coverTints[it] }) }
+    val bitmap = (art as? CoverArt.Ready)?.bitmap
+    LaunchedEffect(key, bitmap) {
+        if (key == null || bitmap == null || tint != null) return@LaunchedEffect
+        val computed = withContext(Dispatchers.Default) {
+            val palette = Palette.from(bitmap).maximumColorCount(PaletteColors).generate()
+            val swatch = palette.darkMutedSwatch
+                ?: palette.mutedSwatch
+                ?: palette.darkVibrantSwatch
+                ?: palette.dominantSwatch
+                ?: return@withContext null
+            CoverTint(AppColors.miniPlayerFrom(swatch.hsl), AppColors.miniPlayerProgressFrom(swatch.hsl))
+        } ?: return@LaunchedEffect
+        coverTints.put(key, computed)
+        tint = computed
+    }
+    return tint
+}
+
 @Composable
 internal fun PlayerCompact(
     library: MediaLibrary,
@@ -606,14 +639,17 @@ internal fun PlayerCompact(
     val latest = rememberLatestTrack(track, library, load = true)
     var starredLocally by remember(latest) { mutableStateOf<Boolean?>(null) }
     val starred = starredLocally ?: latest?.starred ?: false
+    val tint = rememberCoverTint(track, rememberCover(track, library, MiniCoverPixels))
+    val background = animateColorAsState(tint?.background ?: AppColors.miniPlayer, tween(TintFadeMillis))
+    val fill = animateColorAsState(tint?.progress ?: AppColors.miniPlayerProgress, tween(TintFadeMillis))
 
     Row(
         Modifier
             .fillMaxSize()
             .drawBehind {
-                drawRect(AppColors.miniPlayer)
+                drawRect(background.value)
                 drawRect(
-                    AppColors.miniPlayerProgress,
+                    fill.value,
                     size = size.copy(width = size.width * progressOf(position.value, progress.duration)),
                 )
             }

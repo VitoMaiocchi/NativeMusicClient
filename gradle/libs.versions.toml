@@ -8,6 +8,7 @@ junit = "4.13.2"
 kotlinxSerializationJson = "1.11.0"
 media3 = "1.11.1"
 okhttp = "5.4.0"
+palette = "1.0.0"
 
 [libraries]
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
@@ -24,6 +25,7 @@ media3-session = { module = "androidx.media3:media3-session", version.ref = "med
 media3-datasource = { module = "androidx.media3:media3-datasource", version.ref = "media3" }
 media3-database = { module = "androidx.media3:media3-database", version.ref = "media3" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+androidx-palette = { module = "androidx.palette:palette", version.ref = "palette" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
