@@ -91,6 +91,7 @@ internal fun Queue(
     player: Player,
 ) {
     val queue by player.queue.collectAsState()
+    val offline by library.offlineTracks.collectAsState()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -156,6 +157,7 @@ internal fun Queue(
                         TrackListItem(
                             track = row.item.track,
                             cover = cover,
+                            offline = row.item.track.id in offline,
                             // The dragged row is positioned manually; the others animate into place.
                             modifier = (if (dragged) Modifier.zIndex(1f) else Modifier.animateItem())
                                 .graphicsLayer {
