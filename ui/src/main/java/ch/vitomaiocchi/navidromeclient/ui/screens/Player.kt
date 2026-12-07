@@ -126,8 +126,6 @@ private const val WaveformBarFill = 0.6f
 private const val WaveformBaseline = 0.7f
 private const val WaveformReflectionAlpha = 0.3f
 private const val MaxRating = 5
-private const val StarredLookupLimit = 50
-private const val StarredLookupMillis = 5_000L
 private const val BackdropPixels = 128
 private const val MiniCoverPixels = 128
 private const val BackdropAlpha = 0.42f
@@ -305,10 +303,9 @@ private fun Reactions(
     val fresh by remember(loadable?.id, library) {
         loadable?.let { library.getTrack(it.id).flowOn(Dispatchers.Default) } ?: flowOf(null)
     }.collectAsState(null)
-    val starredOnServer = rememberStarred(loadable, library)
     var starredLocally by remember(track?.id) { mutableStateOf<Boolean?>(null) }
     var ratedLocally by remember(track?.id) { mutableStateOf<Int?>(null) }
-    val starred = starredLocally ?: starredOnServer ?: false
+    val starred = starredLocally ?: (fresh ?: track)?.starred ?: false
     val rating = ratedLocally ?: (fresh ?: track)?.userRating ?: 0
 
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
@@ -376,25 +373,6 @@ private fun ReactionButton(
     ) {
         Icon(icon, contentDescription = description, Modifier.size(size), tint = tint)
     }
-}
-
-@Composable
-private fun rememberStarred(track: Track?, library: MediaLibrary): Boolean? {
-    val starred by produceState<Boolean?>(null, track?.id, library) {
-        value = null
-        if (track == null) return@produceState
-        val starredMatches = TrackList.Library(SortType.STARRED_DATE, SortOrder.DESCENDING, track.title)
-        library.getList(starredMatches).flowOn(Dispatchers.Default).collectLatest { list ->
-            value = withContext(Dispatchers.Default) {
-                (0 until minOf(list.size, StarredLookupLimit)).any { index ->
-                    withTimeoutOrNull(StarredLookupMillis) {
-                        list[index].observe().first { it != null }
-                    }?.id == track.id
-                }
-            }
-        }
-    }
-    return starred
 }
 
 @Composable

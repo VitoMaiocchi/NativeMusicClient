@@ -228,6 +228,7 @@ class FilePlayerStore(context: Context) : PlayerStore {
         put("albumId", track.albumId)
         put("userRating", track.userRating)
         put("duration", track.duration.inWholeMilliseconds)
+        put("starred", track.starred)
     }
 
     private fun trackFromJson(json: JSONObject): Track = Track(
@@ -239,6 +240,7 @@ class FilePlayerStore(context: Context) : PlayerStore {
         albumId = json.getString("albumId"),
         userRating = json.getInt("userRating"),
         duration = json.getLong("duration").milliseconds,
+        starred = json.optBoolean("starred", false),
     )
 
     private fun JSONObject.nullableString(key: String): String? =

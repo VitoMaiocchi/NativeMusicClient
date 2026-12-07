@@ -368,6 +368,7 @@ class CachedMediaLibrary(
                 albumId = lib.albumId,
                 userRating = lib.userRating,
                 duration = lib.duration,
+                starred = lib.starredAt != null,
             ),
         )
     }

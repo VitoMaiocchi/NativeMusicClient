@@ -16,6 +16,7 @@ data class Track(
     val albumId: String,
     val userRating: Int,
     val duration: Duration,
+    val starred: Boolean = false,
 ): MediaItem
 
 data class Album(
