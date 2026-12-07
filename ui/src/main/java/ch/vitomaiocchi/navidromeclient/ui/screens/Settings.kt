@@ -47,6 +47,7 @@ import ch.vitomaiocchi.navidromeclient.interfaces.types.Playlist
 import ch.vitomaiocchi.navidromeclient.interfaces.types.Track
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AbstractList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.AlbumList
+import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.ArtistList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.Connection
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.PlaylistList
 import ch.vitomaiocchi.navidromeclient.interfaces.types.variants.SortOrder
@@ -67,32 +68,51 @@ private const val PreferencesName = "offline_downloads"
 private const val PlaylistsKey = "playlists"
 private const val StorageKey = "storage_megabytes"
 private const val MegabytesPerGigabyte = 1024
-private val StorageSteps = listOf(512, 1024, 2048, 4096, 8192, 16384, 32768)
-private val TrackSteps = listOf(0, 25, 50, 100, 250, 500, 1000, 2500)
-private val AlbumSteps = listOf(0, 5, 10, 25, 50, 100, 250)
+private val StorageSteps = listOf(512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072)
+private val TrackSteps = listOf(0, 10, 25, 50, 100, 150, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 5000, 10000)
+private val AlbumSteps = listOf(0, 5, 10, 15, 20, 30, 50, 75, 100, 150, 200, 300, 500, 1000)
+private val ArtistSteps = listOf(0, 1, 2, 3, 5, 10, 15, 20, 30, 50, 100, 200)
+private val SourceSorts = listOf(
+    SortType.STARRED_DATE,
+    SortType.TOP_RATED,
+    SortType.MOST_PLAYED,
+    SortType.RECENTLY_LISTENED,
+    SortType.RECENTLY_ADDED,
+)
 
-private enum class OfflineSource(
-    val label: String,
-    val unit: String,
-    val list: AbstractList<*>,
-    val steps: List<Int>,
-) {
-    LikedTracks("Liked tracks", "tracks", tracks(SortType.STARRED_DATE), TrackSteps),
-    LikedAlbums("Liked albums", "albums", albums(SortType.STARRED_DATE), AlbumSteps),
-    TopRated("Top rated tracks", "tracks", tracks(SortType.TOP_RATED), TrackSteps),
-    MostPlayed("Most played tracks", "tracks", tracks(SortType.MOST_PLAYED), TrackSteps),
-    RecentlyPlayed("Recently played tracks", "tracks", tracks(SortType.RECENTLY_LISTENED), TrackSteps),
-    NewAlbums("New albums", "albums", albums(SortType.RECENTLY_ADDED), AlbumSteps),
+private enum class SourceKind(val title: String, val unit: String, val steps: List<Int>) {
+    Tracks("Tracks", "tracks", TrackSteps),
+    Albums("Albums", "albums", AlbumSteps),
+    Artists("Artists", "artists", ArtistSteps),
 }
 
-private fun tracks(sort: SortType) = TrackList.Library(sort, SortOrder.DESCENDING, "")
+private data class OfflineSource(val kind: SourceKind, val sort: SortType) {
+    val key: String get() = "${kind.name}_${sort.name}"
 
-private fun albums(sort: SortType) = AlbumList.Library(sort, SortOrder.DESCENDING, "")
+    val list: AbstractList<*>
+        get() = when (kind) {
+            SourceKind.Tracks -> TrackList.Library(sort, SortOrder.DESCENDING, "")
+            SourceKind.Albums -> AlbumList.Library(sort, SortOrder.DESCENDING, "")
+            SourceKind.Artists -> ArtistList.Library(sort, SortOrder.DESCENDING, "")
+        }
+
+    val label: String
+        get() = when (sort) {
+            SortType.STARRED_DATE -> "Liked"
+            SortType.TOP_RATED -> "Top rated"
+            SortType.MOST_PLAYED -> "Most played"
+            SortType.RECENTLY_LISTENED -> "Last played"
+            SortType.RECENTLY_ADDED -> "Newest"
+        }
+}
+
+private val OfflineSources = SourceKind.entries.flatMap { kind -> SourceSorts.map { OfflineSource(kind, it) } }
+private val LikedTracks = OfflineSource(SourceKind.Tracks, SortType.STARRED_DATE)
 
 private class OfflinePreferences(context: Context) {
     private val prefs = context.getSharedPreferences(PreferencesName, Context.MODE_PRIVATE)
 
-    var counts by mutableStateOf(OfflineSource.entries.associateWith { prefs.getInt(it.name, 0) })
+    var counts by mutableStateOf(OfflineSources.associateWith { prefs.getInt(it.key, 0) })
         private set
     var playlists by mutableStateOf(prefs.getStringSet(PlaylistsKey, null)?.toSet() ?: emptySet())
         private set
@@ -116,7 +136,7 @@ private class OfflinePreferences(context: Context) {
 
     private fun save(library: MediaLibrary) {
         prefs.edit().apply {
-            counts.forEach { (source, count) -> putInt(source.name, count) }
+            counts.forEach { (source, count) -> putInt(source.key, count) }
             putStringSet(PlaylistsKey, playlists)
             putInt(StorageKey, storage)
         }.apply()
@@ -124,9 +144,9 @@ private class OfflinePreferences(context: Context) {
     }
 
     private fun sizes(): List<Pair<AbstractList<*>, Int>> = buildList {
-        add(OfflineSource.LikedTracks.let { it.list to counts.getValue(it) })
+        add(LikedTracks.list to counts.getValue(LikedTracks))
         playlists.sorted().forEach { add(TrackList.Playlist(it) to WholePlaylist) }
-        OfflineSource.entries.drop(1).forEach { add(it.list to counts.getValue(it)) }
+        OfflineSources.filter { it != LikedTracks }.forEach { add(it.list to counts.getValue(it)) }
     }
 }
 
@@ -151,8 +171,12 @@ private fun OfflineSettings(library: MediaLibrary) {
     Column(Modifier.fillMaxWidth()) {
         SectionHeading("Storage")
         Storage(prefs, usage, library)
-        SectionHeading("Download automatically")
-        OfflineSource.entries.forEach { source -> SourceRow(source, prefs, usage[source.list], library) }
+        SourceKind.entries.forEach { kind ->
+            SectionHeading(kind.title)
+            OfflineSources.filter { it.kind == kind }.forEach { source ->
+                SourceRow(source, prefs, usage[source.list], library)
+            }
+        }
         SectionHeading("Playlists")
         PlaylistRows(prefs, usage, library)
         Spacer(Modifier.height(AppSizes.xl))
@@ -283,7 +307,8 @@ private fun Storage(prefs: OfflinePreferences, usage: Map<AbstractList<*>, Usage
 @Composable
 private fun SourceRow(source: OfflineSource, prefs: OfflinePreferences, usage: Usage?, library: MediaLibrary) {
     val count = prefs.counts.getValue(source)
-    val index = source.steps.indexOf(count).coerceAtLeast(0)
+    val steps = source.kind.steps
+    val index = steps.indexOfLast { it <= count }.coerceAtLeast(0)
 
     Row(
         Modifier
@@ -297,8 +322,8 @@ private fun SourceRow(source: OfflineSource, prefs: OfflinePreferences, usage: U
             Text(
                 when {
                     count == 0 -> "Off"
-                    usage == null -> "Up to $count ${source.unit}"
-                    else -> "${usage.items} of $count ${source.unit} · ${megabytes(usage.megabytes)}"
+                    usage == null -> "Up to $count ${source.kind.unit}"
+                    else -> "${usage.items} of $count ${source.kind.unit} · ${megabytes(usage.megabytes)}"
                 },
                 style = AppTextStyles.detail,
                 maxLines = 1,
@@ -306,7 +331,7 @@ private fun SourceRow(source: OfflineSource, prefs: OfflinePreferences, usage: U
             )
         }
         StepButton(AppIcons.Remove, "Fewer", enabled = index > 0) {
-            prefs.setCount(source, source.steps[index - 1], library)
+            prefs.setCount(source, steps[index - 1], library)
         }
         Text(
             if (count == 0) "Off" else count.toString(),
@@ -314,8 +339,8 @@ private fun SourceRow(source: OfflineSource, prefs: OfflinePreferences, usage: U
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(min = AppSizes.control),
         )
-        StepButton(AppIcons.Add, "More", enabled = index < source.steps.lastIndex) {
-            prefs.setCount(source, source.steps[index + 1], library)
+        StepButton(AppIcons.Add, "More", enabled = index < steps.lastIndex) {
+            prefs.setCount(source, steps[index + 1], library)
         }
     }
 }
