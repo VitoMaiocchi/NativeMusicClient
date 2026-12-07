@@ -12,7 +12,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -104,6 +103,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private val BarHeight = 56.dp
 private val TitleSlack = 16.dp
+private val SearchHeight = 40.dp
+private val SearchIcon = 18.dp
 private val CoverSize = 220.dp
 private const val CoverPixels = 600
 private const val BackdropAlpha = 0.35f
@@ -242,28 +243,37 @@ private fun Header(
             .background(AppColors.background)
             .statusBarsPadding(),
     ) {
+        val canPop = nav.pageStack.size > 1
         Row(
-            Modifier.fillMaxWidth().height(BarHeight + TitleSlack * expanded),
+            Modifier
+                .fillMaxWidth()
+                .height(BarHeight + TitleSlack * expanded)
+                .padding(start = if (canPop) 0.dp else 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (nav.pageStack.size > 1) BackButton(nav)
+            if (canPop) BackButton(nav)
 
-            Text(
-                title,
-                style = titleStyle,
-                maxLines = 1,
-                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-            )
+            if (searchable != null && searchable.editingQuery) {
+                SearchField(
+                    searchable,
+                    title,
+                    nav.playerState == PlayerSheet.Collapsed,
+                    Modifier.weight(1f).padding(end = 12.dp),
+                )
+            } else {
+                Text(
+                    title,
+                    style = titleStyle,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f).padding(start = if (canPop) 4.dp else 0.dp),
+                )
 
-            if (searchable != null && !searchable.editingQuery) {
-                IconButton(onClick = { searchable.editingQuery = true }) {
-                    Icon(AppIcons.Search, contentDescription = "Search", tint = AppColors.primary)
+                if (searchable != null) {
+                    IconButton(onClick = { searchable.editingQuery = true }) {
+                        Icon(AppIcons.Search, contentDescription = "Search", tint = AppColors.primary)
+                    }
                 }
             }
-        }
-
-        if (searchable != null && searchable.editingQuery) {
-            SearchField(searchable, title, nav.playerState == PlayerSheet.Collapsed)
         }
 
         if (searchable != null) SortRow(searchable)
@@ -486,7 +496,7 @@ private fun AppPage.label(): String =
     }
 
 @Composable
-private fun SearchField(page: AppPage.SortableList, title: String, backEnabled: Boolean) {
+private fun SearchField(page: AppPage.SortableList, title: String, backEnabled: Boolean, modifier: Modifier) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
 
@@ -497,19 +507,22 @@ private fun SearchField(page: AppPage.SortableList, title: String, backEnabled: 
 
     BackHandler(enabled = backEnabled, onBack = ::close)
 
-    val shape = RoundedCornerShape(50)
     val textStyle = AppTextStyles.listTitle.copy(color = AppColors.primary)
 
     Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(shape)
-            .border(1.dp, AppColors.primary, shape)
-            .padding(start = 16.dp),
+        modifier
+            .height(SearchHeight)
+            .clip(RoundedCornerShape(50))
+            .background(AppColors.control)
+            .padding(start = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(AppIcons.Search, contentDescription = null, tint = AppColors.primary)
+        Icon(
+            AppIcons.Search,
+            contentDescription = null,
+            tint = AppColors.secondary,
+            modifier = Modifier.size(SearchIcon),
+        )
 
         BasicTextField(
             value = page.query,
@@ -517,13 +530,13 @@ private fun SearchField(page: AppPage.SortableList, title: String, backEnabled: 
             singleLine = true,
             textStyle = textStyle,
             cursorBrush = SolidColor(AppColors.primary),
-            modifier = Modifier.weight(1f).padding(horizontal = 12.dp).focusRequester(focus),
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp).focusRequester(focus),
             decorationBox = { field ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (page.query.isEmpty()) {
                         Text(
                             "Search ${title.lowercase()}",
-                            style = textStyle.copy(color = AppColors.primary.copy(alpha = 0.5f)),
+                            style = textStyle.copy(color = AppColors.secondary),
                             maxLines = 1,
                         )
                     }
@@ -532,8 +545,16 @@ private fun SearchField(page: AppPage.SortableList, title: String, backEnabled: 
             },
         )
 
-        IconButton(onClick = ::close) {
-            Icon(AppIcons.Close, contentDescription = "Close search", tint = AppColors.primary)
+        Box(
+            Modifier.size(SearchHeight).clip(CircleShape).clickable(onClick = ::close),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                AppIcons.Close,
+                contentDescription = "Close search",
+                tint = AppColors.secondary,
+                modifier = Modifier.size(SearchIcon),
+            )
         }
     }
 }

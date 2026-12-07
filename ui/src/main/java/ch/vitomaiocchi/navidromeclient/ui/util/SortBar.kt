@@ -1,7 +1,6 @@
 package ch.vitomaiocchi.navidromeclient.ui.util
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -51,8 +50,9 @@ internal fun SortRow(page: AppPage.SortableList) {
     Row(
         Modifier
             .fillMaxWidth()
-            .horizontalScroll(scroll),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .horizontalScroll(scroll)
+            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         SortOrder.forEach { type ->
             SortChip(
@@ -72,13 +72,12 @@ private fun SortChip(
     Text(
         text = label,
         maxLines = 1,
-        fontSize = 14.sp,
+        fontSize = 12.sp,
         color = if (selected) AppColors.background else AppColors.primary,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (selected) AppColors.primary else AppColors.background)
-            .border(1.dp, AppColors.primary, RoundedCornerShape(50))
+            .background(if (selected) AppColors.primary else AppColors.control)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 5.dp),
     )
 }

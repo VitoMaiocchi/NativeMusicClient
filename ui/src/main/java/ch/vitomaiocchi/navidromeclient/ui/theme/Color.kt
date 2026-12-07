@@ -29,6 +29,7 @@ internal object AppColors {
     val offlineAvailable = green
     val swipeAction = white
     val swipeIcon = black
+    val control = darkGray
     val miniPlayer = darkGray
     val miniPlayerProgress = midGray
     val waveformRemaining = gray
